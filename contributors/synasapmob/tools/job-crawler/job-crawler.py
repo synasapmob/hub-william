@@ -2,7 +2,7 @@
 # job-crawler: collect IT job listings from job boards and company career pages into a spreadsheet on your computer
 #
 # Opens windows in your own Chrome (on a Mac; it finds the profile that has View > Developer > Allow JavaScript
-# from Apple Events turned on), loads the job lists of ITviec, TopCV, CareerViet, Indeed and the career
+# from Apple Events turned on), loads the job lists of ITviec, TopCV, CareerViet, Indeed, Startup.jobs and the career
 # pages of WorldQuant, Topicus Vietnam, Symbotic, Lecle Vietnam, Luce and Axon and reads
 # the job cards each page renders: title, company, location, salary, experience, work model, posted
 # age, skills and the link. It writes a dated folder with jobs.xlsx (click a job's title to open it),
@@ -321,6 +321,8 @@ class Source:
     searchable: bool = True  # False for a company's own page: --keyword then filters titles and tags
     total_pages: str = ""  # JavaScript returning how many list pages there are, when page numbers are in the address
     default_terms: tuple = ()  # for a site that lists nothing without a search: what to search with no --keyword or --role
+    place_of: object = None  # --location value -> the place of a search on this site (see place_searches)
+    default_places: tuple = ()  # where to search with no --location
     max_windows: int = 0  # the most windows that read this site's pages at once; 0 is --pages-at-once
     search_pause: float = 1.0  # how many times --delay a site is left alone between two of its searches
 
@@ -392,6 +394,50 @@ def indeed_start(keyword):
     return "https://vn.indeed.com/jobs?" + urlencode({"q": str(keyword), "l": getattr(keyword, "place", "") or "Vietnam"})
 
 
+# startup.jobs. robots.txt (the * rules) disallows only /apply, /login, /signup and a few internal paths; list
+# pages, ?page=N included, are allowed and there is no Crawl-delay. The tool reads the list, never an apply page.
+# Each page also holds a block of cards that is hidden (inside a .hidden element: a placeholder), so only the cards
+# that are drawn are read. A page holds 25 cards (20 on a place's own page) and the list ends with a short page.
+STARTUP_CARD = "div[data-mark-visited-links-target='container']:not(.hidden *)"
+
+STARTUP_EXTRACT = """() => {
+  const clean = (el) => (el ? el.textContent.replace(/\\s+/g, " ").trim() : "");
+  const shown = (card) => card.getClientRects().length > 0 && !card.closest(".hidden");
+  const part = (card, name) => card.querySelector("[data-post-template-target='" + name + "']");
+  const two = (number) => String(number).padStart(2, "0");
+  return [...document.querySelectorAll("div[data-mark-visited-links-target='container']")].filter(shown).map((card) => {
+    const title = part(card, "title");
+    const stamp = part(card, "timestamp");
+    const day = stamp && stamp.getAttribute("datetime") ? new Date(stamp.getAttribute("datetime")) : null;
+    return {
+      title: clean(title),
+      url: title ? title.href : "",
+      company: clean(part(card, "companyName")),
+      location: clean(part(card, "location")),
+      work_model: part(card, "workplaceRemote") ? "Remote" : part(card, "workplaceHybrid") ? "Hybrid" : "",
+      posted: day && !isNaN(day) ? two(day.getUTCDate()) + "-" + two(day.getUTCMonth() + 1) + "-" + day.getUTCFullYear() : clean(stamp),
+      tags: [],
+    };
+  });
+}"""
+
+# The link of "Show more results" is # on a place's page, so the next page is the same address with page + 1.
+STARTUP_NEXT = """() => {
+  const shown = [...document.querySelectorAll("div[data-mark-visited-links-target='container']")]
+    .filter((card) => card.getClientRects().length > 0 && !card.closest(".hidden"));
+  if (shown.length < 20) return null;
+  const url = new URL(location.href);
+  url.searchParams.set("page", String(Number(url.searchParams.get("page") || 1) + 1));
+  return url.href;
+}"""
+
+
+def startup_start(keyword):
+    place = getattr(keyword, "place", "")
+    base = "https://startup.jobs/remote-jobs" if place == "remote" else "https://startup.jobs/locations/%s" % place if place else "https://startup.jobs/"
+    return base + "?" + urlencode({"q": str(keyword)})
+
+
 SOURCES = {
     # Searching an exact company name on ITviec opens that company's page with all its jobs, and
     # CareerViet's keyword search matches company names. TopCV's search box matches job titles:
@@ -413,6 +459,15 @@ SOURCES = {
         "indeed", "Indeed", "vn.indeed.com", indeed_start, "div.job_seen_beacon", "",
         INDEED_EXTRACT, INDEED_NEXT, False, total_pages=INDEED_TOTAL_PAGES,
         default_terms=("software engineer", "developer"), max_windows=2, search_pause=6.0,
+        place_of=lambda term: indeed_place(term), default_places=("Vietnam",),  # defined further down
+    ),
+    # startup.jobs: a search for each --role (else "software engineer" and "developer") in each place: its remote
+    # list, its Vietnam page (it has no city pages) or any other place's page; Vietnam and remote with no --location.
+    "startupjobs": Source(
+        "startupjobs", "Startup.jobs", "startup.jobs", startup_start, STARTUP_CARD, "",
+        STARTUP_EXTRACT, STARTUP_NEXT, False,
+        default_terms=("software engineer", "developer"), search_pause=2.0,
+        place_of=lambda term: startup_place(term), default_places=("vietnam", "remote"),
     ),
     # Companies' own career pages.
     "worldquant": Source(
@@ -1284,16 +1339,30 @@ def indeed_place(text):
     return clean(text)
 
 
+def startup_place(text):
+    """A --location value as startup.jobs names a place: its remote list, Vietnam (it has a page for the country
+    and none for a city), or the place typed, as the page address /locations/<place>. "" is every place."""
+    folded = fold(text)
+    if folded == "remote":
+        return "remote"
+    if location_words(text) in (list(HO_CHI_MINH), list(HA_NOI)) or folded in ("da nang", "vietnam", "viet nam"):
+        return "vietnam"
+    return re.sub(r"[^a-z0-9]+", "-", folded).strip("-")
+
+
 def place_searches(source, options):
     """The searches of a site that lists nothing without one: --keyword, else a search for each --role, else
-    the site's default terms, each made in every --location (Vietnam when there is none)."""
+    the site's default terms, each made in every --location, as the site names the place (its default places
+    when there is no --location)."""
     queries = [options.keyword] if options.keyword else [ROLE_QUERIES.get(squash(role), role) for role in options.role]
     places = []
     for term in options.location:
-        place = indeed_place(term)
+        place = source.place_of(term)
         if place not in places:
             places.append(place)
-    return [Search(query, place) for query in dict.fromkeys(queries or source.default_terms) for place in places or ["Vietnam"]]
+    return [
+        Search(query, place) for query in dict.fromkeys(queries or source.default_terms)
+        for place in places or list(source.default_places)]
 
 
 def search_terms(source, options):
@@ -1506,8 +1575,8 @@ def crawl_source(page, source, options, jobs, seen, run_dir, result, context=Non
         if index:
             pause(options.delay * source.search_pause)
         if not crawl_search(page, source, options, term, jobs, seen, run_dir, result, context) and term:
-            if result["status"] == "ok":
-                result["no_jobs_for"].append(term)
+            if result["status"] == "ok":  # a search in a place says where, or "no jobs" would hide the jobs of the others
+                result["no_jobs_for"].append("%s in %s" % (term, term.place) if getattr(term, "place", "") else term)
         if result["status"] != "ok":
             return
     notes = []
