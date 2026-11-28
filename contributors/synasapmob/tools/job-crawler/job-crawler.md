@@ -1,6 +1,6 @@
 # JOB CRAWLER
 
-Collect IT job listings from the job boards ITviec, TopCV, CareerViet and Indeed and from
+Collect IT job listings from the job boards ITviec, TopCV, CareerViet, Indeed and Startup.jobs and from
 the career pages of WorldQuant, Topicus Vietnam, Symbotic, Lecle Vietnam, Luce
 and Axon into a spreadsheet on your computer. It opens a real Chrome window,
 reads the job cards each page renders and writes `jobs.xlsx`, `jobs.csv` and a
@@ -44,26 +44,26 @@ tags, name the folder, and copy the command it builds.
 
 ## Options
 
-| Option                | Default            | What it does                                                    |
-| --------------------- | ------------------ | --------------------------------------------------------------- |
-| `--output-dir`        | `~/Documents/jobs` | Where the dated run folder is created                           |
-| `--sources`           | all                | Comma-separated sites: `itviec`, `topcv`, `careerviet`, `indeed`, `worldquant`, `topicus`, `symbotic`, `lecle`, `luce`, `axon` |
-| `--keyword`           | none               | Search a job board for a word such as `python`; on a company page, keep titles and tags that contain it |
-| `--role`              | none               | Keep only jobs whose title has one of these roles (see Filters)  |
-| `--date`              | `30`               | Keep only jobs posted or edited in the last this many days, such as `60` or `90`; `0` keeps every date (see Filters) |
-| `--company`           | none               | Keep only jobs of this company, such as `MB Bank` (see Filters) |
-| `--location`          | none               | Keep only jobs in this place, such as `Ha Noi` (see Filters)    |
-| `--max-pages`         | `0` (every page)   | Stop after this many list pages per site; at most 200 either way |
-| `--delay`             | `4`                | Seconds between pages, plus up to half again, 1 to 60           |
-| `--challenge-wait`    | `300`              | Seconds to wait for you to finish a human check, 10 to 1800     |
-| `--my-chrome`         | on for a Mac with Chrome | macOS: read the pages in your own Chrome, with your logins (see Using your own Chrome); only needed to insist on it |
-| `--own-browser`       | off                | Read the pages in a browser the tool starts itself (Playwright) even on a Mac with Chrome; Cloudflare often blocks it |
-| `--chrome-profile`    | found              | The Chrome profile whose logins to use, by folder name (`Default`, `Profile 3`). Found by itself: the profile with "Allow JavaScript from Apple Events" on, the last one you used if several |
-| `--show-windows`      | off                | With `--my-chrome`: open windows at their usual size, in front (default: small, at the screen edge) |
-| `--sites-at-once`     | `3`                | With `--my-chrome`: sites read at the same time (1 to 8)        |
-| `--pages-at-once`     | `5`                | With `--my-chrome`: pages of one site read at the same time (1 to 10) |
-| `--headless`          | off                | Hide the window; a human check then ends that site              |
-| `--cache-dir`         | see above          | Playwright and the browser profile                              |
+| Option             | Default                  | What it does                                                                                                                                                                                 |
+| ------------------ | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--output-dir`     | `~/Documents/jobs`       | Where the dated run folder is created                                                                                                                                                        |
+| `--sources`        | all                      | Comma-separated sites: `itviec`, `topcv`, `careerviet`, `indeed`, `startupjobs`, `worldquant`, `topicus`, `symbotic`, `lecle`, `luce`, `axon`                                                |
+| `--keyword`        | none                     | Search a job board for a word such as `python`; on a company page, keep titles and tags that contain it                                                                                      |
+| `--role`           | none                     | Keep only jobs whose title has one of these roles (see Filters)                                                                                                                              |
+| `--date`           | `30`                     | Keep only jobs posted or edited in the last this many days, such as `60` or `90`; `0` keeps every date (see Filters)                                                                         |
+| `--company`        | none                     | Keep only jobs of this company, such as `MB Bank` (see Filters)                                                                                                                              |
+| `--location`       | none                     | Keep only jobs in this place, such as `Ha Noi` (see Filters)                                                                                                                                 |
+| `--max-pages`      | `0` (every page)         | Stop after this many list pages per site; at most 200 either way                                                                                                                             |
+| `--delay`          | `4`                      | Seconds between pages, plus up to half again, 1 to 60                                                                                                                                        |
+| `--challenge-wait` | `300`                    | Seconds to wait for you to finish a human check, 10 to 1800                                                                                                                                  |
+| `--my-chrome`      | on for a Mac with Chrome | macOS: read the pages in your own Chrome, with your logins (see Using your own Chrome); only needed to insist on it                                                                          |
+| `--own-browser`    | off                      | Read the pages in a browser the tool starts itself (Playwright) even on a Mac with Chrome; Cloudflare often blocks it                                                                        |
+| `--chrome-profile` | found                    | The Chrome profile whose logins to use, by folder name (`Default`, `Profile 3`). Found by itself: the profile with "Allow JavaScript from Apple Events" on, the last one you used if several |
+| `--show-windows`   | off                      | With `--my-chrome`: open windows at their usual size, in front (default: small, at the screen edge)                                                                                          |
+| `--sites-at-once`  | `3`                      | With `--my-chrome`: sites read at the same time (1 to 8)                                                                                                                                     |
+| `--pages-at-once`  | `5`                      | With `--my-chrome`: pages of one site read at the same time (1 to 10)                                                                                                                        |
+| `--headless`       | off                      | Hide the window; a human check then ends that site                                                                                                                                           |
+| `--cache-dir`      | see above                | Playwright and the browser profile                                                                                                                                                           |
 
 With no options it reads the jobs of every company: ITviec's whole IT jobs
 list, TopCV's whole "Công nghệ Thông tin" category (which also lists some jobs
@@ -117,20 +117,57 @@ than expect every IT job in Vietnam.
   they were tried (about ten pages in several searches). A plain request without a
   browser answers 403.
 
+## Startup.jobs
+
+`startupjobs` reads `startup.jobs`, a board of startup jobs from all over the world
+with a Remote list and a page per country. Like Indeed it is searched, so the tool
+searches each `--role` (else "software engineer" and "developer"; `--keyword`
+replaces them), in each place:
+
+- **Remote**, or `--location=Remote`: the site's remote list, `/remote-jobs?q=...`;
+- **Vietnam**, or any of HCM, Hanoi, Da Nang and Vietnam: the page of the country,
+  `/locations/vietnam?q=...`, because the site has no city pages;
+- another place you type (Singapore): its page `/locations/singapore?q=...` (the
+  address is the place in lower case with hyphens; a place without a page is
+  reported as no jobs);
+- with no `--location`: Vietnam and Remote, not the whole world.
+
+A search is read page after page (`?page=2`, ...) until a page holds fewer than 20
+jobs, which is the end of the list: a page of a search holds 25 and a country's
+page 20. It has no page count, so these pages are read one at a time. Nothing is
+opened but list pages: the tool never opens an apply page, which `robots.txt`
+disallows.
+
+- A card gives the title, the company, the place (empty for a remote job, "Vietnam"
+  on the country's page), a Remote or Hybrid mark, and the exact day it was posted
+  (the page's own timestamp, not "2 days ago"). It gives no salary or experience.
+  The link of a job is its page on startup.jobs, `/<title>-<company>-<id>`.
+- Every page also holds a block of cards inside a hidden element, a placeholder
+  that is not the search result. The tool reads only the cards that are drawn.
+- The places on the country's page are the word "Vietnam", so with
+  `--location="Ho Chi Minh City, Remote"` its jobs in Vietnam are dropped by your
+  own filter (a country alone does not match a city) and the remote ones stay, and
+  `--location=HCM` alone keeps nothing from this site. Add `Vietnam` to
+  `--location` to keep both. (Checked with the tool's own filter on a job placed
+  in "Vietnam" and a remote one.)
+- Tried on 2026-11-28 in your own Chrome without a check: a search of two roles in
+  Vietnam and Remote (3 pages each, 159 jobs), and all of "engineer" in Vietnam
+  (11 pages, the list ended on its own, 165 jobs).
+
 ## Company career pages
 
 Each is one list on one page, read in full. None names the company on every card
 or can be searched, so the tool says the company itself and `--keyword` only
 filters the titles it reads. Counts are from 2026-11-27.
 
-| Source       | Page                                  | Jobs | What to know                                                                                              |
-| ------------ | ------------------------------------- | ---- | --------------------------------------------------------------------------------------------------------- |
-| `worldquant` | `worldquant.com/career-listing`       | 78   | 13 are in "Hanoi or Ho Chi Minh City, Vietnam". Every job has its own link.                              |
-| `topicus`    | `topicus.vn/careers`                  | 6    | All in Ho Chi Minh. Cards have a "View Details" button, not a link, so every title opens the careers page. |
-| `symbotic`   | `symbotic.com/careers/jobs`           | 138  | 12 are in "VNM Ho Chi Minh"; 26 are "Remote & Travel" in the USA, Mexico or Canada. Own link per job.    |
-| `lecle`      | `lecle.vn/careers`                    | 10   | The page gives no place per job; "Ho Chi Minh" is its only Vietnam office, so that is the place used. No link per job. |
-| `luce`       | `luce.sg/jobs`                        | 17   | 3 are in Vietnam, but the page gives only the country, not the city. Own link per job; has a salary.     |
-| `axon`       | `axon.com/careers/all`                | 458  | Only Axon's own "Work in Vietnam" list is read (Ho Chi Minh City, Vietnam and Vietnam-Remote), because the full list has another pager. It had 0 results. |
+| Source       | Page                            | Jobs | What to know                                                                                                                                              |
+| ------------ | ------------------------------- | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `worldquant` | `worldquant.com/career-listing` | 78   | 13 are in "Hanoi or Ho Chi Minh City, Vietnam". Every job has its own link.                                                                               |
+| `topicus`    | `topicus.vn/careers`            | 6    | All in Ho Chi Minh. Cards have a "View Details" button, not a link, so every title opens the careers page.                                                |
+| `symbotic`   | `symbotic.com/careers/jobs`     | 138  | 12 are in "VNM Ho Chi Minh"; 26 are "Remote & Travel" in the USA, Mexico or Canada. Own link per job.                                                     |
+| `lecle`      | `lecle.vn/careers`              | 10   | The page gives no place per job; "Ho Chi Minh" is its only Vietnam office, so that is the place used. No link per job.                                    |
+| `luce`       | `luce.sg/jobs`                  | 17   | 3 are in Vietnam, but the page gives only the country, not the city. Own link per job; has a salary.                                                      |
+| `axon`       | `axon.com/careers/all`          | 458  | Only Axon's own "Work in Vietnam" list is read (Ho Chi Minh City, Vietnam and Vietnam-Remote), because the full list has another pager. It had 0 results. |
 
 VinSmart Future has no career page of its own that the tool knows: its jobs are
 listed on ITviec (`itviec.com/companies/vinsmart-future`), so `--company="VinSmart
@@ -221,8 +258,7 @@ finds Software Developer. Some limits:
   three.
 
 `--date=30` keeps a job only when it was posted, or last edited, in the last 30
-days. It is the one filter that is on without being asked: with no `--date` it is
-30. `--date=60` or `--date=90` reach further back (any whole number up to 3650),
+days. It is the one filter that is on without being asked: with no `--date` it is 30. `--date=60` or `--date=90` reach further back (any whole number up to 3650),
 and `--date=0` keeps every date. Some limits:
 
 - It reads the date the sheet shows in `posted`, which is the last date: a job
@@ -281,7 +317,7 @@ leaves it empty:
 - TopCV shows no work model on its list, so `work_model` is empty for TopCV and
   CareerViet, and `experience` is empty for ITviec and CareerViet.
 - `posted` is one date in one format: `Created at 30-10-2026`, or `Edited at
-  30-10-2026` when the page says the job was updated (CareerViet's "Cập nhật"),
+30-10-2026` when the page says the job was updated (CareerViet's "Cập nhật"),
   always the latest date the page shows. A page that gives an age ("Posted 3 days
   ago" on ITviec, "Đăng 1 tuần trước" on TopCV) is turned into a date counted
   back from the day of the run, so it is approximate (a month counts as 30
@@ -328,6 +364,7 @@ One-time setup:
    that profile whichever profile you used last. Windows used to open in whatever
    profile Chrome used last, and the setting was off whenever that was another
    profile (checked on 2026-11-27 with 13 profiles, only one of which had it on).
+
 2. The first run, macOS may ask whether your terminal may control Google Chrome.
    Click Allow (System Settings, Privacy & Security, Automation, if you need to
    change it later).
@@ -375,6 +412,7 @@ history or passwords. A page sees a normal browser (`navigator.webdriver` is
   counted that comes back with no jobs is loaded once more first, because that was
   a hiccup in a test run (CareerViet gave two blank pages that had 50 jobs a
   minute later).
+
 - **Quiet by default.** A window keeps a normal size (1300 by 700 pixels) and is
   parked at the right edge of the screen so that only a 32 pixel sliver shows.
   A tiny window did not work: CareerViet showed no job cards in a 200 by 120 one.
@@ -440,13 +478,13 @@ a job by its group, so `--role=Back-end` keeps ".NET Developer".
 order a person means:
 
 - `posted` is a real date that shows as `Created at 27-11-2026` or `Edited at
-  27-11-2026`. "Sort oldest to newest" and "newest to oldest" sort by the date,
+27-11-2026`. "Sort oldest to newest" and "newest to oldest" sort by the date,
   and the filter list groups the dates by year, month and day. Text with no date in
   it ("Closing soon") stays text.
 - `experience` is stored as the years asked for and shown as the same text as
   before (`Entry-level`, `Under 1 year`, `4-5 years`, `5+ years`). It sorts as 0,
   0.5, then the years, with a range as its middle (`4-5 years` is 4.5) and `5+
-  years` just after 5.
+years` just after 5.
 - `salary` shows one of a few levels in the sheet, because a filter list has one
   entry for every different text in a column (278 different salary texts in a
   1,304-job run, with "10 - 15 triệu" and "10 - 15 Triệu VND" apart). The filter
@@ -454,9 +492,9 @@ order a person means:
   "Let's discuss"), `Cạnh tranh` (competitive, also "Competitive", "Attractive
   salary!", "High paid job"), `Không lương` (no pay), `Khác` (any other text),
   and the levels `Up to 10 triệu`, `10 - 20 triệu`, `20 - 30 triệu`, `30 - 50
-  triệu`, `50 - 100 triệu` and `Over 100 triệu`, with blanks for no salary. A job
+triệu`, `50 - 100 triệu` and `Over 100 triệu`, with blanks for no salary. A job
   is in the level of its top amount, the top included: "20 - 30 triệu" is in `20 -
-  30 triệu` and "10 - 30 triệu" is too. Under the level is a number, the top
+30 triệu` and "10 - 30 triệu" is too. Under the level is a number, the top
   amount in millions of dong, so "Sort smallest to largest" and "largest to
   smallest" put the lowest or the highest salaries first. Dollars are counted at
   25,000 dong, so "1,000 - 2,000 USD" is 50 and in `30 - 50 triệu`; that rate is a
@@ -529,6 +567,9 @@ with a matcher that follows the standard (see Indeed). The sites' terms of use w
 not reviewed, so read them before you use the data beyond your own search. Indeed's
 terms were not read either and may forbid automated access, and Indeed protects its
 pages against scripts, so read them first and use it for your own search only.
+Startup.jobs' `robots.txt` (read the same way on 2026-11-28) disallows only
+`/apply`, `/login`, `/signup` and a few internal paths for a generic crawler, sets
+no `Crawl-delay` for one, and allows the list pages, `?page=N` included.
 
 ## Exit status
 
