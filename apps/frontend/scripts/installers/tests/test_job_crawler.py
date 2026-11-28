@@ -2027,6 +2027,55 @@ class JobCrawlerTests(unittest.TestCase):
         self.assertEqual(self.INDEED.search_pause, 6.0)
         self.assertEqual(tool.SOURCES["itviec"].search_pause, 1.0)
 
+    STARTUP = tool.SOURCES["startupjobs"]
+
+    def test_startup_jobs_is_searched_for_each_role_in_each_place(self):
+        def searches(*args):
+            found = tool.search_terms(self.STARTUP, options(*args, output_dir=self.root))
+            return [(str(search), search.place) for search in found]
+
+        self.assertEqual(  # with no --location: Vietnam and the remote list, not the whole world
+            searches(), [("software engineer", "vietnam"), ("software engineer", "remote"), ("developer", "vietnam"), ("developer", "remote")])
+        self.assertEqual(searches("--keyword=react", "--location=Remote"), [("react", "remote")])
+        self.assertEqual(
+            searches("--role=Front-end", "--location=HCM, Hanoi, Remote, Singapore, New York"),
+            [("frontend developer", "vietnam"), ("frontend developer", "remote"), ("frontend developer", "singapore"),
+             ("frontend developer", "new-york")])  # Vietnam has one page for the country, no city pages
+        self.assertEqual([tool.startup_place(text) for text in ("Da Nang", "Viet Nam", "Ha Noi", "REMOTE")], ["vietnam", "vietnam", "vietnam", "remote"])
+        self.assertEqual(tool.startup_place("!!"), "")  # nothing to make a page address of: every place
+
+    def test_a_startup_jobs_search_is_a_page_of_the_site_and_never_an_apply_page(self):
+        start = self.STARTUP.start_url
+        self.assertEqual(start(tool.Search("frontend developer", "remote")), "https://startup.jobs/remote-jobs?q=frontend+developer")
+        self.assertEqual(start(tool.Search("react", "vietnam")), "https://startup.jobs/locations/vietnam?q=react")
+        self.assertEqual(start(tool.Search("react", "singapore")), "https://startup.jobs/locations/singapore?q=react")
+        self.assertEqual(start("react"), "https://startup.jobs/?q=react")
+        for place in ("", "remote", "vietnam", "new-york"):
+            self.assertNotIn("/apply", start(tool.Search("a b", place)))  # robots.txt disallows /apply/*
+
+    def test_startup_jobs_reads_only_the_cards_that_are_drawn_and_stops_on_a_short_page(self):
+        # every page holds a block of cards inside a .hidden element: a placeholder
+        self.assertIn("getClientRects().length > 0", self.STARTUP.extract)
+        self.assertIn('closest(".hidden")', self.STARTUP.extract)
+        self.assertIn(":not(.hidden *)", self.STARTUP.card)
+        self.assertIn("shown.length < 20", self.STARTUP.next_page)  # a place's page holds 20 cards, a search 25
+        self.assertIn('searchParams.set("page"', self.STARTUP.next_page)  # "Show more results" is # on a place's page
+        self.assertIn("getAttribute(\"datetime\")", self.STARTUP.extract)  # the exact day, not "2 days ago"
+
+    def test_startup_jobs_follows_the_pages_of_a_search_and_names_the_place_that_found_nothing(self):
+        remote = "https://startup.jobs/remote-jobs?q=react"
+        site = {
+            "https://startup.jobs/locations/vietnam?q=react": {"cards": [], "next": None},  # the page of a search with no hit
+            remote: {"cards": [card("React Dev %d" % number, url="https://startup.jobs/react-dev-%d" % number, company="Acme") for number in range(2)],
+                     "next": remote + "&page=2"},
+            remote + "&page=2": {"cards": [card("React Dev 9", url="https://startup.jobs/react-dev-9", company="Acme")], "next": None},
+        }
+        jobs, result = self.crawl(FakePage(site), self.STARTUP, "--keyword=react")
+        self.assertEqual(sorted(job["title"] for job in jobs), ["React Dev 0", "React Dev 1", "React Dev 9"])
+        self.assertEqual((result["status"], result["pages"]), ("ok", 2))
+        self.assertEqual(result["no_jobs_for"], ["react in vietnam"])  # where, not just "react"
+        self.assertIn("no matching jobs for: react in vietnam", result["message"])
+
     def test_the_page_count_readers_exist_for_the_four_boards_only(self):
         for name in ("itviec", "topcv", "careerviet", "indeed"):
             self.assertTrue(tool.SOURCES[name].total_pages.lstrip().startswith("() =>"))
