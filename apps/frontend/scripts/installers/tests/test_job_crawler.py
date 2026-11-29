@@ -92,7 +92,7 @@ class FakePage:
     def locator(self, selector):
         if self.closed == "wait":
             raise Exception("Locator.count: Target page, context or browser has been closed")
-        if "We cannot find" in selector:  # a page's own "no jobs" message
+        if "We cannot find" in selector or "No jobs match" in selector:  # a page's own "no jobs" message
             return FakeLocator(1 if self.state.get("none") else 0)
         return FakeLocator(len(self.state.get("cards", [])))
 
@@ -100,14 +100,16 @@ class FakePage:
         return self.state.get("title", "")
 
     def evaluate(self, script):
-        if "innerText" in script:
-            return self.state.get("text", "")
         if script in {source.extract for source in tool.SOURCES.values()}:
             return self.state.get("cards", [])
         if script in {source.total_pages for source in tool.SOURCES.values() if source.total_pages}:
             return self.state.get("total_pages")
+        if script in {source.ready for source in tool.SOURCES.values() if source.ready}:
+            return self.state.get("ready", True)  # False while the page still shows another list
         if script in {source.next_page for source in tool.SOURCES.values()}:
             return self.state.get("next")
+        if "innerText" in script:  # the page's words, read to tell a check from a page that is slow
+            return self.state.get("text", "")
         raise AssertionError("unexpected script")
 
     def fill(self, selector, text):
@@ -2076,11 +2078,12 @@ class JobCrawlerTests(unittest.TestCase):
         self.assertEqual(result["no_jobs_for"], ["react in vietnam"])  # where, not just "react"
         self.assertIn("no matching jobs for: react in vietnam", result["message"])
 
-    def test_the_page_count_readers_exist_for_the_four_boards_only(self):
-        for name in ("itviec", "topcv", "careerviet", "indeed"):
+    def test_the_page_count_readers_exist_for_the_five_boards_only(self):
+        for name in ("itviec", "topcv", "careerviet", "indeed", "jobfound"):
             self.assertTrue(tool.SOURCES[name].total_pages.lstrip().startswith("() =>"))
         self.assertEqual(
-            {name for name, source in tool.SOURCES.items() if source.total_pages}, {"itviec", "topcv", "careerviet", "indeed"})
+            {name for name, source in tool.SOURCES.items() if source.total_pages},
+            {"itviec", "topcv", "careerviet", "indeed", "jobfound"})
         args = options(output_dir=self.root)
         self.assertEqual((args.sites_at_once, args.pages_at_once), (3, 5))  # up to 15 windows at the same time
         self.assertEqual(options("--pages-at-once=10", output_dir=self.root).pages_at_once, 10)
@@ -2088,6 +2091,97 @@ class JobCrawlerTests(unittest.TestCase):
             with self.subTest(bad):
                 with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                     options(bad, output_dir=self.root)
+
+    JOBFOUND = tool.SOURCES["jobfound"]
+
+    def test_jobfound_is_searched_for_each_role_and_only_in_the_us_list(self):
+        def searches(*args):
+            found = tool.search_terms(self.JOBFOUND, options(*args, output_dir=self.root))
+            return [(str(search), search.place) for search in found]
+
+        self.assertEqual(searches(), [("software engineer", "us-jobs"), ("developer", "us-jobs")])
+        self.assertEqual(searches("--keyword=react"), [("react", "us-jobs")])
+        self.assertEqual(
+            searches("--role=Front-end, Backend", "--location=HCM, Remote, California"),  # one list, whatever the places
+            [("frontend developer", "us-jobs"), ("backend developer", "us-jobs")])
+        self.assertEqual(
+            self.JOBFOUND.start_url(tool.Search("Software Engineer", "us-jobs")),
+            "https://jobfound.org/us-jobs?page=0&q=Software+Engineer")  # as the site writes it: page first, from 0
+
+    def test_jobfound_pages_count_from_zero_and_the_other_sites_do_not(self):
+        template = tool.page_template("https://jobfound.org/us-jobs?page=1&q=a+b")
+        self.assertEqual(template(2), "https://jobfound.org/us-jobs?page=1&q=a+b")
+        self.assertEqual(template(5), "https://jobfound.org/us-jobs?page=4&q=a+b")
+        self.assertEqual(tool.page_template("https://itviec.com/it-jobs?page=2&query=a")(5), "https://itviec.com/it-jobs?page=5&query=a")
+        self.assertIsNone(tool.page_template("https://jobfound.org/us-jobs?page=0&q=a"))  # the first page is not page 2
+        self.assertIn('searchParams.get("page") || 0) + 1', self.JOBFOUND.next_page)
+        self.assertIn("button.disabled", self.JOBFOUND.next_page.replace("next.disabled", "button.disabled"))
+        self.assertIn("Showing", self.JOBFOUND.total_pages)
+        # "$100K/yr" has "yr" in it: only a tag that is "Fresher" or numbers and "yrs" is the experience, never the salary
+        self.assertIn("chip !== salary", self.JOBFOUND.extract)
+        self.assertNotIn("\\byrs?\\b", self.JOBFOUND.extract)
+
+    def test_jobfound_waits_for_the_search_list_and_never_calls_the_api_robots_txt_disallows(self):
+        # the page draws the server's list of every job first; reading that would collect the wrong jobs
+        self.assertIn("/api/jobs/search", self.JOBFOUND.ready)  # the page's own request, watched and never made
+        self.assertIn("responseEnd", self.JOBFOUND.ready)
+        for script in (self.JOBFOUND.ready, self.JOBFOUND.extract, self.JOBFOUND.next_page, self.JOBFOUND.total_pages):
+            self.assertNotIn("fetch(", script)
+            self.assertNotIn("XMLHttpRequest", script)
+        self.assertNotIn("/api/", self.JOBFOUND.start_url("a b"))
+        self.assertEqual(self.JOBFOUND.ready.count("window."), 2)  # a page that has stopped changing: read twice alike
+
+        url = "https://jobfound.org/us-jobs?page=0&q=react"
+        for ready, expected in ((False, "empty"), (True, "ok")):
+            with self.subTest(ready=ready):
+                site = {url: {"cards": [card("React Dev", url="https://jobfound.org/job/react-dev-29-november-2026")], "next": None, "ready": ready}}
+                jobs, result = self.crawl(FakePage(site), self.JOBFOUND, "--keyword=react")
+                self.assertEqual(result["status"], expected)
+                self.assertEqual(len(jobs), 1 if ready else 0)  # never the cards of the other list
+
+    def test_jobfound_says_no_jobs_when_the_search_finds_none(self):
+        url = "https://jobfound.org/us-jobs?page=0&q=zzqxjvk"
+        site = {url: {"cards": [], "none": True, "next": None}}
+        jobs, result = self.crawl(FakePage(site), self.JOBFOUND, "--keyword=zzqxjvk")
+        self.assertEqual((jobs, result["status"], result["no_jobs_for"]), ([], "ok", ["zzqxjvk in us-jobs"]))
+
+    def test_jobfound_reads_its_pages_side_by_side_in_three_windows_at_most(self):
+        search = "https://jobfound.org/us-jobs?page=%d&q=react"
+        site = {}
+        for number in range(1, 8):
+            site[search % (number - 1)] = {
+                "cards": [card("Dev %d%s" % (number, letter), url="https://jobfound.org/job/dev-%d%s-29-november-2026" % (number, letter), company="Acme") for letter in "ab"],
+                "next": search % number if number < 7 else None, "total_pages": 7}
+        context = FakeContext(site)
+        jobs, result = self.crawl(
+            FakePage(site), self.JOBFOUND, "--my-chrome", "--keyword=react", "--pages-at-once=5", context=context)
+        self.assertEqual((result["status"], result["pages"], len(jobs)), ("ok", 7, 14))
+        self.assertTrue(1 <= len(context.windows) <= 3)  # --pages-at-once=5, and its robots.txt asks for a pause between pages
+        self.assertEqual(
+            {address for window in context.windows for address in window.visited}, {search % number for number in range(1, 7)})
+
+    def test_a_jobfound_card_becomes_a_row_with_the_day_from_its_link_and_a_salary_that_sorts(self):
+        row = tool.normalize({
+            "title": "Sustainment Engineer", "url": "https://jobfound.org/job/mytra-is-hiring-for-sustainment-engineer-united-states-remote-usa-29-november-2026",
+            "company": "Mytra", "location": "United States", "salary": "$100K/yr - $110K/yr", "experience": "2-4 yrs",
+            "work_model": "Remote", "posted": "29-11-2026", "tags": ["Full-time", "Engineering and Development"]},
+            "Jobfound", "2026-11-29T00:00:00Z", now=datetime(2026, 11, 29, 12, 0))
+        self.assertEqual((row["posted"], row["experience"], row["work_model"], row["salary"]), (
+            "Created at 29-11-2026", "2-4 years", "Remote", "$100K/yr - $110K/yr"))
+        self.assertEqual(row["posted_on"], date(2026, 11, 29))
+        self.assertEqual(row["tags"], "Full-time; Engineering and Development")
+
+    def test_dollar_salaries_written_by_the_year_or_the_hour_sort_with_the_monthly_ones(self):
+        month = lambda text: tool.salary_amount(text)  # noqa: E731 - millions of dong a month
+        self.assertEqual(month("$100K/yr - $110K/yr"), round(110000 / 12 * tool.MILLION_DONG_PER_USD, 3))
+        self.assertEqual(month("$70K-$100K"), round(100000 / 12 * tool.MILLION_DONG_PER_USD, 3))  # K with no unit is a year
+        self.assertEqual(month("$150K+"), round(150000 / 12 * tool.MILLION_DONG_PER_USD, 3))
+        self.assertEqual(month("$45/hr - $60/hr"), round(60 * 2080 / 12 * tool.MILLION_DONG_PER_USD, 3))
+        self.assertEqual(month("$2,000 - $3,000"), 75.0)  # the Vietnamese boards' dollars are a month, as before
+        self.assertEqual(month("30k"), 30.0)  # k means a thousand only next to a dollar amount
+        self.assertEqual(tool.salary_level("$130K-$153K")[0], "Over 100 triệu")
+        self.assertEqual(tool.salary_level("Competitive")[0], "Cạnh tranh")
+        self.assertLess(month("$58K-$68K"), month("$130K-$153K"))
 
     def test_a_closed_window_is_reported_as_closed_not_empty(self):
         for when in ("goto", "wait"):

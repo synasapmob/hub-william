@@ -102,9 +102,14 @@ describe("toggledChoice", () => {
       afterItviec,
       "startupjobs",
     );
-    const afterIndeed = toggledChoice(
+    const afterJobfound = toggledChoice(
       JOB_CRAWLER_SITES,
       afterStartup,
+      "jobfound",
+    );
+    const afterIndeed = toggledChoice(
+      JOB_CRAWLER_SITES,
+      afterJobfound,
       "indeed",
     );
     const afterAxon = toggledChoice(JOB_CRAWLER_SITES, afterIndeed, "axon");
@@ -114,6 +119,7 @@ describe("toggledChoice", () => {
       "topcv",
       "indeed",
       "startupjobs",
+      "jobfound",
       "axon",
     ]);
   });

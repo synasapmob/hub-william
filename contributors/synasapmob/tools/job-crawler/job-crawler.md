@@ -1,6 +1,6 @@
 # JOB CRAWLER
 
-Collect IT job listings from the job boards ITviec, TopCV, CareerViet, Indeed and Startup.jobs and from
+Collect IT job listings from the job boards ITviec, TopCV, CareerViet, Indeed, Startup.jobs and Jobfound and from
 the career pages of WorldQuant, Topicus Vietnam, Symbotic, Lecle Vietnam, Luce
 and Axon into a spreadsheet on your computer. It opens a real Chrome window,
 reads the job cards each page renders and writes `jobs.xlsx`, `jobs.csv` and a
@@ -47,7 +47,7 @@ tags, name the folder, and copy the command it builds.
 | Option             | Default                  | What it does                                                                                                                                                                                 |
 | ------------------ | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `--output-dir`     | `~/Documents/jobs`       | Where the dated run folder is created                                                                                                                                                        |
-| `--sources`        | all                      | Comma-separated sites: `itviec`, `topcv`, `careerviet`, `indeed`, `startupjobs`, `worldquant`, `topicus`, `symbotic`, `lecle`, `luce`, `axon`                                                |
+| `--sources`        | all                      | Comma-separated sites: `itviec`, `topcv`, `careerviet`, `indeed`, `startupjobs`, `jobfound`, `worldquant`, `topicus`, `symbotic`, `lecle`, `luce`, `axon`                                                |
 | `--keyword`        | none                     | Search a job board for a word such as `python`; on a company page, keep titles and tags that contain it                                                                                      |
 | `--role`           | none                     | Keep only jobs whose title has one of these roles (see Filters)                                                                                                                              |
 | `--date`           | `30`                     | Keep only jobs posted or edited in the last this many days, such as `60` or `90`; `0` keeps every date (see Filters)                                                                         |
@@ -153,6 +153,41 @@ disallows.
 - Tried on 2026-11-28 in your own Chrome without a check: a search of two roles in
   Vietnam and Remote (3 pages each, 159 jobs), and all of "engineer" in Vietnam
   (11 pages, the list ended on its own, 165 jobs).
+
+## Jobfound
+
+`jobfound` reads the US jobs list of `jobfound.org` (`/us-jobs?page=0&q=Software+Engineer`).
+It lists every kind of job, so like Indeed it is searched: each `--role` (else "software
+engineer" and "developer"; `--keyword` replaces them) is one search.
+
+- It only has US jobs, so `--location` does not change what is searched; it filters the
+  jobs that came back, as for every site. `--location=California` or `--location=Remote`
+  keeps the matching jobs, and `--location=HCM` keeps none of them (on the 188 jobs of
+  the test below: `Remote` kept 167, `Hybrid` 8, `California` 3 and `HCM` 0).
+- A page holds 45 jobs and its number starts at 0. The page says "Showing 1-45 of 188
+  jobs", so the tool knows how many pages there are and reads them side by side, up to 3
+  windows at once even with a higher `--pages-at-once`, because its `robots.txt` asks for
+  a pause of 1 second between requests.
+- A card gives the title, the company, the place, the tags (employment type and a field
+  such as "Software Engineer"), a salary (`$100K/yr - $110K/yr`, `$70K-$100K`,
+  `$45/hr - $60/hr` or `Competitive`) and experience (`Fresher`, `2-4 yrs`, `5+ yrs`). The
+  card shows only "3 hours ago", but the end of a job's link is the day it was posted
+  (`...-remote-usa-29-november-2026`), so the sheet shows that exact day, and the word
+  before it says whether the job is Remote or Hybrid.
+- US salaries are yearly (or hourly), so they are turned into a monthly dollar amount,
+  then into the sheet's order of millions of dong: every US salary falls in the top level
+  ("Over 100 triệu"), and the number still sorts them. The CSV keeps the exact text.
+- The page first draws a list of every job from the server and only then, about a second
+  later, loads the list of your search, so the tool waits until the page's own search
+  request has finished and the list has stopped changing before it reads a card. A page
+  that never gets there is reported as a failure and not as "no jobs"; a search that finds
+  nothing shows "No jobs match your filters" and is reported as no jobs.
+- The page asks its own `/api/jobs/search` for the list, which `robots.txt` disallows for a
+  crawler. The tool never calls it: it opens the list page in your Chrome, as you would,
+  and only watches that this request has ended. The job pages are not opened either.
+- Tried on 2026-11-29 in your own Chrome, this source alone: `--keyword="Software Engineer"`
+  read 5 pages and 188 jobs, the number the site gave, and none of the server's own list;
+  the default searches with `--max-pages=2` read 4 pages and 141 jobs.
 
 ## Company career pages
 
@@ -569,7 +604,11 @@ terms were not read either and may forbid automated access, and Indeed protects 
 pages against scripts, so read them first and use it for your own search only.
 Startup.jobs' `robots.txt` (read the same way on 2026-11-28) disallows only
 `/apply`, `/login`, `/signup` and a few internal paths for a generic crawler, sets
-no `Crawl-delay` for one, and allows the list pages, `?page=N` included.
+no `Crawl-delay` for one, and allows the list pages, `?page=N` included. Jobfound's
+`robots.txt` allows `/us-jobs` and its `?page=` and `?q=` queries for a generic crawler,
+asks for a `Crawl-delay` of 1 second, disallows `/api/`, `/_next/` and the login and
+profile pages, and carries a content signal `ai-train=no` (this tool builds a
+spreadsheet for you and trains nothing).
 
 ## Exit status
 
