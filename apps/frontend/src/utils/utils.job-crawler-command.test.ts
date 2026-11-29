@@ -95,26 +95,21 @@ describe("toggledChoice", () => {
   });
 
   it("keeps the order of the catalogue, not the order of the clicks", () => {
-    const afterTopcv = toggledChoice(JOB_CRAWLER_SITES, [], "topcv");
-    const afterItviec = toggledChoice(JOB_CRAWLER_SITES, afterTopcv, "itviec");
-    const afterStartup = toggledChoice(
-      JOB_CRAWLER_SITES,
-      afterItviec,
+    const clicks = [
+      "topcv",
+      "itviec",
       "startupjobs",
-    );
-    const afterJobfound = toggledChoice(
-      JOB_CRAWLER_SITES,
-      afterStartup,
       "jobfound",
-    );
-    const afterIndeed = toggledChoice(
-      JOB_CRAWLER_SITES,
-      afterJobfound,
       "indeed",
-    );
-    const afterAxon = toggledChoice(JOB_CRAWLER_SITES, afterIndeed, "axon");
+      "axon",
+    ];
 
-    expect(afterAxon).toEqual([
+    const picked = clicks.reduce<string[]>(
+      (selected, value) => toggledChoice(JOB_CRAWLER_SITES, selected, value),
+      [],
+    );
+
+    expect(picked).toEqual([
       "itviec",
       "topcv",
       "indeed",
