@@ -2,7 +2,7 @@
 # job-crawler: collect IT job listings from job boards and company career pages into a spreadsheet on your computer
 #
 # Opens windows in your own Chrome (on a Mac; it finds the profile that has View > Developer > Allow JavaScript
-# from Apple Events turned on), loads the job lists of ITviec, TopCV, CareerViet, Indeed, Startup.jobs and the career
+# from Apple Events turned on), loads the job lists of ITviec, TopCV, CareerViet, Indeed, Startup.jobs, Jobfound and the career
 # pages of WorldQuant, Topicus Vietnam, Symbotic, Lecle Vietnam, Luce and Axon and reads
 # the job cards each page renders: title, company, location, salary, experience, work model, posted
 # age, skills and the link. It writes a dated folder with jobs.xlsx (click a job's title to open it),
@@ -325,6 +325,7 @@ class Source:
     default_places: tuple = ()  # where to search with no --location
     max_windows: int = 0  # the most windows that read this site's pages at once; 0 is --pages-at-once
     search_pause: float = 1.0  # how many times --delay a site is left alone between two of its searches
+    ready: str = ""  # JavaScript returning true once the cards are the search's own, for a page that draws another list first
 
 
 def itviec_start(keyword):
@@ -432,6 +433,76 @@ STARTUP_NEXT = """() => {
 }"""
 
 
+# Jobfound (US jobs). robots.txt (the * rules) allows /us-jobs and its ?page= and ?q= queries, asks for a Crawl-delay of
+# 1 second and disallows /api/, which the page itself calls to load a search: the tool never calls it, it reads the page
+# a browser draws, like a person. The page first draws the server's list of all jobs, then loads the search's own
+# (/api/jobs/search) and draws that, so JOBFOUND_READY waits until that request has ended and the list has stopped
+# changing. A page holds 45 jobs and its number starts at 0; there is no job count in the title, but the page says
+# "Showing 1-45 of 188 jobs". A card has no date, only "3 hours ago", but the end of its link is the day it was posted
+# (/job/<title>-<place>-remote-usa-29-november-2026), and the same place says whether the job is Remote or Hybrid.
+JOBFOUND_READY = """() => {
+  const call = performance.getEntriesByType("resource").find(
+    (entry) => entry.name.includes("/api/jobs/search") && entry.responseEnd > 0);
+  if (!call) return false;
+  const links = [...document.querySelectorAll("article a[href*='/job/']")].slice(0, 3).map((link) => link.getAttribute("href"));
+  const signature = links.join("|") + "#" + ((document.body.innerText.match(/Showing[^\\n]*/) || [""])[0]);
+  const settled = window.__jobfoundList === signature;
+  window.__jobfoundList = signature;
+  return settled;
+}"""
+
+JOBFOUND_EXTRACT = """() => {
+  const clean = (el) => (el ? el.textContent.replace(/\\s+/g, " ").trim() : "");
+  const months = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+  const two = (number) => String(number).padStart(2, "0");
+  return [...document.querySelectorAll("article")].map((card) => {
+    const link = card.querySelector("a[href*='/job/']");
+    const title = card.querySelector("h3");
+    const row = title ? title.nextElementSibling : null;
+    const parts = row ? [...row.children].map(clean).filter((part) => part && part !== "\\u00b7") : [];
+    const age = /\\bago$|^(?:just now|today|yesterday)$/i.test(parts[parts.length - 1] || "") ? parts.pop() : "";
+    const company = parts.shift() || "";
+    const box = title ? title.parentElement.parentElement.nextElementSibling : null;
+    const chips = box ? [...box.children].map(clean).filter(Boolean) : [];
+    const salary = chips.find((chip) => /^\\$|\\/(?:hr|yr)\\b|^(?:competitive|negotiable)$/i.test(chip)) || "";
+    const experience = chips.find((chip) => chip !== salary && /^(?:fresher|\\d+(?:-\\d+|\\+)?\\s*yrs?)$/i.test(chip)) || "";
+    const slug = link ? link.getAttribute("href") : "";
+    const day = slug.match(/-(\\d{1,2})-(january|february|march|april|may|june|july|august|september|october|november|december)-(\\d{4})$/);
+    const model = slug.match(/-(remote|hybrid)(?:-usa)?-\\d{1,2}-[a-z]+-\\d{4}$/);
+    return {
+      title: clean(title),
+      url: link ? link.href : "",
+      company,
+      location: parts.join(", "),
+      salary,
+      experience,
+      work_model: model ? model[1][0].toUpperCase() + model[1].slice(1) : "",
+      posted: day ? two(day[1]) + "-" + two(months.indexOf(day[2]) + 1) + "-" + day[3] : age,
+      tags: chips.filter((chip) => chip !== salary && chip !== experience),
+    };
+  });
+}"""
+
+JOBFOUND_NEXT = """() => {
+  const next = [...document.querySelectorAll("button")].find((button) => button.textContent.trim() === "Next");
+  if (!next || next.disabled) return null;
+  const url = new URL(location.href);
+  url.searchParams.set("page", String(Number(url.searchParams.get("page") || 0) + 1));
+  return url.href;
+}"""
+
+JOBFOUND_TOTAL_PAGES = """() => {
+  const found = document.body.innerText.match(/Showing\\s+(\\d+)\\s*[\\u2013-]\\s*(\\d+)\\s+of\\s+([\\d,]+)\\s+jobs/);
+  if (!found) return null;
+  const size = Number(found[1]) === 1 ? Number(found[2]) : 45;
+  return Math.max(1, Math.ceil(Number(found[3].replace(/,/g, "")) / size));
+}"""
+
+
+def jobfound_start(keyword):
+    return "https://jobfound.org/us-jobs?" + urlencode({"page": 0, "q": str(keyword)})
+
+
 def startup_start(keyword):
     place = getattr(keyword, "place", "")
     base = "https://startup.jobs/remote-jobs" if place == "remote" else "https://startup.jobs/locations/%s" % place if place else "https://startup.jobs/"
@@ -468,6 +539,15 @@ SOURCES = {
         STARTUP_EXTRACT, STARTUP_NEXT, False,
         default_terms=("software engineer", "developer"), search_pause=2.0,
         place_of=lambda term: startup_place(term), default_places=("vietnam", "remote"),
+    ),
+    # Jobfound lists jobs in the United States only, so a --location does not change where it searches: it is searched
+    # for each --role (else "software engineer" and "developer") and --location then filters the jobs it brought, as for
+    # every site. The robots.txt Crawl-delay is 1 second: three windows, each resting several seconds, stay well above it.
+    "jobfound": Source(
+        "jobfound", "Jobfound", "jobfound.org", jobfound_start, "article", "",
+        JOBFOUND_EXTRACT, JOBFOUND_NEXT, False, no_results='p:has-text("No jobs match your filters")',
+        total_pages=JOBFOUND_TOTAL_PAGES, default_terms=("software engineer", "developer"), max_windows=3,
+        place_of=lambda term: "us-jobs", default_places=("us-jobs",), ready=JOBFOUND_READY,
     ),
     # Companies' own career pages.
     "worldquant": Source(
@@ -919,6 +999,7 @@ def visible_columns(names, jobs):
 
 EXCEL_EPOCH = date(1899, 12, 30)  # day 0 of Excel's dates
 MILLION_DONG_PER_USD = 0.025  # 25,000 dong to the dollar; only used to put dollar and dong salaries in one order
+HOURS_PER_YEAR = 2080  # 40 hours, 52 weeks: an hourly dollar rate in the order of the monthly salaries
 # Excel keeps about 206 custom number formats in a workbook and shows General for the others (measured on
 # 2026-11-27 with 288 in a sheet of 1304 jobs: 99 salary cells lost their text), so the sheet stays under this.
 # The levels, the experience texts and the two date formats come to about 30.
@@ -933,22 +1014,29 @@ def parse_amount(token):
 
 
 def salary_amount(text):
-    """A number to order a salary by, in millions of dong: its top amount, with dollars converted. A
+    """A number to order a salary by, in millions of dong a month: its top amount, with dollars converted ($100K and
+    "/yr" are a year, "/hr" an hour; a dollar amount with neither is a month, as the Vietnamese boards write it). A
     salary that names no amount ("Thoả thuận", "Competitive") is 0, so it sorts apart from the ones that
     do; None for no salary at all, which a spreadsheet always sorts last."""
     folded = fold(text)
     if not folded:
         return None
-    amounts = []
-    for token in re.findall(r"\d[\d.,]*\d|\d", folded):
+    dollars = bool(re.search(r"usd|\$|us dollar", folded))
+    amounts, thousands = [], False
+    for token, thousand in re.findall(r"(\d[\d.,]*\d|\d)\s*(k\b)?", folded):
         try:
-            amounts.append(parse_amount(token))
+            amounts.append(parse_amount(token) * (1000 if thousand and dollars else 1))
+            thousands = thousands or bool(thousand)
         except ValueError:
             pass
     if not amounts:
         return 0.0
     top = max(amounts)
-    if re.search(r"usd|\$|us dollar", folded):
+    if dollars:
+        if re.search(r"/\s*(?:hr|hour)\b|per hour|hourly", folded):  # US boards write pay by the hour or the year
+            top *= HOURS_PER_YEAR / 12
+        elif thousands or re.search(r"/\s*(?:yr|year)\b|per year|annual", folded):
+            top /= 12
         top *= MILLION_DONG_PER_USD
     elif top >= 100000:  # dong written in full
         top /= 1000000
@@ -1193,7 +1281,7 @@ def is_closed(error):
 def read_state(page, source, status):
     try:
         if page.locator(source.card).count():
-            return "ok"
+            return "ok" if not source.ready or page.evaluate(source.ready) else "pending"
         if source.no_results and page.locator(source.no_results).count():
             return "none"
         title = page.title()
@@ -1420,6 +1508,7 @@ def page_template(url):
         (r"([?&]page=)2(?=&|#|$)", lambda number: number),  # ?page=2 (ITviec, TopCV)
         (r"(-trang-)2(?=-)", lambda number: number),  # -trang-2- (CareerViet)
         (r"([?&]start=)10(?=&)", lambda number: (number - 1) * 10),  # &start=10& (Indeed): ten jobs on from a page
+        (r"([?&]page=)1(?=&|#|$)", lambda number: number - 1),  # ?page=1 (Jobfound): the first page is page=0
     ):
         if re.search(pattern, url):
             return lambda number, pattern=pattern, offset=offset: re.sub(
@@ -1544,7 +1633,9 @@ def crawl_search(page, source, options, term, jobs, seen, run_dir, result, conte
         rows = []
         if state == "ok":
             state, message, rows = read_rows(page, source)
-        if state in ("empty", "not_found") and term and number == 1:
+        # A search with no jobs is a page with no cards, unless the site says so itself (its no_results message,
+        # state "none"): then a page that shows nothing, or never shows the search's list, is a failure.
+        if state in ("empty", "not_found") and term and number == 1 and not source.no_results:
             log("[%s] %r: no jobs found" % (source.name, term))
             return 0
         if state != "ok":
