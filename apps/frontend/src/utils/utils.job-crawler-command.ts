@@ -10,6 +10,7 @@ export const JOB_CRAWLER_BOARDS: readonly JobCrawlerOption[] = [
   { value: "careerviet", label: "CareerViet" },
   { value: "indeed", label: "Indeed" },
   { value: "startupjobs", label: "Startup.jobs" },
+  { value: "jobfound", label: "Jobfound" },
 ];
 
 /** Companies whose own career page the tool reads. */
