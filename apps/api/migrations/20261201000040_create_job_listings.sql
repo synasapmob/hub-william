@@ -33,7 +33,7 @@ CREATE INDEX job_listings_posted_idx ON job_listings (posted_on DESC NULLS LAST)
 
 -- How the latest run of each source went, so the page can say a site was blocked and when
 -- it was last read in full. `status` is the crawler's own word: ok, blocked, challenge,
--- empty, error, unreadable or not_found.
+-- empty, crashed, error, unreadable or not_found.
 CREATE TABLE job_source_runs (
     source VARCHAR(32) PRIMARY KEY CHECK (source ~ '^[a-z0-9]+$'),
     status VARCHAR(16) NOT NULL CHECK (status ~ '^[a-z_]+$'),

@@ -6107,7 +6107,7 @@
           },
           "status": {
             "type": "string",
-            "description": "How the latest run went: `ok`, `blocked`, `challenge`, `empty`, `error`,\n`unreadable` or `not_found`."
+            "description": "How the latest run went: `ok`, `blocked`, `challenge`, `empty`, `crashed`, `error`,\n`unreadable` or `not_found`."
           }
         }
       },

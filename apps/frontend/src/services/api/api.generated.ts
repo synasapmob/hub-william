@@ -1822,7 +1822,7 @@ export interface components {
       ran_at: string;
       source: string;
       /**
-       * @description How the latest run went: `ok`, `blocked`, `challenge`, `empty`, `error`,
+       * @description How the latest run went: `ok`, `blocked`, `challenge`, `empty`, `crashed`, `error`,
        *     `unreadable` or `not_found`.
        */
       status: string;

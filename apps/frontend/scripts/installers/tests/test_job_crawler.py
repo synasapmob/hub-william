@@ -87,6 +87,8 @@ class FakePage:
             return FakeResponse(200)
         self.url = url
         self.state = self.site[url]
+        if isinstance(self.state, list):  # one state for each visit, the last one for ever
+            self.state = self.state[min(self.visited.count(url), len(self.state)) - 1]
         return FakeResponse(self.state.get("status", 200))
 
     def locator(self, selector):
@@ -2092,6 +2094,41 @@ class JobCrawlerTests(unittest.TestCase):
                 with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                     options(bad, output_dir=self.root)
 
+    def test_json_writes_the_jobs_as_typed_data_for_a_program(self):
+        now = datetime(2026, 11, 29, 12, 0)
+        rows = [
+            tool.normalize({
+                "title": "Sustainment Engineer", "url": "https://jobfound.org/job/a", "company": "Mytra",
+                "location": "United States", "salary": "$100K/yr - $110K/yr", "experience": "2-4 yrs",
+                "work_model": "Remote", "posted": "29-11-2026", "tags": ["Full-time", "Engineering"]},
+                "Jobfound", "2026-11-29T00:00:00Z", now=now),
+            tool.normalize({
+                "title": "Dev", "url": "https://careerviet.vn/job/1", "salary": "Cạnh tranh", "experience": "Fresher"},
+                "CareerViet", "2026-11-29T00:00:00Z", now=now),
+            tool.normalize({"title": "Bare", "url": "https://careerviet.vn/job/2"}, "CareerViet", "2026-11-29T00:00:00Z", now=now),
+        ]
+        path = self.root / "jobs.json"
+
+        tool.write_json(path, rows)
+        first, second, bare = json.loads(path.read_text(encoding="utf-8"))
+
+        self.assertEqual((first["posted_on"], first["salary_level"], first["experience_years"]), ("2026-11-29", "Over 100 triệu", 3.0))
+        self.assertAlmostEqual(first["salary_amount"], 229.167, places=3)
+        self.assertEqual((first["tags"], first["work_model"], first["location"], first["source"]), (["Full-time", "Engineering"], "Remote", "United States", "Jobfound"))
+        self.assertEqual((second["salary_level"], second["salary_amount"], second["experience_years"]), ("Cạnh tranh", -2.0, 0.0))
+        self.assertEqual((bare["salary_level"], bare["salary_amount"], bare["experience_years"], bare["posted_on"], bare["tags"]), ("", None, None, None, []))
+
+    def test_json_is_off_by_default_and_an_empty_run_still_writes_an_empty_list(self):
+        self.assertFalse(options(output_dir=self.root).json)
+        self.assertTrue(options("--json", output_dir=self.root).json)
+
+        tool.write_run(self.root / "plain", [], {}, False)
+        tool.write_run(self.root / "data", [], {}, True)
+
+        self.assertFalse((self.root / "plain" / "jobs.json").exists())
+        self.assertEqual(json.loads((self.root / "data" / "jobs.json").read_text(encoding="utf-8")), [])
+        self.assertFalse((self.root / "data" / "jobs.csv").exists())  # still no header-only sheet
+
     JOBFOUND = tool.SOURCES["jobfound"]
 
     def test_jobfound_is_searched_for_each_role_and_only_in_the_us_list(self):
@@ -2138,6 +2175,27 @@ class JobCrawlerTests(unittest.TestCase):
                 jobs, result = self.crawl(FakePage(site), self.JOBFOUND, "--keyword=react")
                 self.assertEqual(result["status"], expected)
                 self.assertEqual(len(jobs), 1 if ready else 0)  # never the cards of the other list
+
+    def test_a_jobfound_page_that_crashes_on_load_is_loaded_again(self):
+        # Jobfound shows "Application error: a client-side exception has occurred" on some loads and works on the next
+        url = "https://jobfound.org/us-jobs?page=0&q=react"
+        crashed = {"cards": [], "text": "Application error: a client-side exception has occurred (see the browser console)"}
+        working = {"cards": [card("React Dev", url="https://jobfound.org/job/react-dev-29-november-2026")], "next": None}
+
+        page = FakePage({url: [crashed, working]})
+        jobs, result = self.crawl(page, self.JOBFOUND, "--keyword=react")
+
+        self.assertEqual((result["status"], [job["title"] for job in jobs]), ("ok", ["React Dev"]))
+        self.assertEqual(page.visited, [url, url])  # loaded again, once
+
+        page = FakePage({url: [crashed]})
+        jobs, result = self.crawl(page, self.JOBFOUND, "--keyword=react")
+
+        self.assertEqual((result["status"], jobs), ("crashed", []))  # not "no jobs": the list never came
+        self.assertEqual(len(page.visited), 1 + tool.PAGE_RELOADS)
+        self.assertIn("its script crashed", result["message"])
+        self.assertEqual(self.JOBFOUND.crash_text, "Application error: a client-side exception has occurred")
+        self.assertEqual(tool.SOURCES["indeed"].crash_text, "")  # no other site is read this way
 
     def test_jobfound_says_no_jobs_when_the_search_finds_none(self):
         url = "https://jobfound.org/us-jobs?page=0&q=zzqxjvk"

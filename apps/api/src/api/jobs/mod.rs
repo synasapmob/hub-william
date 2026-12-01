@@ -91,7 +91,7 @@ pub struct FilterValue {
 #[derive(Debug, Serialize, ToSchema, FromRow)]
 pub struct JobSourceStatus {
     pub source: String,
-    /// How the latest run went: `ok`, `blocked`, `challenge`, `empty`, `error`,
+    /// How the latest run went: `ok`, `blocked`, `challenge`, `empty`, `crashed`, `error`,
     /// `unreadable` or `not_found`.
     pub status: String,
     pub message: String,

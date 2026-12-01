@@ -90,7 +90,9 @@ STATE_MESSAGES = {
     "blocked": "the site blocked this browser (Cloudflare or a rate limit)",
     "not_found": "the site answered 404 for the list page",
     "empty": "no job cards appeared",
+    "crashed": "the page showed its own error page (its script crashed) and kept doing so after being loaded again",
 }
+PAGE_RELOADS = 3  # how many times a page that crashed is loaded again
 CLOSED_MESSAGE = "the Chrome window was closed"
 CLOSED_MARKERS = ("has been closed", "target closed")
 
@@ -326,6 +328,7 @@ class Source:
     max_windows: int = 0  # the most windows that read this site's pages at once; 0 is --pages-at-once
     search_pause: float = 1.0  # how many times --delay a site is left alone between two of its searches
     ready: str = ""  # JavaScript returning true once the cards are the search's own, for a page that draws another list first
+    crash_text: str = ""  # what the page says when its own script crashed (Jobfound does on some loads); it is loaded again
 
 
 def itviec_start(keyword):
@@ -548,6 +551,7 @@ SOURCES = {
         JOBFOUND_EXTRACT, JOBFOUND_NEXT, False, no_results='p:has-text("No jobs match your filters")',
         total_pages=JOBFOUND_TOTAL_PAGES, default_terms=("software engineer", "developer"), max_windows=3,
         place_of=lambda term: "us-jobs", default_places=("us-jobs",), ready=JOBFOUND_READY,
+        crash_text="Application error: a client-side exception has occurred",
     ),
     # Companies' own career pages.
     "worldquant": Source(
@@ -823,6 +827,25 @@ def write_csv(path, jobs):
         writer.writeheader()
         for job in jobs:
             writer.writerow({name: spreadsheet_safe(job.get(name, "")) for name in names})
+
+
+def write_json(path, jobs):
+    """The jobs as data for another program (--json): what the sheet shows, the exact posting day as an ISO date,
+    and the two numbers the sheet sorts by (the salary's, and the years of experience), null when a job has none."""
+    rows = []
+    for job in jobs:
+        level = salary_level(job["salary"])
+        day = job.get("posted_on")
+        rows.append({
+            "source": job["source"], "role": job["role"], "title": job["title"], "company": job["company"],
+            "location": job["location"], "work_model": job["work_model"], "salary": job["salary"],
+            "salary_level": level[0] if level else "", "salary_amount": level[1] if level else None,
+            "experience": job["experience"], "experience_years": experience_years(job["experience"]),
+            "posted_on": day.isoformat() if day else None,
+            "tags": [tag for tag in job["tags"].split("; ") if tag], "url": job["url"],
+            "scraped_at": job["scraped_at"],
+        })
+    path.write_text(json.dumps(rows, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
 
 def fold(text):
@@ -1289,6 +1312,8 @@ def read_state(page, source, status):
     except PlaywrightError as error:
         # Otherwise the page is navigating, for example after a human check.
         return "closed" if is_closed(error) else "pending"
+    if source.crash_text and source.crash_text.lower() in text.lower():
+        return "crashed"
     return classify(title, text, status)
 
 
@@ -1318,7 +1343,7 @@ def _wait_for_cards(page, source, options, status, brought_forward):
             return state, ""
         if state == "closed":
             return "error", CLOSED_MESSAGE
-        if state in ("blocked", "not_found"):
+        if state in ("blocked", "not_found", "crashed"):
             return state, STATE_MESSAGES[state]
         now = time.monotonic()
         if state == "challenge":
@@ -1352,7 +1377,18 @@ def open_page(page, source, url, options):
     if landed.removeprefix("www.") != asked.removeprefix("www."):
         # Seen when the page before this one asks "leave this page?" and the answer is no.
         return "error", "the browser stayed on %s instead of opening %s" % (landed or "the previous page", asked)
-    return wait_for_cards(page, source, options, response.status if response else None)
+    state, message = wait_for_cards(page, source, options, response.status if response else None)
+    for _ in range(PAGE_RELOADS):
+        if state != "crashed":
+            break
+        log("[%s] the page crashed on load; loading it again" % source.name)
+        pause(2)
+        try:
+            response = page.goto(url, wait_until="domcontentloaded", timeout=60000)
+        except PlaywrightError as error:
+            return "error", CLOSED_MESSAGE if is_closed(error) else first_line(error)
+        state, message = wait_for_cards(page, source, options, response.status if response else None)
+    return state, message
 
 
 def search_by_form(page, source, options, keyword):
@@ -2373,6 +2409,10 @@ def parse_args(argv=None):
                         help="hide the browser window; a human check then ends that site")
     parser.add_argument("--cache-dir", default=DEFAULT_CACHE_DIR,
                         help="Playwright and the browser profile (default %(default)s)")
+    parser.add_argument("--json", action="store_true",
+                        help="also write jobs.json, the jobs as data for another program: the posting day as a date "
+                             "and the salary and the years of experience as numbers. It is written even when no "
+                             "job was found, as an empty list")
     options = parser.parse_args(argv)
     if options.my_chrome and options.own_browser:
         parser.error("--my-chrome and --own-browser cannot be used together")
@@ -2381,11 +2421,13 @@ def parse_args(argv=None):
     return options
 
 
-def write_run(run_dir, jobs, report):
+def write_run(run_dir, jobs, report, as_json=False):
     run_dir.mkdir(parents=True, exist_ok=True)
     if jobs:  # a header-only sheet would look like a result
         write_xlsx(run_dir / "jobs.xlsx", jobs)
         write_csv(run_dir / "jobs.csv", jobs)
+    if as_json:  # a program reads this one, and an empty list is an answer to it
+        write_json(run_dir / "jobs.json", jobs)
     (run_dir / "report.json").write_text(
         json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
@@ -2508,7 +2550,7 @@ def main(argv=None):
         "role_groups": {group: sum(1 for job in jobs if job["role"] == group) for group in ROLE_GROUPS if any(job["role"] == group for job in jobs)},
         "sources": results,
     }
-    write_run(run_dir, jobs, report)
+    write_run(run_dir, jobs, report, options.json)
     print_summary(run_dir, results, len(jobs))
     return 0 if all(result["status"] == "ok" for result in results.values()) else 1
 
