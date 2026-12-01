@@ -3,7 +3,7 @@ use utoipa::OpenApi;
 use crate::core::ErrorResponse;
 
 use super::{
-    agent, auth, dashboard, gateway, health, organizations, partner, playground, reel, tts,
+    agent, auth, dashboard, gateway, health, jobs, organizations, partner, playground, reel, tts,
 };
 
 #[derive(OpenApi)]
@@ -28,6 +28,7 @@ impl OpenApi for ApiDoc {
             agent::AgentApi::openapi(),
             organizations::OrganizationsApi::openapi(),
             partner::PartnerApi::openapi(),
+            jobs::JobsApi::openapi(),
             gateway::GatewayApi::openapi(),
             playground::PlaygroundApi::openapi(),
             dashboard::DashboardApi::openapi(),

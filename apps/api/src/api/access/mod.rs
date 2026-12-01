@@ -18,6 +18,8 @@ pub(crate) enum Permission {
     Internal,
     /// `GET /partner/products`.
     ProductsRead,
+    /// Everything the job crawler does through `/internal/jobs/*`.
+    JobsWrite,
 }
 
 /// What each name may do. A name that is not here may do nothing, so a key added to
@@ -26,7 +28,11 @@ pub(crate) enum Permission {
 const GRANTS: &[(&str, &[Permission])] = &[
     (TELEGRAM_KEY_NAME, &[Permission::Internal]),
     ("shopwatcher.org", &[Permission::ProductsRead]),
+    (CRAWLER_KEY_NAME, &[Permission::JobsWrite]),
 ];
+
+/// The name of the job crawler's key in `SHOP_KEYS`. `JobsWrite` belongs to it alone.
+pub(crate) const CRAWLER_KEY_NAME: &str = "crawler";
 
 /// The header the Telegram bot has always sent its key in. Partners use
 /// `Authorization: Bearer`; this one is still read for every key.

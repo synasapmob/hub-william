@@ -3191,6 +3191,179 @@
         }
       }
     },
+    "/jobs": {
+      "get": {
+        "tags": ["jobs"],
+        "summary": "List the jobs",
+        "description": "Filters combine: a job must match every filter that is given, and any one of the\nvalues inside a filter. Jobs that no run has read for two days are left out.",
+        "operationId": "list_jobs",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Words to find in the title or the company.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "description": "Sources, as `careerviet|jobfound`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "role",
+            "in": "query",
+            "description": "Role groups, as `Frontend|Backend`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "location",
+            "in": "query",
+            "description": "Places as the list shows them, as `HN|HCM`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "work_model",
+            "in": "query",
+            "description": "`Remote` and `Hybrid`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "salary_level",
+            "in": "query",
+            "description": "Salary bands as the filter list gives them.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "days",
+            "in": "query",
+            "description": "Posted in the last this many days; 30 when left out, 0 for every date. A job\nthat shows no date is always kept.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "`posted` (the default), `salary`, `experience`, `company` or `title`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "description": "`asc` or `desc`; newest, highest and most senior first when left out, and A to Z\nfor a name.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "From 1.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "description": "At most 100; 50 when left out.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of the jobs a recent run has read, newest first unless asked otherwise",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobList"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A `sort` or `order` that is not one of the listed words, or a filter with more than 20 values",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; `Retry-After` says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/jobs/filters": {
+      "get": {
+        "tags": ["jobs"],
+        "summary": "List what the jobs can be filtered by",
+        "operationId": "list_job_filters",
+        "responses": {
+          "200": {
+            "description": "What each filter can offer, with how many jobs each value has, and how the latest run of every source went",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobFilters"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; `Retry-After` says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/organization-invitations": {
       "get": {
         "tags": ["organizations"],
@@ -5490,6 +5663,19 @@
           }
         }
       },
+      "FilterValue": {
+        "type": "object",
+        "required": ["value", "count"],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
       "GatewayKey": {
         "type": "object",
         "required": ["created_at", "id", "last_four"],
@@ -5749,6 +5935,179 @@
         "properties": {
           "username": {
             "type": "string"
+          }
+        }
+      },
+      "JobFilters": {
+        "type": "object",
+        "description": "What the filters can offer, counted over the jobs that are listed.",
+        "required": [
+          "sources",
+          "roles",
+          "locations",
+          "work_models",
+          "salary_levels"
+        ],
+        "properties": {
+          "locations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FilterValue"
+            }
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FilterValue"
+            }
+          },
+          "salary_levels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FilterValue"
+            }
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JobSourceStatus"
+            }
+          },
+          "updated_at": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When a run last wrote anything."
+          },
+          "work_models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FilterValue"
+            }
+          }
+        }
+      },
+      "JobList": {
+        "type": "object",
+        "required": ["items", "total", "page", "page_size"],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JobListing"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "page_size": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many jobs match, over every page."
+          }
+        }
+      },
+      "JobListing": {
+        "type": "object",
+        "required": [
+          "id",
+          "source",
+          "role",
+          "title",
+          "company",
+          "location",
+          "work_model",
+          "salary",
+          "salary_level",
+          "experience",
+          "url",
+          "first_seen_at"
+        ],
+        "properties": {
+          "company": {
+            "type": "string"
+          },
+          "experience": {
+            "type": "string",
+            "description": "`4-5 years`, `5+ years` or `Entry-level`, empty when none."
+          },
+          "first_seen_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "location": {
+            "type": "string",
+            "description": "The place as the sheet shows it: `HN`, `HCM`, `DA NANG`, or what the site wrote."
+          },
+          "posted_on": {
+            "type": ["string", "null"],
+            "format": "date",
+            "description": "The day the job was posted, when the site gives it."
+          },
+          "role": {
+            "type": "string",
+            "description": "The group the title falls in (`Frontend`, `Backend`, `Fullstack`, ...), empty when none."
+          },
+          "salary": {
+            "type": "string",
+            "description": "The salary as the site wrote it, empty when it shows none."
+          },
+          "salary_level": {
+            "type": "string",
+            "description": "The band the filter offers, such as `10 - 20 triệu` or `Cạnh tranh`."
+          },
+          "source": {
+            "type": "string",
+            "description": "The crawler's name for the site: `careerviet`, `jobfound`, `worldquant` and so on."
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "description": "The job's page on its own site."
+          },
+          "work_model": {
+            "type": "string",
+            "description": "`Remote` or `Hybrid` when the site says so, else empty."
+          }
+        }
+      },
+      "JobSourceStatus": {
+        "type": "object",
+        "required": ["source", "status", "message", "jobs", "ran_at"],
+        "properties": {
+          "jobs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Jobs of this source that are listed now."
+          },
+          "last_ok_at": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When a run last read the source without a problem."
+          },
+          "message": {
+            "type": "string"
+          },
+          "ran_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "description": "How the latest run went: `ok`, `blocked`, `challenge`, `empty`, `error`,\n`unreadable` or `not_found`."
           }
         }
       },
@@ -7031,6 +7390,10 @@
     {
       "name": "partner",
       "description": "Read-only product list for shops that sell on our behalf, called with a key issued to the shop"
+    },
+    {
+      "name": "jobs",
+      "description": "IT jobs collected by the crawler, read-only, open to everyone"
     },
     {
       "name": "gateway keys",
