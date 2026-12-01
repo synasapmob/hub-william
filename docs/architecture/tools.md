@@ -167,6 +167,8 @@ OMP specifics: providers are rendered between the lines `  # hub-william: provid
 
 ## Job crawler
 
+The Jobs extension runs this tool every hour on a server, through `apps/crawler`; see [extensions](./extensions.md).
+
 `contributors/synasapmob/tools/job-crawler/job-crawler.py` collects IT job listings from the boards ITviec, TopCV, CareerViet, Indeed, Startup.jobs and Jobfound and from the career pages of WorldQuant, Topicus Vietnam, Symbotic, Lecle Vietnam, Luce and Axon on the user's computer and runs as `curl -fsSL <site>/catalog/contributors/synasapmob/tools/job-crawler/job-crawler.py | python3 - --output-dir=<folder>`. The tool id is not in `TOOL_IDS`, so the Tools page derives the label (`Job crawler`) and summary and sorts it after the known tools. Its options and output are documented in `job-crawler.md`.
 
 - **Setup.** The script imports only the standard library until it needs a browser. On the first run it installs Playwright with `pip install --target` into `~/.cache/hub-william/job-crawler/site` (`--cache-dir` overrides), because a script piped into `python3 -` cannot re-run itself in a virtual environment. It launches the user's Google Chrome through Playwright with its own persistent profile in the same folder and downloads Playwright's Chromium only when Chrome is missing (that path is untested). It never reads the user's browser profile, never signs in, and sends nothing to Hub William.

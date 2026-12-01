@@ -10,6 +10,7 @@ Hub William runs on Railway as four application services (frontend, dashboard, A
 | `dashboard` | `apps/dashboard` | `node` builder, then `nginx:1.29-alpine`          | `:80` (IPv4 and IPv6)        | Serves the back-office SPA, proxies `/api/*` to the API ([dashboard](./dashboard.md)) |
 | `api`       | `apps/api`       | `rust:1.98-bookworm`, then `debian:bookworm-slim` | `[::]:$PORT`, default `8080` | Business API, in-process agent gateway, background credential sweeps                  |
 | `telegram`  | `apps/telegram`  | `rust:1.98-bookworm`, then `debian:bookworm-slim` | `[::]:$PORT`, default `8090` | Telegram and SePay webhooks ([telegram](./telegram.md))                               |
+| `crawler`   | `apps/crawler`   | `python:3.12-slim-bookworm` with Google Chrome    | none (a cron job)            | Hourly: reads job sources, sends them to the API ([extensions](./extensions.md))      |
 | Postgres    | Railway database | n/a                                               | n/a                          | All persistent state; the API runs its migrations at startup                          |
 
 Facts about public domains, private hostnames and Railway variables are service settings in Railway, not repository files. As documented in `infra/README.md`:

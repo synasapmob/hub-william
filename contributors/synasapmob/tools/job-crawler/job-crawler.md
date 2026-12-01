@@ -63,6 +63,7 @@ tags, name the folder, and copy the command it builds.
 | `--sites-at-once`  | `3`                      | With `--my-chrome`: sites read at the same time (1 to 8)                                                                                                                                     |
 | `--pages-at-once`  | `5`                      | With `--my-chrome`: pages of one site read at the same time (1 to 10)                                                                                                                        |
 | `--headless`       | off                      | Hide the window; a human check then ends that site                                                                                                                                           |
+| `--json`           | off                      | Also write `jobs.json`, the jobs as data for another program (see Output); it is how the hourly job of the Jobs extension reads a run
 | `--cache-dir`      | see above                | Playwright and the browser profile                                                                                                                                                           |
 
 With no options it reads the jobs of every company: ITviec's whole IT jobs
@@ -182,6 +183,10 @@ engineer" and "developer"; `--keyword` replaces them) is one search.
   request has finished and the list has stopped changing before it reads a card. A page
   that never gets there is reported as a failure and not as "no jobs"; a search that finds
   nothing shows "No jobs match your filters" and is reported as no jobs.
+- On some loads Jobfound's own page crashes and shows "Application error: a client-side
+  exception has occurred" (seen in a fresh browser on its first load, and gone after a
+  reload). The tool reads that text as `crashed` at once, loads the page again up to 3
+  times, and reports `crashed` if it keeps crashing, never "no jobs".
 - The page asks its own `/api/jobs/search` for the list, which `robots.txt` disallows for a
   crawler. The tool never calls it: it opens the list page in your Chrome, as you would,
   and only watches that this request has ended. The job pages are not opened either.
@@ -322,8 +327,13 @@ Each run creates `<output-dir>/YYYY-MM-DD-HHMMSS/` with:
   cannot hold a link behind a title. UTF-8 with a byte order mark, so Excel and
   Google Sheets show Vietnamese correctly. One row per job, repeats removed by
   the job's link.
+- `jobs.json`, only with `--json`: every job as typed data for a program: the sheet's
+  columns, the exact posting day as an ISO date (`posted_on`), and the two numbers the
+  sheet sorts by, `salary_amount` (the salary's, in millions of dong a month, negative
+  for a word such as "Cạnh tranh") and `experience_years`, each null when a job has
+  none. It is written even when no job was found, as an empty list.
 - `report.json`: for each site, a status (`ok`, `challenge`, `blocked`,
-  `not_found`, `empty`, `unreadable`, `error`, `skipped` or `interrupted`), the
+  `not_found`, `empty`, `crashed`, `unreadable`, `error`, `skipped` or `interrupted`), the
   pages and jobs read, repeats dropped, jobs filtered out, whether the site has
   more pages than the limit, and a message.
 - `screenshots/`: a picture of the page whenever a site did not finish, as

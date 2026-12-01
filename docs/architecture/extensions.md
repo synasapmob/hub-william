@@ -1,0 +1,88 @@
+# Extensions and the Jobs extension
+
+Extensions are small apps with a page of their own under `/extensions`, beside the Tools page. The first is **Jobs**: IT jobs collected every hour from job boards and company career pages, listed with filters. This document covers the data flow, the tables and endpoints, the crawler job, the pages, which sources a server can read, and how to run all of it locally.
+
+## Data flow
+
+```text
+Railway cron (every hour)
+  └─ crawler service (apps/crawler: crawl.py runs the job crawler tool once per source, in headless Chrome)
+       └─ POST /internal/jobs/ingest  ──private network──►  api ──► Postgres (job_listings, job_source_runs)
+                                                              ▲
+browser ──► /extensions/jobs ──► GET /api/jobs, GET /api/jobs/filters
+```
+
+- **One crawler, one tool.** The crawler job is a thin wrapper (`apps/crawler/crawl.py`, standard library only). The reading is done by the published job crawler tool (`contributors/synasapmob/tools/job-crawler`, see [tools](./tools.md#job-crawler)), run with `--headless --json` so that it writes `jobs.json` beside `report.json`.
+- **Per source.** Each source is read on its own and sent as soon as it is read, so a run that is cut off keeps what it finished. A source that came back `empty`, `crashed`, `error` or `unreadable` is read once more after 20 seconds; one that was `blocked` or asked for a human check (`challenge`) is not, because reading it again at once only adds to what the site sees.
+- **Blocked sources are data.** A run that found nothing is still sent, with its status and no jobs, so the page can say a source is blocked and when it last worked.
+
+## Which sources a server can read
+
+Tested from a Railway container (real Google Chrome 158 in headless mode, 2 pages per source; each blocked source was tried three times, the last with a window under Xvfb) on 2026-12-01:
+
+| Source                                     | From a server                                                                                     |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| ITviec, TopCV, Indeed, Startup.jobs        | Blocked: Cloudflare asked for a human check or blocked the browser, also with a window under Xvfb |
+| CareerViet                                 | Read                                                                                              |
+| Jobfound                                   | Read, but its own page crashes on some loads, which the tool now reloads (see below)              |
+| WorldQuant, Topicus, Symbotic, Lecle, Luce | Read                                                                                              |
+| Axon                                       | The page said there are no open roles (not confirmed that Axon has none)                          |
+
+`crawl.py` reads CareerViet, Jobfound and the six career pages by default (`CRAWL_SOURCES` changes the list). The four blocked sources are only read when the tool runs on a person's Mac in their own Chrome (`--my-chrome`), which a server cannot do. The page labels them, `JOB_SOURCES_BLOCKED_ON_SERVER` in `apps/frontend/src/services/jobs/jobs-sources.ts`, and a run that reports a source overrides that guess: a source with a recent `ok` run is shown as live whatever the list says. The result is a snapshot of one day; a site can change.
+
+**Jobfound's crash.** In a fresh browser its first page load often shows "Application error: a client-side exception has occurred" (in three runs in a fresh container the first load crashed every time; one reload fixed it twice, and the third run still crashed after two reloads, which is why the limit is now three. In a Playwright browser on a Mac the first load crashed and the later ones did not). The source has `crash_text` set, so `read_state()` reports `crashed` at once instead of waiting 20 seconds for cards, and `open_page()` loads the page again up to `PAGE_RELOADS` (3) times. A page that keeps crashing ends as `crashed`, not as "no jobs", and `crawl.py` then reads the source once more.
+
+## API
+
+All in `apps/api/src/api/jobs/`. The migration is `apps/api/migrations/20261201000040_create_job_listings.sql`.
+
+### Tables
+
+| Table             | Holds                                                                                                                                                                                                 |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `job_listings`    | One row per job, unique on `(url, title)` (Topicus points every job at one page). Title, company, place, salary and its band, experience, posted day, `first_seen_at`, `last_seen_at`. No description |
+| `job_source_runs` | One row per source: the status of its latest run, a message, pages, jobs, `ran_at` and `last_ok_at`                                                                                                   |
+
+A job is **listed** while `last_seen_at` is within 48 hours (`LISTED_FOR_HOURS`). Nothing is deleted: a job a site took down fades from the list two days after the last run read it, and a source that is blocked for a while keeps showing what it had.
+
+### Endpoints
+
+| Route                        | Who                        | What                                                                                                                                                                                          |
+| ---------------------------- | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /internal/jobs/ingest` | The key named `crawler`    | Stores one or more runs: `{"runs": [{"source", "status", "message", "pages", "jobs": [...]}]}`. Not in the OpenAPI document; the edge blocks `/api/internal`. Up to 20 runs, 10000 jobs, 8 MB |
+| `GET /jobs`                  | Anyone, 60 a minute per IP | One page of jobs: `q`, `source`, `role`, `location`, `work_model`, `salary_level` (each `a\|b`), `days` (30; 0 for every date), `sort`, `order`, `page`, `page_size` (50, at most 100)        |
+| `GET /jobs/filters`          | Anyone, the same limit     | Each filter's values with counts, and how the latest run of every source went                                                                                                                 |
+
+- **Ingest.** `crawler` holds the `JobsWrite` permission and nothing else ([partner](./partner.md)); a missing, unknown or other key gets the same `403`. A request that is wrong as a whole (no runs, a source named twice, a bad source or status word, too many jobs) is refused with `422` and stores nothing. A job with no title or no `https` address, or the same job twice in a run, is skipped and counted in `skipped`. A posting date before 2000 or after tomorrow is dropped and the job kept. A job that is sent again is updated and its `last_seen_at` set to now; a later run that shows no date keeps the date it had.
+- **List.** A job must match every filter that is given and any one of the values inside a filter. `sort` is `posted` (default), `salary`, `experience`, `company` or `title`; a job with nothing to sort by goes last whichever way it runs. A list is written with `|` because a place may hold a comma (`Bethesda, MD`). `days` keeps a job that shows no date.
+
+## Pages
+
+- **`/extensions`** (`routes/_app.extensions._index`) lists the extensions from `EXTENSIONS` in `services/extensions/extensions-catalog.ts`. A new extension is a line there and a route of its own under `/extensions`. "Extensions" is in `navigationItems`.
+- **`/extensions/jobs`** (`routes/_app.extensions.jobs`), top to bottom: a breadcrumb (`‹ Extensions ‹ Jobs`) and a sentence about the page; one **sticky row of filter buttons** (Source, Role, Location, Work model, Salary, Posted), each opening a popover with its tags, and a "Clear filters" button when anything is picked; the search box (title or company, after a 300 ms pause); a line with the number of jobs and when a run last wrote; and the sortable table with its pages. What is picked lives in the address (`utils.jobs-query.ts`), so a filtered list can be shared and the back button undoes a filter. A plain page has a plain address.
+- **Filter buttons.** A button turns dark and shows how many values are picked in it. The Posted button names the days it is set to (`Posted: 30 days`). A filter with no value among the listed jobs has no button.
+- **Source tags** (inside the Source popover) show every source the crawler knows: a live source with its job count, a source with a problem or one that blocks the crawler with that word beside its name, a source nobody has read yet as "not read yet". A source with no listed job is disabled. The tooltip says when it was last read.
+- **Table.** Job (a title opens the job on its own site in a new tab, `rel="noopener noreferrer"`), salary and posted, with salary and posted sortable by their headings; below `2xl` the place and the source sit under the title and experience is left out.
+- **Why the page is in the shell's contained mode.** A sticky row only stays put inside the box that scrolls, and on most pages the shell lets the whole document scroll (the shell's `main` has `overflow-y-auto` but no fixed height). `workspace-shell/index.tsx` therefore gives `/extensions/jobs`, like `/agents`, a shell that fills the viewport, so the list scrolls inside the main area while the sidebar and the filter row stay.
+
+## Local development
+
+Everything runs on one machine with Docker for Postgres and the crawler image:
+
+1. **Postgres.** `docker run -d --name hub-william-local-pg -e POSTGRES_USER=hub -e POSTGRES_PASSWORD=<local only> -e POSTGRES_DB=hub_william -p 127.0.0.1:5433:5432 postgres:17-alpine`.
+2. **API.** The variables in `apps/api/.env.example` (`DATABASE_URL`, `PROVIDER_CREDENTIAL_ENCRYPTION_KEY`, `GEMINI_OAUTH_CLIENT_SECRET`) plus `SHOP_KEYS=crawler:<at least 32 characters>`; then `pnpm api:dev`. It runs the migrations at start. If a migration file is edited after it ran, drop and create the database again.
+3. **Page.** `pnpm dev`, then `/extensions/jobs`; the dev server reaches the API at `http://localhost:8080`.
+4. **Crawler.** `docker build --platform linux/amd64 -f apps/crawler/Dockerfile -t hub-william-crawler:local .` and `docker run --rm --platform linux/amd64 -e API_URL=http://host.docker.internal:8080 -e CRAWLER_KEY=<the crawler key> -e CRAWL_SOURCES=careerviet,jobfound -e CRAWL_MAX_PAGES=2 hub-william-crawler:local`. Chrome for Linux has no ARM build (the ARM build failed with "not supported on Linux Arm64"), so an Apple Silicon Mac builds the x86 image, which Docker emulates.
+5. **Tests.** `cargo test --manifest-path apps/api/Cargo.toml` (unit tests), the same with `--features database-tests` and `DATABASE_URL` set for the tests that need Postgres (each test gets a database of its own), `python3 -m unittest discover -s apps/crawler/tests`, and the frontend suite.
+
+## Deploying
+
+The crawler is a Railway service of its own with a cron schedule, `0 * * * *` (the schedule is in UTC, runs must be 5 minutes apart or more, the process must exit when done, and a run that is still going when the next is due makes Railway skip the next, per Railway's cron documentation). Its variables are `API_URL` (the API's private address, `API_INTERNAL_URL` of the web apps) and `CRAWLER_KEY`, which must equal the `crawler` entry added to the API's `SHOP_KEYS`. The service is created by hand and deployed with `railway up` like the others; it is not in the deploy workflow.
+
+Verified locally (2026-12-01): the migration, the jobs API tests (15 unit tests and 15 against Postgres), the `crawl.py` tests, and a run of the real image against the local API (CareerViet 100 jobs, Jobfound 145, WorldQuant 77, all stored and listed). Not verified: a run of the image on Railway, a full run of every source (the local run read 2 pages each), how long a full run takes in headless mode (pages are read one at a time there, so slower than the side-by-side reading of the Mac mode), what it costs on Railway, and the terms of use of the sources (not read). Showing a job means linking to the site that posted it: only a title, company, place, salary and dates are stored, no description.
+
+## Not built
+
+- The four blocked sources have no way in yet: a Mac running the tool every hour and sending to `POST /internal/jobs/ingest` with the same key would do it.
+- A location filter that treats `HN, HCM` (a job in two cities) as both `HN` and `HCM`; today it is its own value.
+- Closing a job when its source is read in full and it is not there; the 48 hour fade stands in for it.
