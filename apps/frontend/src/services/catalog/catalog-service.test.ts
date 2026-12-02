@@ -12,13 +12,19 @@ describe("supported tool catalogue", () => {
   it("publishes the current shared tools including DOWNLOAD REEL", () => {
     expect(catalogService.collections().map((tool) => tool.id)).toEqual([
       "gateway",
-      "opencode",
-      "omp",
       "download-reel",
       "edge-tts",
       "vosk",
     ]);
-    for (const retired of ["documents", "mcp", "skills", "tags", "github"]) {
+    for (const retired of [
+      "documents",
+      "mcp",
+      "skills",
+      "tags",
+      "github",
+      "opencode",
+      "omp",
+    ]) {
       expect(catalogService.findCollection(retired)).toBeNull();
     }
   });
@@ -32,10 +38,20 @@ describe("supported tool catalogue", () => {
       label: "Review helper",
     });
     expect(
-      ["review-helper", "omp", "gateway", "opencode", "another-tool"].sort(
-        compareCollectionIds,
-      ),
-    ).toEqual(["gateway", "opencode", "omp", "another-tool", "review-helper"]);
+      [
+        "review-helper",
+        "edge-tts",
+        "gateway",
+        "download-reel",
+        "another-tool",
+      ].sort(compareCollectionIds),
+    ).toEqual([
+      "gateway",
+      "download-reel",
+      "edge-tts",
+      "another-tool",
+      "review-helper",
+    ]);
     const contributedTool = {
       ...catalogService.findCollection("gateway")!,
       contributor: "alice",
@@ -65,6 +81,12 @@ describe("supported tool catalogue", () => {
       collectionIdForPath(
         "contributors/synasapmob/tools/installer/codex-workflow.md",
       ),
+    ).toBeNull();
+    expect(
+      collectionIdForPath("contributors/default/tools/opencode/opencode.md"),
+    ).toBeNull();
+    expect(
+      collectionIdForPath("contributors/default/tools/omp/omp.md"),
     ).toBeNull();
     expect(
       collectionIdForPath("contributors/default/tools/gateway/gateway.md"),

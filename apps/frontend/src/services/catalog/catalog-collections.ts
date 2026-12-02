@@ -1,7 +1,5 @@
 export const TOOL_IDS = [
   "gateway",
-  "opencode",
-  "omp",
   "download-reel",
   "edge-tts",
   "vosk",
@@ -21,16 +19,6 @@ const COLLECTION_PRESENTATION: Record<string, CatalogCollectionPresentation> = {
     label: "Gateway",
     summary:
       "Point your coding CLIs at Hub William with one installer, or paste the config yourself.",
-  },
-  opencode: {
-    label: "OpenCode",
-    summary:
-      "Install every live Hub provider and model into OpenCode with one revocable gateway key.",
-  },
-  omp: {
-    label: "OMP",
-    summary:
-      "Install every live Hub provider and model into OMP with one revocable gateway key.",
   },
   "download-reel": {
     label: "DOWNLOAD REEL",
@@ -84,7 +72,11 @@ export function collectionIdForPath(path: string): string | null {
   const owner = segments[1];
   const id = segments[3];
   if (
-    (owner === "default" && (id === "installer" || id === "mcp")) ||
+    (owner === "default" &&
+      (id === "installer" ||
+        id === "mcp" ||
+        id === "opencode" ||
+        id === "omp")) ||
     (owner === "synasapmob" && id === "installer")
   )
     return null;

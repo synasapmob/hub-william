@@ -296,6 +296,29 @@ class GatewayInstallerTest(unittest.TestCase):
         self.assertIn("omp        error", terminal.getvalue())
         self.assertTrue(os.path.isfile(os.path.join(self.home.name, ".codex/config.toml")))
 
+    def test_main_opens_tty_as_separate_read_and_write_streams(self):
+        import pty
+
+        master, slave = pty.openpty()
+        slave_name = os.ttyname(slave)
+        try:
+            real_open = open
+
+            def open_tty(path, *args, **kwargs):
+                if path == "/dev/tty":
+                    return real_open(slave_name, *args, **kwargs)
+                return real_open(path, *args, **kwargs)
+
+            with mock.patch("builtins.open", side_effect=open_tty), mock.patch.object(
+                gateway, "choose_agents", return_value=None
+            ):
+                self.assertEqual(
+                    gateway.main(["--url=https://gateway.example.com"]), 0
+                )
+        finally:
+            os.close(master)
+            os.close(slave)
+
     def test_enter_flow_prompts_once_and_writes_the_key_to_selected_configs(self):
         destination = os.path.join(self.home.name, "config.toml")
         terminal = io.StringIO()

@@ -1790,13 +1790,39 @@ def install(terminal, args, home=None):
     return 1 if failures else 0
 
 
+class _TerminalStream:
+    def __init__(self, reader, writer):
+        self._reader = reader
+        self._writer = writer
+
+    def fileno(self):
+        return self._reader.fileno()
+
+    def isatty(self):
+        return self._writer.isatty()
+
+    def read(self, size=-1):
+        return self._reader.read(size)
+
+    def readline(self, size=-1):
+        return self._reader.readline(size)
+
+    def write(self, text):
+        return self._writer.write(text)
+
+    def flush(self):
+        self._writer.flush()
+
+
 def main(argv=None):
     args = parse_args(sys.argv[1:] if argv is None else argv)
     try:
         if (args.tool or args.yes) and (args.key is not None or args.remove):
             return install(sys.stderr, args)
-        with open("/dev/tty", "r+", buffering=1) as terminal:
-            return install(terminal, args)
+        with open("/dev/tty", "r", encoding="utf-8") as tty_in, open(
+            "/dev/tty", "w", buffering=1, encoding="utf-8"
+        ) as tty_out:
+            return install(_TerminalStream(tty_in, tty_out), args)
     except (OSError, ValueError) as error:
         sys.stderr.write("gateway installer: %s\n" % error)
         return 1

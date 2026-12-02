@@ -18,8 +18,6 @@ import {
   gatewayInstallCommand,
   resolveGatewayOrigin,
 } from "@/utils/utils.gateway-config";
-import { openCodeInstallCommand } from "@/utils/utils.opencode-config";
-import { ompInstallCommand } from "@/utils/utils.omp-config";
 import useSiteOrigin from "@/utils/utils.site-origin";
 
 const toolUsage = tv({
@@ -50,22 +48,6 @@ function gatewayCommand(origin: string) {
   return gatewayInstallCommand({
     gatewayOrigin: resolveGatewayOrigin(origin),
     installerUrl: catalogService.gatewayInstallerUrl(origin),
-  });
-}
-
-function openCodeCommand(origin: string) {
-  return openCodeInstallCommand({
-    gatewayOrigin: resolveGatewayOrigin(origin),
-    installerUrl: catalogService.openCodeInstallerUrl(origin),
-    includeKey: true,
-  });
-}
-
-function ompCommand(origin: string) {
-  return ompInstallCommand({
-    gatewayOrigin: resolveGatewayOrigin(origin),
-    installerUrl: catalogService.ompInstallerUrl(origin),
-    includeKey: true,
   });
 }
 
@@ -301,77 +283,6 @@ export default function ToolsCatalogToolUsage({
 
   if (collection.id === "gateway") {
     return <GatewayToolUsage siteOrigin={siteOrigin} />;
-  }
-
-  if (collection.id === "opencode") {
-    return (
-      <div className={container()}>
-        <div className={section()}>
-          <p className={label()}>Pass a key explicitly</p>
-
-          <p className={description()}>
-            Replace <code>{GATEWAY_KEY_PLACEHOLDER}</code> before running this
-            command. A key passed on the command line may remain in shell
-            history.
-          </p>
-
-          <CopyCommand command={openCodeCommand(siteOrigin)} />
-        </div>
-
-        <div className={section()}>
-          <p className={label()}>Use in OpenCode</p>
-
-          <p className={description()}>
-            Start <code>opencode</code>, use <code>/models</code> to switch
-            provider or model, and use the native <code>/variants</code> picker
-            for reasoning effort. Supported models default to medium effort. AGY
-            models whose effort is part of the model ID stay selectable in{" "}
-            <code>/models</code>.
-          </p>
-        </div>
-
-        <div className={section()}>
-          <p className={description()}>
-            Upstream provider credentials stay encrypted on Hub William.
-          </p>
-        </div>
-      </div>
-    );
-  }
-
-  if (collection.id === "omp") {
-    return (
-      <div className={container()}>
-        <div className={section()}>
-          <p className={label()}>Pass a key explicitly</p>
-
-          <p className={description()}>
-            Replace <code>{GATEWAY_KEY_PLACEHOLDER}</code> before running this
-            command. A key passed on the command line may remain in shell
-            history.
-          </p>
-
-          <CopyCommand command={ompCommand(siteOrigin)} />
-        </div>
-
-        <div className={section()}>
-          <p className={label()}>Use in OMP</p>
-
-          <p className={description()}>
-            Start <code>omp</code> and use <code>/model</code> to switch between
-            the installed Hub providers and models. Re-run the command when a
-            connected provider&rsquo;s live catalogue changes.
-          </p>
-        </div>
-
-        <div className={section()}>
-          <p className={description()}>
-            The installer preserves providers outside its marked block and keeps
-            upstream credentials encrypted on Hub William.
-          </p>
-        </div>
-      </div>
-    );
   }
 
   return null;

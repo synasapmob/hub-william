@@ -23,14 +23,7 @@ import ToolsCatalogToolUsage from "./tools-catalog-tool-usage";
 import ToolsCatalogVosk from "./tools-catalog-vosk";
 
 /** Collections whose sheet shows how to install them. */
-const INSTALL_USAGE_IDS = [
-  "gateway",
-  "opencode",
-  "omp",
-  "skills",
-  "link-skills",
-  "memory",
-];
+const INSTALL_USAGE_IDS = ["gateway", "skills", "link-skills", "memory"];
 
 interface CollectionSectionProps {
   label: string;

@@ -4,7 +4,6 @@ import {
   Download,
   Files,
   Network,
-  Terminal,
   Volume2,
   type LucideIcon,
 } from "lucide-react";
@@ -16,8 +15,6 @@ import type { CatalogCollection } from "@/services/catalog/catalog-types";
 
 const collectionIcons: Record<string, LucideIcon> = {
   gateway: Network,
-  opencode: Terminal,
-  omp: Terminal,
   "download-reel": Download,
   "edge-tts": Volume2,
   vosk: AudioLines,
