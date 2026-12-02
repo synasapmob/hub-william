@@ -79,3 +79,7 @@ jobs:
       - name: Tool installer suite
         run: python3 -m unittest discover -s tests -p 'test_*.py'
         working-directory: apps/frontend/scripts/installers
+
+      # The hourly job that sends jobs to the API, with a fake tool and a fake API.
+      - name: Crawler job tests
+        run: python3 -m unittest discover -s apps/crawler/tests -p 'test_*.py'

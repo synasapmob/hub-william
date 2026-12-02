@@ -1,7 +1,7 @@
 # JOB CRAWLER
 
-Collect IT job listings from the job boards ITviec, TopCV, CareerViet, Indeed, Startup.jobs and Jobfound and from
-the career pages of WorldQuant, Topicus Vietnam, Symbotic, Lecle Vietnam, Luce
+Collect IT job listings from the job boards ITviec, TopCV, CareerViet, Indeed, Startup.jobs, Jobfound and
+Employment Hero and from the career pages of WorldQuant, Topicus Vietnam, Symbotic, Lecle Vietnam, Luce
 and Axon into a spreadsheet on your computer. It opens a real Chrome window,
 reads the job cards each page renders and writes `jobs.xlsx`, `jobs.csv` and a
 `report.json` to a dated folder, with the jobs of the companies or places you ask
@@ -47,12 +47,12 @@ tags, name the folder, and copy the command it builds.
 | Option             | Default                  | What it does                                                                                                                                                                                 |
 | ------------------ | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `--output-dir`     | `~/Documents/jobs`       | Where the dated run folder is created                                                                                                                                                        |
-| `--sources`        | all                      | Comma-separated sites: `itviec`, `topcv`, `careerviet`, `indeed`, `startupjobs`, `jobfound`, `worldquant`, `topicus`, `symbotic`, `lecle`, `luce`, `axon`                                                |
+| `--sources`        | all                      | Comma-separated sites: `itviec`, `topcv`, `careerviet`, `indeed`, `startupjobs`, `jobfound`, `employmenthero`, `worldquant`, `topicus`, `symbotic`, `lecle`, `luce`, `axon`                                  |
 | `--keyword`        | none                     | Search a job board for a word such as `python`; on a company page, keep titles and tags that contain it                                                                                      |
 | `--role`           | none                     | Keep only jobs whose title has one of these roles (see Filters)                                                                                                                              |
 | `--date`           | `30`                     | Keep only jobs posted or edited in the last this many days, such as `60` or `90`; `0` keeps every date (see Filters)                                                                         |
 | `--company`        | none                     | Keep only jobs of this company, such as `MB Bank` (see Filters)                                                                                                                              |
-| `--location`       | none                     | Keep only jobs in this place, such as `Ha Noi` (see Filters)                                                                                                                                 |
+| `--location`       | none                     | Keep only jobs in this place, such as `Ha Noi`, or in a group such as `US` or `Europe` (see Filters)                                                                                                                                 |
 | `--max-pages`      | `0` (every page)         | Stop after this many list pages per site; at most 200 either way                                                                                                                             |
 | `--delay`          | `4`                      | Seconds between pages, plus up to half again, 1 to 60                                                                                                                                        |
 | `--challenge-wait` | `300`                    | Seconds to wait for you to finish a human check, 10 to 1800                                                                                                                                  |
@@ -63,6 +63,7 @@ tags, name the folder, and copy the command it builds.
 | `--sites-at-once`  | `3`                      | With `--my-chrome`: sites read at the same time (1 to 8)                                                                                                                                     |
 | `--pages-at-once`  | `5`                      | With `--my-chrome`: pages of one site read at the same time (1 to 10)                                                                                                                        |
 | `--headless`       | off                      | Hide the window; a human check then ends that site                                                                                                                                           |
+| `--json`           | off                      | Also write `jobs.json`, the jobs as data for another program (see Output); it is how the hourly job of the Jobs extension reads a run
 | `--cache-dir`      | see above                | Playwright and the browser profile                                                                                                                                                           |
 
 With no options it reads the jobs of every company: ITviec's whole IT jobs
@@ -161,8 +162,9 @@ It lists every kind of job, so like Indeed it is searched: each `--role` (else "
 engineer" and "developer"; `--keyword` replaces them) is one search.
 
 - It only has US jobs, so `--location` does not change what is searched; it filters the
-  jobs that came back, as for every site. `--location=California` or `--location=Remote`
-  keeps the matching jobs, and `--location=HCM` keeps none of them (on the 188 jobs of
+  jobs that came back, as for every site. `--location=US` keeps the jobs in the United
+  States (a posting open in Geneva or London is `Europe`), `--location=California` or
+  `--location=Remote` the matching ones, and `--location=HCM` keeps none of them (on the 188 jobs of
   the test below: `Remote` kept 167, `Hybrid` 8, `California` 3 and `HCM` 0).
 - A page holds 45 jobs and its number starts at 0. The page says "Showing 1-45 of 188
   jobs", so the tool knows how many pages there are and reads them side by side, up to 3
@@ -182,12 +184,46 @@ engineer" and "developer"; `--keyword` replaces them) is one search.
   request has finished and the list has stopped changing before it reads a card. A page
   that never gets there is reported as a failure and not as "no jobs"; a search that finds
   nothing shows "No jobs match your filters" and is reported as no jobs.
+- On some loads Jobfound's own page crashes and shows "Application error: a client-side
+  exception has occurred" (seen in a fresh browser on its first load, and gone after a
+  reload). The tool reads that text as `crashed` at once, loads the page again up to 3
+  times, and reports `crashed` if it keeps crashing, never "no jobs".
 - The page asks its own `/api/jobs/search` for the list, which `robots.txt` disallows for a
   crawler. The tool never calls it: it opens the list page in your Chrome, as you would,
   and only watches that this request has ended. The job pages are not opened either.
 - Tried on 2026-11-29 in your own Chrome, this source alone: `--keyword="Software Engineer"`
   read 5 pages and 188 jobs, the number the site gave, and none of the server's own list;
   the default searches with `--max-pages=2` read 4 pages and 141 jobs.
+
+## Employment Hero
+
+`employmenthero` reads the job board of `employmenthero.com/jobs`, which lists jobs of every kind in
+Australia, grouped in categories at `/jobs/<category>/` (`it`, `software-developer`, `data-analyst`, ...).
+Its search box is not in the address (`?q=` and `?keyword=` leave the list as it was), so the tool cannot
+search it: it reads two categories, `it` and `software-developer`, and a job that is in both is counted once.
+`--role` and `--keyword` then keep the titles that match, as on a company's career page.
+
+- A page holds 14 jobs, and the page says how many there are ("328 jobs available"), so in your own Chrome the
+  tool reads the pages side by side, up to 3 windows at once (headless, one at a time). The site serves 10 pages of a category at most: the IT category says
+  328 jobs, but pages 1 to 26 held 139 different ones (2026-12-02), so the tool stops at page 10. A short category
+  such as `software-developer` (23 jobs, 2 pages) answers `404` after its last page.
+- A card gives the title, the company, the place with its postcode (`Canberra, Australian Capital Territory 2600`),
+  sometimes a salary, and tags: the work model (`Hybrid`, `On-site`, `Remote`) and the level (`Entry Level`,
+  `Associate`, `Mid-level Senior`, `Senior`, `Manager`, ...). It shows no date, so a job has no posted day and
+  `--date` keeps it.
+- A salary is kept only in the form `A$80k - A$100k`, a year. Another form, `A$100 - A$140`, has no period on the
+  card (an hour? a day?), so the tool leaves it out rather than read it as a year. A$ is read as a dollar like the US
+  salaries of Jobfound, which puts a yearly salary above A$55k in the top level ("Over 100 triệu"); the CSV keeps
+  the exact text.
+- The places are Australian, so they are the `Asia-Pacific` group (see Location groups), and a place the tool
+  cannot place on this board is `Asia-Pacific` too.
+- The board files some jobs that are not IT in its IT category (an account executive, a payroll officer, a
+  chief medical officer), and the tool does not tell them apart: use `--role` to keep the software jobs.
+- `robots.txt` allows `/jobs/` and disallows `/wp-json/`, the WordPress API the page uses for its own searches.
+  The tool never calls it: it opens the category pages in your Chrome, as you would, and reads the cards the page
+  draws. The job pages are not opened.
+- Tried on 2026-12-02, this source alone, in a headless Chrome inside a Linux container (`linux/amd64`) on a Mac:
+  `--max-pages=10` read 155 jobs in 69 seconds, and the API stored all 155.
 
 ## Company career pages
 
@@ -232,27 +268,48 @@ For Ho Chi Minh City and remote work, use `--location="Ho Chi Minh City, Remote"
 - A place written only as a country ("Vietnam", on Luce) does not match "Ho Chi
   Minh City". Add `Vietnam` to the list to include those jobs.
 
-The sheet writes every city in one spelling, so that the filter list of the
-`location` column has one entry for it and not one per way a site writes it:
+The sheet's `location` column shows a **group**, not every city a site names, so
+its filter list has a handful of entries and not one per city:
 
-- Ho Chi Minh City is `HCM` and Hanoi is `HN`, without "City", "Capital Region",
-  "(mới)" or a trailing "Vietnam". Every other Vietnamese province is written
-  without accents (`Da Nang`, `Can Tho`, `Dong Nai`), so TopCV's "Đà Nẵng (mới)"
-  and ITviec's "Da Nang" are one entry.
-- Several places are always separated by a comma, never a semicolon, and always in
-  the same order: `HN`, `HCM`, `Da Nang`, then the others from A to Z. "Ha Noi -
-  Ho Chi Minh" and "Ho Chi Minh - Ha Noi" both read `HN, HCM`.
-- What only says there are more places ("& 2 nơi khác", "Others"), the word
-  "Vietnam", and the parts of a city ("Quận 1", "Q3", "District 7", "Thành phố Thủ
-  Đức") are left out, so Ho Chi Minh City with a district is still `HCM`.
-- A text with no Vietnamese place in it ("USA Remote & Travel", "Singapore", a bare
-  "Vietnam") stays as the site wrote it.
-- A job in several places is one value, such as `HN, HCM`, so the filter list shows
-  that combination. Excel's filter list has a search box: type `HN` and it lists
-  every value with `HN` in it, then choose all of them to see every Hanoi job.
+| Group           | What is in it                                                                                                        |
+| --------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `United States` | Any US city or state, "USA", "AZ", "San Francisco Bay Area": Austin, Chicago and New York are all `United States`    |
+| `HN`            | Hanoi                                                                                                                |
+| `HCM`           | Ho Chi Minh City                                                                                                     |
+| `Da Nang`       | Da Nang                                                                                                              |
+| `Asia-Pacific`  | China, Hong Kong, Taiwan, Japan, South Korea, India, Singapore, Australia (its cities and states), New Zealand       |
+| `Europe`        | The United Kingdom, France, Germany, Switzerland, Hungary and the rest of Europe, and their cities                   |
+| `Latin America` | Uruguay, Brazil, Argentina, Mexico and the rest of Latin America                                                     |
+| `Middle East`   | Israel, the United Arab Emirates, Saudi Arabia, Qatar, Egypt and their neighbours                                    |
+| `Other`         | The other Vietnamese provinces (`Dong Nai`, `Khanh Hoa`), Canada, Armenia, Africa, and any place the tool cannot place |
 
-The filters read the site's own text, not the short form, so `Ho Chi Minh City`,
-`HCM` and `Saigon` all find the same jobs, and so do `Hanoi`, `Ha Noi` and `HN`.
+- **Vietnam** is read as before: Ho Chi Minh City is `HCM` and Hanoi is `HN`, without
+  "City", "Capital Region", "(mới)" or a trailing "Vietnam", and what only says there
+  are more places ("& 2 nơi khác", "Others") and the parts of a city ("Quận 1", "Q3",
+  "District 7") are left out. Every other Vietnamese province is `Other`.
+- **A job in several places is in each of their groups**, comma separated and always
+  in the order of the table: "Ha Noi - Ho Chi Minh" and "Ho Chi Minh - Ha Noi" both
+  read `HN, HCM`, and "Austin or Chicago or New York, United States" reads
+  `United States`, one entry and not three. Excel's filter list has a search box:
+  type `HN` and it lists every value with `HN` in it.
+- **A place the tool cannot place** goes to the group of the site it came from:
+  Jobfound lists only US jobs, so an unknown lone city there is `United States`,
+  Employment Hero lists only Australian jobs, so an unknown suburb there is
+  `Asia-Pacific`, and anywhere else it is `Other`. A place the tool does know is never
+  sent there: "Toronto" is `Other` even on Jobfound. The lists of places are in the tool
+  (`_GROUP_PLACES`), so a city missing from them is the only way to a wrong group.
+- **Remote** is a work model and not a place, so it is not a group; `--location=Remote`
+  still finds it.
+- The sheet and the CSV show the group. The place as the page wrote it (as `HN` or
+  `Austin or Chicago, United States`) is in `jobs.json` as `location`, with the
+  groups as `places`.
+
+`--location` takes a group by its name or a short word: `United States`, `US`, `USA`,
+`Europe`, `EU`, `Asia-Pacific`, `APAC`, `Asia`, `Middle East`, `Latin America`,
+`LATAM` or `Other`, and then finds the jobs whose group it is. A group's name is not
+looked for in the place's text, because "US" is in "Austin" and "Brussels". Any other
+text is looked for in the site's own words, as before, so `Ho Chi Minh City`, `HCM`
+and `Saigon` all find the same jobs, and so do `Hanoi`, `Ha Noi` and `HN`.
 
 - **ITviec** and **CareerViet** search each `--company` on its own, one search per
   name, so a list such as `--company="Google, Meta, VinSmart Future"` runs three
@@ -322,8 +379,16 @@ Each run creates `<output-dir>/YYYY-MM-DD-HHMMSS/` with:
   cannot hold a link behind a title. UTF-8 with a byte order mark, so Excel and
   Google Sheets show Vietnamese correctly. One row per job, repeats removed by
   the job's link.
+- `jobs.json`, only with `--json`: every job as typed data for a program: the sheet's
+  columns, the exact posting day as an ISO date (`posted_on`), and the two numbers the
+  sheet sorts by, `salary_amount` (the salary's, in millions of dong a month, negative
+  for a word such as "Cạnh tranh") and `experience_years`, each null when a job has
+  none. It is written even when no job was found, as an empty list. The Jobs page's Import
+  button (the site owner's) reads this file or `jobs.csv`: the CSV holds the text of each
+  field and the location groups, but not these two numbers or the salary band, so a job
+  imported from a CSV has none of them, and `--json` is how to keep them.
 - `report.json`: for each site, a status (`ok`, `challenge`, `blocked`,
-  `not_found`, `empty`, `unreadable`, `error`, `skipped` or `interrupted`), the
+  `not_found`, `empty`, `crashed`, `unreadable`, `error`, `skipped` or `interrupted`), the
   pages and jobs read, repeats dropped, jobs filtered out, whether the site has
   more pages than the limit, and a message.
 - `screenshots/`: a picture of the page whenever a site did not finish, as
@@ -608,7 +673,10 @@ no `Crawl-delay` for one, and allows the list pages, `?page=N` included. Jobfoun
 `robots.txt` allows `/us-jobs` and its `?page=` and `?q=` queries for a generic crawler,
 asks for a `Crawl-delay` of 1 second, disallows `/api/`, `/_next/` and the login and
 profile pages, and carries a content signal `ai-train=no` (this tool builds a
-spreadsheet for you and trains nothing).
+spreadsheet for you and trains nothing). Employment Hero's `robots.txt` (read on 2026-12-02)
+does not disallow `/jobs/` for a generic crawler, disallows `/wp-json/` and `/wp-admin/`
+(which the tool never opens), and sets no `Crawl-delay` for it (the only one, 10 seconds,
+is for Facebook's and Meta's bots).
 
 ## Exit status
 

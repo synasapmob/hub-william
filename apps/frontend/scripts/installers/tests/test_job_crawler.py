@@ -87,6 +87,8 @@ class FakePage:
             return FakeResponse(200)
         self.url = url
         self.state = self.site[url]
+        if isinstance(self.state, list):  # one state for each visit, the last one for ever
+            self.state = self.state[min(self.visited.count(url), len(self.state)) - 1]
         return FakeResponse(self.state.get("status", 200))
 
     def locator(self, selector):
@@ -1054,6 +1056,125 @@ class JobCrawlerTests(unittest.TestCase):
                 self.assertFalse(tool.matches(row, options("--location=" + term, output_dir=self.root)))
         johnstown = tool.normalize(card("QA", location="Johnstown, PA"), "Acme", "now")
         self.assertFalse(tool.matches(johnstown, options("--location=HN", output_dir=self.root)))
+
+    def test_a_place_is_one_group_however_many_cities_the_site_names(self):
+        groups = tool.location_groups
+        for written, expected in (
+            # every city, state and country of the United States is the United States
+            ("United States", ["United States"]),
+            ("USA", ["United States"]),
+            ("New York, United States", ["United States"]),
+            ("Austin or Chicago or Miami or New York or Old Greenwich or San Francisco or West Palm Beach, United States", ["United States"]),
+            ("Columbia, MD", ["United States"]),
+            ("San Diego, CA", ["United States"]),
+            ("Wichita, Kansas", ["United States"]),
+            ("AZ", ["United States"]),
+            ("Oregon", ["United States"]),
+            ("San Francisco Bay Area", ["United States"]),
+            ("Greater Boston Area", ["United States"]),
+            ("USA Remote & Travel", ["United States"]),
+            ("USA Wilmington, MA – HQ", ["United States"]),
+            ("Austin, TX (Hybrid)", ["United States"]),
+            # the Vietnamese cities people filter on are themselves, the other provinces are "Other"
+            ("Hanoi or Ho Chi Minh City, Vietnam", ["HN", "HCM"]),
+            ("HN, HCM", ["HN", "HCM"]),
+            ("Hồ Chí Minh (mới) & Hà Nội", ["HN", "HCM"]),
+            ("Đà Nẵng", ["Da Nang"]),
+            ("HCM, Binh Duong, Binh Phuoc", ["HCM", "Other"]),
+            ("Khanh Hoa", ["Other"]),
+            ("Ba Ria-Vung Tau", ["Other"]),
+            ("Hồ Chí Minh; Nước Ngoài", ["HCM", "Other"]),
+            # the rest of the world is a region
+            ("Geneva or Zug, Switzerland or London, United Kingdom or Paris, France", ["Europe"]),
+            ("Budapest, Hungary", ["Europe"]),
+            ("Beijing or Shanghai, China", ["Asia-Pacific"]),
+            ("Hong Kong or Singapore or Sydney, Australia", ["Asia-Pacific"]),
+            ("Mumbai, India", ["Asia-Pacific"]),
+            ("Taipei, Taiwan", ["Asia-Pacific"]),
+            ("Ramat Gan, Israel", ["Middle East"]),
+            ("Dubai", ["Middle East"]),
+            ("Montevideo, Uruguay", ["Latin America"]),
+            ("Yerevan, Armenia", ["Other"]),
+            # several regions at once come in the order of the groups
+            ("London, United Kingdom or Austin, United States", ["United States", "Europe"]),
+            ("Singapore or Hanoi", ["HN", "Asia-Pacific"]),
+            # nothing is no group
+            ("", []),
+            ("   ", []),
+        ):
+            with self.subTest(written):
+                self.assertEqual(groups(written), expected)
+
+    def test_a_place_the_tool_cannot_place_goes_to_the_group_of_the_site_it_came_from(self):
+        self.assertEqual(tool.location_groups("Multiple Locations"), ["Other"])
+        self.assertEqual(tool.location_groups("Xyzville"), ["Other"])
+        self.assertEqual(tool.location_groups("Xyzville", "United States"), ["United States"])
+        # a place it knows is never sent home: Toronto is not in the United States whoever lists it
+        self.assertEqual(tool.location_groups("Toronto", "United States"), ["Other"])
+        self.assertEqual(tool.location_groups("Paris", "United States"), ["Europe"])
+        # a place that is next to one it knows is not sent home either
+        self.assertEqual(tool.location_groups("Xyzville, Germany", "United States"), ["Europe"])
+        self.assertEqual(tool.SOURCES["jobfound"].home_group, "United States")
+        self.assertEqual(
+            {name for name, source in tool.SOURCES.items() if source.home_group != "Other"},
+            {"jobfound", "employmenthero"})  # the board of Australia lists Australian jobs
+
+    def test_the_sheet_shows_the_groups_and_the_page_keeps_its_own_words(self):
+        row = tool.normalize(
+            card("Dev", location="Austin or Chicago or New York, United States"), "Jobfound", "now")
+        self.assertEqual((row["location"], row["places"]), ("United States", ["United States"]))
+        self.assertEqual(row["location_text"], "Austin or Chicago or New York, United States")
+        self.assertEqual(row["location_raw"], "Austin or Chicago or New York, United States")
+
+        vietnam = tool.normalize(card("Dev", location="Hanoi or Ho Chi Minh City, Vietnam"), "WorldQuant", "now")
+        self.assertEqual((vietnam["location"], vietnam["places"], vietnam["location_text"]), ("HN, HCM", ["HN", "HCM"], "HN, HCM"))
+
+        # the site it came from decides a lone place the tool does not know
+        lone = {"title": "Dev", "url": "https://x.test/1", "location": "Xyzville"}
+        self.assertEqual(tool.normalize(lone, "Jobfound", "now")["location"], "United States")
+        self.assertEqual(tool.normalize(lone, "CareerViet", "now")["location"], "Other")
+        self.assertEqual(tool.normalize({**lone, "location": ""}, "Jobfound", "now")["places"], [])
+
+    def test_location_takes_a_group_by_its_name_or_a_short_word_and_anything_else_by_the_page_s_words(self):
+        def keeps(location, *terms):
+            row = tool.normalize(card("Dev", location=location), "Acme", "now")
+            return tool.matches(row, options("--location=" + ", ".join(terms), output_dir=self.root))
+
+        for term in ("United States", "US", "usa", "America"):
+            with self.subTest(term):
+                self.assertTrue(keeps("Austin, TX", term))
+                self.assertFalse(keeps("Hanoi", term))
+        self.assertTrue(keeps("London, United Kingdom", "Europe"))
+        self.assertTrue(keeps("London, United Kingdom", "EU"))
+        self.assertTrue(keeps("Singapore", "Asia-Pacific"))
+        self.assertTrue(keeps("Singapore", "apac"))
+        self.assertTrue(keeps("Singapore", "Asia Pacific"))
+        self.assertTrue(keeps("Tel Aviv, Israel", "Middle East"))
+        self.assertTrue(keeps("Montevideo, Uruguay", "Latin America"))
+        self.assertTrue(keeps("Montevideo, Uruguay", "latam"))
+        self.assertTrue(keeps("Khanh Hoa", "Other"))
+        self.assertFalse(keeps("Austin, TX", "Other"))
+        # a group name is not looked for in the page's words: "us" is in "Austin" and "Houston" and means nothing there
+        self.assertFalse(keeps("Houston, Singapore", "Europe"))
+        self.assertFalse(keeps("Brussels, Belgium", "US"))
+        self.assertFalse(keeps("Russia", "US"))
+        # several terms are any of them, and a term that is not a group is still looked for in the page's words
+        self.assertTrue(keeps("Hanoi", "US", "Hanoi"))
+        self.assertTrue(keeps("Fairmont, MN", "US", "Hanoi"))
+        self.assertTrue(keeps("Austin, Texas", "Texas"))  # a state is looked for in the page's words, not by group
+        self.assertFalse(keeps("Austin, TX", "Texas"))
+        self.assertFalse(keeps("Austin, TX", "Hanoi", "Europe"))
+
+    def test_json_has_the_groups_as_places_and_the_page_s_own_words_as_location(self):
+        row = tool.normalize(
+            card("Dev", location="Geneva or Zug, Switzerland or London, United Kingdom"), "WorldQuant", "now")
+        path = self.root / "groups.json"
+
+        tool.write_json(path, [row])
+        written = json.loads(path.read_text(encoding="utf-8"))[0]
+
+        self.assertEqual(written["places"], ["Europe"])
+        self.assertEqual(written["location"], "Geneva or Zug, Switzerland or London, United Kingdom")
 
     ROLES = (
         "Software Engineer, Fullstack, Front-end, Back-end, Product Owner, Product Manager, Solution Engineer, Mobile"
@@ -2078,12 +2199,12 @@ class JobCrawlerTests(unittest.TestCase):
         self.assertEqual(result["no_jobs_for"], ["react in vietnam"])  # where, not just "react"
         self.assertIn("no matching jobs for: react in vietnam", result["message"])
 
-    def test_the_page_count_readers_exist_for_the_five_boards_only(self):
-        for name in ("itviec", "topcv", "careerviet", "indeed", "jobfound"):
+    def test_the_page_count_readers_exist_for_the_six_boards_only(self):
+        for name in ("itviec", "topcv", "careerviet", "indeed", "jobfound", "employmenthero"):
             self.assertTrue(tool.SOURCES[name].total_pages.lstrip().startswith("() =>"))
         self.assertEqual(
             {name for name, source in tool.SOURCES.items() if source.total_pages},
-            {"itviec", "topcv", "careerviet", "indeed", "jobfound"})
+            {"itviec", "topcv", "careerviet", "indeed", "jobfound", "employmenthero"})
         args = options(output_dir=self.root)
         self.assertEqual((args.sites_at_once, args.pages_at_once), (3, 5))  # up to 15 windows at the same time
         self.assertEqual(options("--pages-at-once=10", output_dir=self.root).pages_at_once, 10)
@@ -2091,6 +2212,41 @@ class JobCrawlerTests(unittest.TestCase):
             with self.subTest(bad):
                 with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                     options(bad, output_dir=self.root)
+
+    def test_json_writes_the_jobs_as_typed_data_for_a_program(self):
+        now = datetime(2026, 11, 29, 12, 0)
+        rows = [
+            tool.normalize({
+                "title": "Sustainment Engineer", "url": "https://jobfound.org/job/a", "company": "Mytra",
+                "location": "United States", "salary": "$100K/yr - $110K/yr", "experience": "2-4 yrs",
+                "work_model": "Remote", "posted": "29-11-2026", "tags": ["Full-time", "Engineering"]},
+                "Jobfound", "2026-11-29T00:00:00Z", now=now),
+            tool.normalize({
+                "title": "Dev", "url": "https://careerviet.vn/job/1", "salary": "Cạnh tranh", "experience": "Fresher"},
+                "CareerViet", "2026-11-29T00:00:00Z", now=now),
+            tool.normalize({"title": "Bare", "url": "https://careerviet.vn/job/2"}, "CareerViet", "2026-11-29T00:00:00Z", now=now),
+        ]
+        path = self.root / "jobs.json"
+
+        tool.write_json(path, rows)
+        first, second, bare = json.loads(path.read_text(encoding="utf-8"))
+
+        self.assertEqual((first["posted_on"], first["salary_level"], first["experience_years"]), ("2026-11-29", "Over 100 triệu", 3.0))
+        self.assertAlmostEqual(first["salary_amount"], 229.167, places=3)
+        self.assertEqual((first["tags"], first["work_model"], first["location"], first["source"]), (["Full-time", "Engineering"], "Remote", "United States", "Jobfound"))
+        self.assertEqual((second["salary_level"], second["salary_amount"], second["experience_years"]), ("Cạnh tranh", -2.0, 0.0))
+        self.assertEqual((bare["salary_level"], bare["salary_amount"], bare["experience_years"], bare["posted_on"], bare["tags"]), ("", None, None, None, []))
+
+    def test_json_is_off_by_default_and_an_empty_run_still_writes_an_empty_list(self):
+        self.assertFalse(options(output_dir=self.root).json)
+        self.assertTrue(options("--json", output_dir=self.root).json)
+
+        tool.write_run(self.root / "plain", [], {}, False)
+        tool.write_run(self.root / "data", [], {}, True)
+
+        self.assertFalse((self.root / "plain" / "jobs.json").exists())
+        self.assertEqual(json.loads((self.root / "data" / "jobs.json").read_text(encoding="utf-8")), [])
+        self.assertFalse((self.root / "data" / "jobs.csv").exists())  # still no header-only sheet
 
     JOBFOUND = tool.SOURCES["jobfound"]
 
@@ -2139,6 +2295,27 @@ class JobCrawlerTests(unittest.TestCase):
                 self.assertEqual(result["status"], expected)
                 self.assertEqual(len(jobs), 1 if ready else 0)  # never the cards of the other list
 
+    def test_a_jobfound_page_that_crashes_on_load_is_loaded_again(self):
+        # Jobfound shows "Application error: a client-side exception has occurred" on some loads and works on the next
+        url = "https://jobfound.org/us-jobs?page=0&q=react"
+        crashed = {"cards": [], "text": "Application error: a client-side exception has occurred (see the browser console)"}
+        working = {"cards": [card("React Dev", url="https://jobfound.org/job/react-dev-29-november-2026")], "next": None}
+
+        page = FakePage({url: [crashed, working]})
+        jobs, result = self.crawl(page, self.JOBFOUND, "--keyword=react")
+
+        self.assertEqual((result["status"], [job["title"] for job in jobs]), ("ok", ["React Dev"]))
+        self.assertEqual(page.visited, [url, url])  # loaded again, once
+
+        page = FakePage({url: [crashed]})
+        jobs, result = self.crawl(page, self.JOBFOUND, "--keyword=react")
+
+        self.assertEqual((result["status"], jobs), ("crashed", []))  # not "no jobs": the list never came
+        self.assertEqual(len(page.visited), 1 + tool.PAGE_RELOADS)
+        self.assertIn("its script crashed", result["message"])
+        self.assertEqual(self.JOBFOUND.crash_text, "Application error: a client-side exception has occurred")
+        self.assertEqual(tool.SOURCES["indeed"].crash_text, "")  # no other site is read this way
+
     def test_jobfound_says_no_jobs_when_the_search_finds_none(self):
         url = "https://jobfound.org/us-jobs?page=0&q=zzqxjvk"
         site = {url: {"cards": [], "none": True, "next": None}}
@@ -2182,6 +2359,88 @@ class JobCrawlerTests(unittest.TestCase):
         self.assertEqual(tool.salary_level("$130K-$153K")[0], "Over 100 triệu")
         self.assertEqual(tool.salary_level("Competitive")[0], "Cạnh tranh")
         self.assertLess(month("$58K-$68K"), month("$130K-$153K"))
+
+    EMPLOYMENTHERO = tool.SOURCES["employmenthero"]
+    EH_IT = "https://employmenthero.com/jobs/it/"
+    EH_DEVELOPER = "https://employmenthero.com/jobs/software-developer/"
+
+    def eh_site(self):
+        def job_card(title, number, **fields):
+            return card(title, url="https://employmenthero.com/jobs/position/%s/" % number, company="Acme", **fields)
+
+        return {
+            self.EH_IT: {"cards": [job_card("Site Reliability Engineer", "a"), job_card("IT Support Analyst", "b")], "next": None},
+            # the two categories overlap: one job is in both
+            self.EH_DEVELOPER: {"cards": [job_card("Software Developer", "c"), job_card("IT Support Analyst", "b")], "next": None},
+        }
+
+    def test_employment_hero_reads_its_it_and_developer_categories_whatever_role_is_asked_for(self):
+        for args in ((), ("--role=Frontend, Backend",)):
+            with self.subTest(args):
+                page = FakePage(self.eh_site())
+                jobs, result = self.crawl(page, self.EMPLOYMENTHERO, "--date=0", *args)
+                self.assertEqual(page.visited, [self.EH_IT, self.EH_DEVELOPER])  # never a category made of a role word
+                if not args:
+                    self.assertEqual(result["duplicates"], 1)  # the job in both categories is one job
+                    self.assertEqual(sorted(job["title"] for job in jobs), ["IT Support Analyst", "Site Reliability Engineer", "Software Developer"])
+        self.assertEqual(tool.employmenthero_start("Data Analyst"), "https://employmenthero.com/jobs/data-analyst/")
+        self.assertEqual(tool.employmenthero_start(""), "https://employmenthero.com/jobs/it/")
+        self.assertEqual(
+            [str(search) for search in tool.search_terms(self.EMPLOYMENTHERO, options("--keyword=react", output_dir=self.root))],
+            ["it", "software-developer"])  # a keyword is not a category: it keeps titles after
+
+    def test_a_keyword_or_role_keeps_the_titles_of_the_categories_that_match(self):
+        jobs, _ = self.crawl(FakePage(self.eh_site()), self.EMPLOYMENTHERO, "--keyword=reliability")
+        self.assertEqual([job["title"] for job in jobs], ["Site Reliability Engineer"])
+        jobs, _ = self.crawl(FakePage(self.eh_site()), self.EMPLOYMENTHERO, "--role=Software Engineer, Backend")
+        self.assertEqual([job["title"] for job in jobs], ["Software Developer"])  # a developer is a software engineer here
+
+    def test_employment_hero_reads_its_pages_side_by_side_and_never_past_the_ten_the_site_serves(self):
+        first, later = self.EH_IT, self.EH_IT + "?page=%d"
+        site = {first: {"cards": [card("Dev 1", url="https://employmenthero.com/jobs/position/1/")], "next": later % 2, "total_pages": 3}}
+        for number in (2, 3):
+            site[later % number] = {
+                "cards": [card("Dev %d" % number, url="https://employmenthero.com/jobs/position/%d/" % number)],
+                "next": later % (number + 1) if number < 3 else None, "total_pages": 3}
+        site[self.EH_DEVELOPER] = {"cards": [], "none": False, "next": None}
+        context = FakeContext(site)
+        jobs, result = self.crawl(
+            FakePage(site), self.EMPLOYMENTHERO, "--my-chrome", "--keyword=dev", "--pages-at-once=5", context=context)
+        self.assertEqual(sorted(job["title"] for job in jobs), ["Dev 1", "Dev 2", "Dev 3"])
+        self.assertTrue(1 <= len(context.windows) <= 3)
+        self.assertEqual({address for window in context.windows for address in window.visited}, {later % 2, later % 3})
+        # the scripts stop at ten pages and at a page with fewer than 14 jobs, which a category past its end answers with 404
+        self.assertEqual((tool.EMPLOYMENTHERO_PAGE_SIZE, tool.EMPLOYMENTHERO_MAX_PAGES), (14, 10))
+        self.assertIn("page >= 10", self.EMPLOYMENTHERO.next_page)
+        self.assertIn("cards < 14", self.EMPLOYMENTHERO.next_page)
+        self.assertIn("Math.min(10", self.EMPLOYMENTHERO.total_pages)
+        self.assertEqual(tool.page_template(later % 2)(7), later % 7)
+
+    def test_employment_hero_is_read_from_the_page_and_never_from_the_wordpress_api_robots_txt_disallows(self):
+        for script in (self.EMPLOYMENTHERO.extract, self.EMPLOYMENTHERO.next_page, self.EMPLOYMENTHERO.total_pages):
+            self.assertNotIn("wp-json", script)
+            self.assertNotIn("fetch(", script)
+            self.assertNotIn("XMLHttpRequest", script)
+        self.assertEqual(self.EMPLOYMENTHERO.card, "a.eh-job-item")  # an anchor: the loading skeleton is made of divs
+        self.assertNotIn("/wp-json", self.EMPLOYMENTHERO.start_url("it"))
+        # a salary is kept only in the yearly form the board writes with a k ("A$80k - A$100k"); "A$100 - A$140" has no
+        # period on the card and read as a year it would be "Up to 10 triệu", so the reader leaves it out
+        self.assertIn(r'/\dk\b/i.test(range) ? range : ""', self.EMPLOYMENTHERO.extract)
+
+    def test_an_employment_hero_card_becomes_a_row_in_asia_pacific_with_its_salary_and_level(self):
+        row = tool.normalize({
+            "title": "Senior Backend Developer", "url": "https://employmenthero.com/jobs/position/acme-senior-backend-developer-x1/",
+            "company": "Acme Pty", "location": "Canberra, Australian Capital Territory 2600", "salary": "A$80k - A$100k",
+            "work_model": "Hybrid", "experience": "Mid-level Senior", "tags": ["Full-time", "Hybrid", "Permanent", "Mid-level Senior"]},
+            "Employment Hero", "now")
+        self.assertEqual((row["location"], row["places"]), ("Asia-Pacific", ["Asia-Pacific"]))
+        self.assertEqual((row["work_model"], row["salary"], row["role"]), ("Hybrid", "A$80k - A$100k", "Backend"))
+        self.assertEqual(row["posted"], "")  # the board shows no date, and a job with none is kept by --date
+        self.assertEqual(tool.salary_level("A$80k - A$100k")[0], "Over 100 triệu")
+        entry = tool.normalize({"title": "Intern", "url": "https://employmenthero.com/jobs/position/x/", "experience": "Entry Level"}, "Employment Hero", "now")
+        self.assertEqual(entry["experience"], "Entry-level")
+        lone = tool.normalize({"title": "Dev", "url": "https://employmenthero.com/jobs/position/y/", "location": "Xyzville"}, "Employment Hero", "now")
+        self.assertEqual(lone["places"], ["Asia-Pacific"])  # an unknown suburb of an Australian board is Australian
 
     def test_a_closed_window_is_reported_as_closed_not_empty(self):
         for when in ("goto", "wait"):

@@ -9,6 +9,7 @@ mod auth;
 mod dashboard;
 mod gateway;
 mod health;
+mod jobs;
 mod limits;
 mod openapi;
 mod organizations;

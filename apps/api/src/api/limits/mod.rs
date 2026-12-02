@@ -43,6 +43,8 @@ pub(crate) enum Limit {
     GatewayFailedAuth,
     GatewayKey,
     GatewayKeyManagement,
+    JobsImport,
+    JobsRead,
     OrganizationWrite,
     PartnerFailedAuth,
     PartnerKey,
@@ -74,6 +76,12 @@ impl Limit {
             | Self::PartnerKey
             | Self::PoolInvite
             | Self::PoolRequest => 10,
+            // A page of jobs asks for the list and the filters, and each change of a filter asks
+            // for the list again.
+            Self::JobsRead => 60,
+            // The owner's Import button. An import writes up to 10000 jobs a request, and the page
+            // sends a big file in at most 3 requests, so a few a minute is plenty.
+            Self::JobsImport => 3,
             // Each try needs the owner's password, so a stolen session cannot guess
             // it fast.
             Self::SecretReveal => 5,
