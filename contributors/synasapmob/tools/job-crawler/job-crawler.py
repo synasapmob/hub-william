@@ -2,8 +2,8 @@
 # job-crawler: collect IT job listings from job boards and company career pages into a spreadsheet on your computer
 #
 # Opens windows in your own Chrome (on a Mac; it finds the profile that has View > Developer > Allow JavaScript
-# from Apple Events turned on), loads the job lists of ITviec, TopCV, CareerViet, Indeed, Startup.jobs, Jobfound and the career
-# pages of WorldQuant, Topicus Vietnam, Symbotic, Lecle Vietnam, Luce and Axon and reads
+# from Apple Events turned on), loads the job lists of ITviec, TopCV, CareerViet, Indeed, Startup.jobs, Jobfound,
+# Employment Hero and the career pages of WorldQuant, Topicus Vietnam, Symbotic, Lecle Vietnam, Luce and Axon and reads
 # the job cards each page renders: title, company, location, salary, experience, work model, posted
 # age, skills and the link. It writes a dated folder with jobs.xlsx (click a job's title to open it),
 # jobs.csv (the same jobs as plain text, with a url column) and report.json, which says for each site
@@ -90,7 +90,9 @@ STATE_MESSAGES = {
     "blocked": "the site blocked this browser (Cloudflare or a rate limit)",
     "not_found": "the site answered 404 for the list page",
     "empty": "no job cards appeared",
+    "crashed": "the page showed its own error page (its script crashed) and kept doing so after being loaded again",
 }
+PAGE_RELOADS = 3  # how many times a page that crashed is loaded again
 CLOSED_MESSAGE = "the Chrome window was closed"
 CLOSED_MARKERS = ("has been closed", "target closed")
 
@@ -326,6 +328,8 @@ class Source:
     max_windows: int = 0  # the most windows that read this site's pages at once; 0 is --pages-at-once
     search_pause: float = 1.0  # how many times --delay a site is left alone between two of its searches
     ready: str = ""  # JavaScript returning true once the cards are the search's own, for a page that draws another list first
+    crash_text: str = ""  # what the page says when its own script crashed (Jobfound does on some loads); it is loaded again
+    home_group: str = "Other"  # the location group of a place the tool cannot place (Jobfound lists only the United States)
 
 
 def itviec_start(keyword):
@@ -503,6 +507,59 @@ def jobfound_start(keyword):
     return "https://jobfound.org/us-jobs?" + urlencode({"page": 0, "q": str(keyword)})
 
 
+# Employment Hero Jobs (employmenthero.com/jobs) is a job board for Australia that lists jobs of every kind, in
+# categories at /jobs/<category>/ ("it", "software-developer", "data-analyst"); its search box is not in the address,
+# so the tool reads the categories. robots.txt allows /jobs/ and disallows /wp-json/, the WordPress API, which the tool
+# never calls: the page holds its jobs in its own HTML and draws them, so the cards are read from the page. A page
+# holds 14 jobs and the site serves 10 pages of a category at most: the IT category says 328 jobs, but pages 1 to 26
+# held 139 different ones and pages from 12 on only repeated them (2026-12-02), and a short category answers 404 after
+# its last page, so the reader stops at page 10 or at the end.
+EMPLOYMENTHERO_PAGE_SIZE = 14
+EMPLOYMENTHERO_MAX_PAGES = 10
+
+EMPLOYMENTHERO_EXTRACT = """() => {
+  const clean = (el) => (el ? el.textContent.replace(/\\s+/g, " ").trim() : "");
+  return [...document.querySelectorAll("a.eh-job-item")].map((card) => {
+    const tags = [...card.querySelectorAll(".eh-job-item__tag")].map(clean).filter(Boolean);
+    const spans = [...card.querySelectorAll(".eh-job-item__location-salary span")].map(clean);
+    // "A$80k - A$100k" is a year; "A$100 - A$140" has no period on the card (an hour? a day?), so it is left out
+    const range = (spans[1] || "").replace(/^[\\s\\u2022\\u00b7-]+/, "");
+    return {
+      title: clean(card.querySelector(".eh-job-item__title")),
+      url: card.href,
+      company: clean(card.querySelector(".eh-job-item__company")),
+      location: spans[0] || "",
+      salary: /\\dk\\b/i.test(range) ? range : "",
+      work_model: tags.find((tag) => /^(?:remote|hybrid|on-?site)$/i.test(tag)) || "",
+      experience: tags.find((tag) => /^(?:internship|graduate|entry level|associate|mid-level(?: senior)?|senior|team lead|manager|director|executive)$/i.test(tag)) || "",
+      tags,
+    };
+  });
+}"""
+
+EMPLOYMENTHERO_NEXT = """() => {
+  const page = Number(new URL(location.href).searchParams.get("page") || 1);
+  const cards = document.querySelectorAll("a.eh-job-item").length;
+  const found = document.body.innerText.match(/([\\d,]+)\\s+jobs?\\s+available/i);
+  const total = found ? Number(found[1].replace(/,/g, "")) : 0;
+  if (page >= %(max)d || cards < %(size)d || page * %(size)d >= total) return null;
+  const url = new URL(location.href);
+  url.searchParams.set("page", String(page + 1));
+  return url.href;
+}""" % {"max": EMPLOYMENTHERO_MAX_PAGES, "size": EMPLOYMENTHERO_PAGE_SIZE}
+
+EMPLOYMENTHERO_TOTAL_PAGES = """() => {
+  const found = document.body.innerText.match(/([\\d,]+)\\s+jobs?\\s+available/i);
+  if (!found) return null;
+  return Math.min(%(max)d, Math.max(1, Math.ceil(Number(found[1].replace(/,/g, "")) / %(size)d)));
+}""" % {"max": EMPLOYMENTHERO_MAX_PAGES, "size": EMPLOYMENTHERO_PAGE_SIZE}
+
+
+def employmenthero_start(keyword):
+    category = re.sub(r"[^a-z0-9]+", "-", fold(str(keyword))).strip("-") or "it"
+    return "https://employmenthero.com/jobs/%s/" % category
+
+
 def startup_start(keyword):
     place = getattr(keyword, "place", "")
     base = "https://startup.jobs/remote-jobs" if place == "remote" else "https://startup.jobs/locations/%s" % place if place else "https://startup.jobs/"
@@ -548,6 +605,17 @@ SOURCES = {
         JOBFOUND_EXTRACT, JOBFOUND_NEXT, False, no_results='p:has-text("No jobs match your filters")',
         total_pages=JOBFOUND_TOTAL_PAGES, default_terms=("software engineer", "developer"), max_windows=3,
         place_of=lambda term: "us-jobs", default_places=("us-jobs",), ready=JOBFOUND_READY,
+        crash_text="Application error: a client-side exception has occurred", home_group="United States",
+    ),
+    # Employment Hero Jobs lists every kind of job in Australia, in categories: it reads the IT jobs and the software
+    # developer jobs (the two overlap a little, and a repeated job is counted once). --keyword and --role then keep the
+    # titles that match, as on a company's career page, because the board's own search is not in the address. The IT
+    # category also holds some jobs that are not IT (an account executive, a payroll officer), which the board files there.
+    "employmenthero": Source(
+        "employmenthero", "Employment Hero", "employmenthero.com", employmenthero_start, "a.eh-job-item", "",
+        EMPLOYMENTHERO_EXTRACT, EMPLOYMENTHERO_NEXT, False, total_pages=EMPLOYMENTHERO_TOTAL_PAGES,
+        searchable=False, default_terms=("it", "software-developer"), max_windows=3, home_group="Asia-Pacific",
+        place_of=lambda term: "au", default_places=("au",),
     ),
     # Companies' own career pages.
     "worldquant": Source(
@@ -761,11 +829,17 @@ def clean_salary(text):
     return text
 
 
+def home_group(source):
+    """The location group of a place the tool cannot place, for the site with this label."""
+    return next((site.home_group for site in SOURCES.values() if site.label == source), "Other")
+
+
 def normalize(row, source, scraped_at, now=None):
     """One card from the page as a CSV row, or None when it has no title or link.
 
-    `location` is the short form shown in the sheet; `location_raw` is what the page said, which
-    the --location filter reads. `posted` is turned into a date by format_posted, and `posted_on` is
+    `location` is what the sheet shows, the groups of the job's place ("United States", "HN, HCM"), and `places`
+    the same as a list; `location_text` is the place in the short form (Hanoi -> HN, a US city as written) and
+    `location_raw` what the page said, which the --location filter reads. `posted` is turned into a date by format_posted, and `posted_on` is
     that same day as a date (None when the page names none), which the --date filter reads."""
     now = now or datetime.now()
     title = clean(row.get("title"))
@@ -773,12 +847,15 @@ def normalize(row, source, scraped_at, now=None):
     if not title or not url:
         return None
     tags = [clean(tag) for tag in row.get("tags") or []]
+    groups = location_groups(clean(row.get("location")), home_group(source))
     return {
         "source": source,
         "role": role_group(title),
         "title": title,
         "company": clean(row.get("company")),
-        "location": short_location(clean(row.get("location"))),
+        "location": ", ".join(groups),
+        "places": groups,
+        "location_text": short_location(clean(row.get("location"))),
         "location_raw": clean(row.get("location")),
         "salary": clean_salary(clean(row.get("salary"))),
         "salary_level": (salary_level(clean_salary(clean(row.get("salary")))) or ("", None))[0],
@@ -825,6 +902,27 @@ def write_csv(path, jobs):
             writer.writerow({name: spreadsheet_safe(job.get(name, "")) for name in names})
 
 
+def write_json(path, jobs):
+    """The jobs as data for another program (--json): what the sheet shows, the exact posting day as an ISO date,
+    and the two numbers the sheet sorts by (the salary's, and the years of experience), null when a job has none.
+    `location` is the place as the page shows it and `places` its groups, which the sheet shows as its location."""
+    rows = []
+    for job in jobs:
+        level = salary_level(job["salary"])
+        day = job.get("posted_on")
+        rows.append({
+            "source": job["source"], "role": job["role"], "title": job["title"], "company": job["company"],
+            "location": job["location_text"], "places": job["places"], "work_model": job["work_model"],
+            "salary": job["salary"],
+            "salary_level": level[0] if level else "", "salary_amount": level[1] if level else None,
+            "experience": job["experience"], "experience_years": experience_years(job["experience"]),
+            "posted_on": day.isoformat() if day else None,
+            "tags": [tag for tag in job["tags"].split("; ") if tag], "url": job["url"],
+            "scraped_at": job["scraped_at"],
+        })
+    path.write_text(json.dumps(rows, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+
+
 def fold(text):
     """Lower case without accents, so "Hà Nội" and "ha noi" are the same place."""
     text = unicodedata.normalize("NFKD", str(text).replace("đ", "d").replace("Đ", "D"))
@@ -847,6 +945,123 @@ def location_words(term):
     if re.fullmatch(r"(?:ha ?noi|hn)(?: city| capital(?: region)?)?", folded):  # "Hanoi", "HN"
         return list(HA_NOI)
     return [folded]
+
+
+# Where a job is, as one group a person filters on and not as every city a site names: any city, state or country
+# of the United States is "United States", the Vietnamese cities people filter on are themselves, the rest of the
+# world is a region, and a place the tool cannot place is "Other" (the other Vietnamese provinces too).
+LOCATION_GROUPS = (
+    "United States", "HN", "HCM", "Da Nang", "Asia-Pacific", "Europe", "Latin America", "Middle East", "Other",
+)
+
+_GROUP_PLACES = {
+    "United States": """united states, united states of america, usa, us, u.s., u.s.a., america, district of columbia,
+        alabama, alaska, arizona, arkansas, california, colorado, connecticut, delaware, florida, georgia, hawaii,
+        idaho, illinois, indiana, iowa, kansas, kentucky, louisiana, maine, maryland, massachusetts, michigan,
+        minnesota, mississippi, missouri, montana, nebraska, nevada, new hampshire, new jersey, new mexico, new york,
+        north carolina, north dakota, ohio, oklahoma, oregon, pennsylvania, rhode island, south carolina,
+        south dakota, tennessee, texas, utah, vermont, virginia, washington, west virginia, wisconsin, wyoming,
+        new york city, nyc, brooklyn, manhattan, los angeles, san francisco, san francisco bay, bay area,
+        silicon valley, san jose, san diego, san mateo, palo alto, mountain view, sunnyvale, menlo park,
+        redwood city, cupertino, santa clara, oakland, foster city, sacramento, seattle, bellevue, redmond,
+        portland, denver, boulder, austin, dallas, houston, san antonio, phoenix, scottsdale, las vegas,
+        salt lake city, ogden, chicago, minneapolis, detroit, columbus, cleveland, cincinnati, indianapolis,
+        st louis, saint louis, kansas city, atlanta, miami, orlando, tampa, west palm beach, jacksonville,
+        charlotte, raleigh, durham, nashville, memphis, new orleans, philadelphia, pittsburgh, baltimore,
+        bethesda, washington dc, arlington, reston, mclean, boston, providence, hartford, stamford, greenwich,
+        old greenwich, poughkeepsie, buffalo, rochester, albany, honolulu, anchorage, olympia, wichita,
+        rock hill, university city, fairmont, meridian, columbia""",
+    "Asia-Pacific": """china, beijing, shanghai, shenzhen, guangzhou, hangzhou, chengdu, hong kong, macau, taiwan,
+        taipei, japan, tokyo, osaka, south korea, korea, seoul, india, mumbai, delhi, new delhi, bengaluru,
+        bangalore, hyderabad, chennai, pune, kolkata, gurgaon, gurugram, noida, singapore, malaysia, kuala lumpur,
+        thailand, bangkok, indonesia, jakarta, philippines, manila, cambodia, phnom penh, laos, vientiane,
+        myanmar, yangon, bangladesh, dhaka, sri lanka, colombo, nepal, kathmandu, pakistan, karachi, lahore,
+        australia, sydney, melbourne, brisbane, perth, canberra, adelaide, hobart, darwin, gold coast, cairns,
+        townsville, toowoomba, wollongong, geelong, australian capital territory, new south wales, queensland,
+        victoria, south australia, western australia, tasmania, northern territory, nsw, qld, vic, new zealand, auckland, wellington, christchurch, mongolia, ulaanbaatar""",
+    "Europe": """europe, united kingdom, uk, great britain, england, scotland, wales, northern ireland, london,
+        manchester, edinburgh, glasgow, birmingham, ireland, dublin, france, paris, lyon, germany, berlin, munich,
+        hamburg, frankfurt, cologne, stuttgart, spain, madrid, barcelona, portugal, lisbon, porto, italy, rome,
+        milan, netherlands, amsterdam, rotterdam, belgium, brussels, switzerland, zurich, geneva, zug, basel,
+        austria, vienna, sweden, stockholm, norway, oslo, denmark, copenhagen, finland, helsinki, poland, warsaw,
+        krakow, wroclaw, czech republic, czechia, prague, hungary, budapest, romania, bucharest, bulgaria, sofia,
+        greece, athens, croatia, zagreb, serbia, belgrade, slovakia, bratislava, slovenia, ljubljana, estonia,
+        tallinn, latvia, riga, lithuania, vilnius, luxembourg, iceland, reykjavik, malta, cyprus, ukraine, kyiv,
+        kiev""",
+    "Latin America": """latin america, latam, uruguay, montevideo, brazil, sao paulo, rio de janeiro, argentina,
+        buenos aires, chile, santiago, colombia, bogota, medellin, mexico, mexico city, guadalajara, monterrey,
+        peru, lima, costa rica, panama, ecuador, quito, venezuela, caracas, bolivia, paraguay, guatemala,
+        dominican republic""",
+    "Middle East": """middle east, mena, israel, tel aviv, ramat gan, jerusalem, haifa, herzliya, petah tikva,
+        united arab emirates, uae, dubai, abu dhabi, saudi arabia, riyadh, jeddah, qatar, doha, kuwait, bahrain,
+        oman, jordan, amman, lebanon, beirut, iraq, iran, egypt, cairo""",
+    # Named so that a lone city from a US-only list is not taken for a US one when it is not: these are in no group.
+    "Other": """other, canada, toronto, vancouver, montreal, ottawa, calgary, armenia, yerevan, south africa,
+        johannesburg, cape town, nigeria, lagos, kenya, nairobi, morocco, ghana""",
+}
+_US_STATE_CODES = frozenset(
+    "AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI "
+    "SC SD TN TX UT VT VA WA WV WI WY DC".split())
+_WORK_WORDS = re.compile(r"\b(?:remote|hybrid|on ?site)\b")
+
+
+def _place_key(text):
+    """A place with the words that are not part of its name left out: "San Francisco Bay Area" and "Greater Boston"
+    are "san francisco bay" and "boston"; "U.S." is "u s"."""
+    key = _WORK_WORDS.sub(" ", fold(text))
+    key = re.sub(r"[^a-z0-9]+", " ", key).strip()
+    return re.sub(r"^greater |(?: metropolitan area| metro area| metro| region| area)$", "", key).strip()
+
+
+_PLACE_GROUP = {
+    _place_key(name): group for group, names in _GROUP_PLACES.items() for name in names.replace("\n", " ").split(",") if name.strip()}
+_VIETNAM_KEYS = frozenset(fold(name) for name in VIETNAM_PLACES) | {"ba ria vung tau", "hue", "overseas", "vietnam"}
+_GROUP_TERMS = {  # what a person may type after --location for a group, besides the group's own name
+    "us": "United States", "usa": "United States", "u s": "United States", "america": "United States",
+    "euro": "Europe", "eu": "Europe", "apac": "Asia-Pacific", "asia": "Asia-Pacific", "latam": "Latin America",
+    "mena": "Middle East",
+}
+_GROUP_TERMS.update({_place_key(group): group for group in LOCATION_GROUPS if group not in ("HN", "HCM", "Da Nang")})
+
+
+def _piece_group(piece):
+    """The group of one place, or None: a Vietnamese city or province, a state code, or a name in the lists above,
+    tried whole and then by its first and last words ("New York NY", "Wilmington USA")."""
+    piece = piece.strip()
+    if piece in ("HN", "HCM", "Da Nang"):
+        return piece
+    key = _place_key(piece)
+    if not key:
+        return None
+    if key in _VIETNAM_KEYS:
+        return "Other"
+    if piece in _US_STATE_CODES:
+        return "United States"
+    words = key.split()
+    for size in range(len(words), 0, -1):
+        for candidate in (" ".join(words[:size]), " ".join(words[-size:])):
+            if candidate in _PLACE_GROUP:
+                return _PLACE_GROUP[candidate]
+    return None
+
+
+def location_groups(text, home="Other"):
+    """The groups a job's place falls in, in the order of LOCATION_GROUPS: ["United States"] for "Austin or Chicago
+    or New York, United States" or "Columbia, MD", ["HN", "HCM"] for "Hanoi or Ho Chi Minh City", ["Europe"] for
+    "Geneva or Zug, Switzerland or London, United Kingdom". A place in none of the lists is `home`, which is where
+    the site it came from lists jobs (Jobfound lists the United States), and "Other" otherwise. Nothing is no group."""
+    text = clean(text)
+    if not text:
+        return []
+    found = set()
+    for part in re.split(r"\s+or\s+", short_location(text), flags=re.IGNORECASE):
+        for piece in re.split(r"\s*[;,/&|]\s*|\s+[-–]\s+", part):
+            group = _piece_group(piece)
+            if group:
+                found.add(group)
+    found = found or {home}
+
+    return [group for group in LOCATION_GROUPS if group in found]
 
 
 def squash(text):
@@ -963,7 +1178,8 @@ def matches(row, options):
     """Whether a job passes --date, --company, --location and --role; several values mean any of them.
 
     A location is looked for in the job's location and its work model, because ITviec shows
-    "Remote" as a work model, not as a place. A role is looked for in the title, and a job whose group
+    "Remote" as a work model, not as a place; a group's name (United States, US, Europe, Asia-Pacific, Middle East,
+    Latin America, Other) is looked for in the groups of the job's place instead. A role is looked for in the title, and a job whose group
     is that role passes too (a ".NET Developer" title never says Backend, but its group is Backend)."""
     if options.date and not posted_within(row, options.date):
         return False
@@ -976,7 +1192,13 @@ def matches(row, options):
         return False
     if options.location:
         place = fold("%s %s" % (row.get("location_raw", row["location"]), row.get("work_model", "")))
-        if not any(word in place for term in options.location for word in location_words(term)):
+        groups = row.get("places") or ()
+
+        def found(term):
+            group = _GROUP_TERMS.get(_place_key(term))
+            return group in groups if group else any(word in place for word in location_words(term))
+
+        if not any(found(term) for term in options.location):
             return False
     return True
 
@@ -1289,6 +1511,8 @@ def read_state(page, source, status):
     except PlaywrightError as error:
         # Otherwise the page is navigating, for example after a human check.
         return "closed" if is_closed(error) else "pending"
+    if source.crash_text and source.crash_text.lower() in text.lower():
+        return "crashed"
     return classify(title, text, status)
 
 
@@ -1318,7 +1542,7 @@ def _wait_for_cards(page, source, options, status, brought_forward):
             return state, ""
         if state == "closed":
             return "error", CLOSED_MESSAGE
-        if state in ("blocked", "not_found"):
+        if state in ("blocked", "not_found", "crashed"):
             return state, STATE_MESSAGES[state]
         now = time.monotonic()
         if state == "challenge":
@@ -1352,7 +1576,18 @@ def open_page(page, source, url, options):
     if landed.removeprefix("www.") != asked.removeprefix("www."):
         # Seen when the page before this one asks "leave this page?" and the answer is no.
         return "error", "the browser stayed on %s instead of opening %s" % (landed or "the previous page", asked)
-    return wait_for_cards(page, source, options, response.status if response else None)
+    state, message = wait_for_cards(page, source, options, response.status if response else None)
+    for _ in range(PAGE_RELOADS):
+        if state != "crashed":
+            break
+        log("[%s] the page crashed on load; loading it again" % source.name)
+        pause(2)
+        try:
+            response = page.goto(url, wait_until="domcontentloaded", timeout=60000)
+        except PlaywrightError as error:
+            return "error", CLOSED_MESSAGE if is_closed(error) else first_line(error)
+        state, message = wait_for_cards(page, source, options, response.status if response else None)
+    return state, message
 
 
 def search_by_form(page, source, options, keyword):
@@ -1441,8 +1676,12 @@ def startup_place(text):
 def place_searches(source, options):
     """The searches of a site that lists nothing without one: --keyword, else a search for each --role, else
     the site's default terms, each made in every --location, as the site names the place (its default places
-    when there is no --location)."""
-    queries = [options.keyword] if options.keyword else [ROLE_QUERIES.get(squash(role), role) for role in options.role]
+    when there is no --location). A site with no search box (searchable=False, Employment Hero) always reads its
+    default terms, which are its categories."""
+    if not source.searchable:  # categories and not a search box: read them all, --keyword and --role keep the titles after
+        queries = []
+    else:
+        queries = [options.keyword] if options.keyword else [ROLE_QUERIES.get(squash(role), role) for role in options.role]
     places = []
     for term in options.location:
         place = source.place_of(term)
@@ -2331,8 +2570,9 @@ def parse_args(argv=None):
                         help="keep only jobs whose title has this role, such as 'Software Engineer, Product Owner'; "
                              "Front-end, Frontend and Front end are the same")
     parser.add_argument("--location", type=terms_argument, default=[],
-                        help="keep only jobs whose location contains this text, such as 'Ha Noi'; "
-                             "separate several with commas")
+                        help="keep only jobs whose location contains this text, such as 'Ha Noi', or that are in a "
+                             "location group: US, Europe, Asia-Pacific, Middle East, Latin America, Other (HN, HCM "
+                             "and Da Nang are groups too); separate several with commas")
     parser.add_argument("--date", type=bounded(0, 3650, int), default=30,
                         help="keep only jobs posted or edited in the last this many days, such as 60 or 90; "
                              "0 keeps every date. A job whose page shows no date is kept (default %(default)s)")
@@ -2373,6 +2613,10 @@ def parse_args(argv=None):
                         help="hide the browser window; a human check then ends that site")
     parser.add_argument("--cache-dir", default=DEFAULT_CACHE_DIR,
                         help="Playwright and the browser profile (default %(default)s)")
+    parser.add_argument("--json", action="store_true",
+                        help="also write jobs.json, the jobs as data for another program: the posting day as a date "
+                             "and the salary and the years of experience as numbers. It is written even when no "
+                             "job was found, as an empty list")
     options = parser.parse_args(argv)
     if options.my_chrome and options.own_browser:
         parser.error("--my-chrome and --own-browser cannot be used together")
@@ -2381,11 +2625,13 @@ def parse_args(argv=None):
     return options
 
 
-def write_run(run_dir, jobs, report):
+def write_run(run_dir, jobs, report, as_json=False):
     run_dir.mkdir(parents=True, exist_ok=True)
     if jobs:  # a header-only sheet would look like a result
         write_xlsx(run_dir / "jobs.xlsx", jobs)
         write_csv(run_dir / "jobs.csv", jobs)
+    if as_json:  # a program reads this one, and an empty list is an answer to it
+        write_json(run_dir / "jobs.json", jobs)
     (run_dir / "report.json").write_text(
         json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
@@ -2508,7 +2754,7 @@ def main(argv=None):
         "role_groups": {group: sum(1 for job in jobs if job["role"] == group) for group in ROLE_GROUPS if any(job["role"] == group for job in jobs)},
         "sources": results,
     }
-    write_run(run_dir, jobs, report)
+    write_run(run_dir, jobs, report, options.json)
     print_summary(run_dir, results, len(jobs))
     return 0 if all(result["status"] == "ok" for result in results.values()) else 1
 

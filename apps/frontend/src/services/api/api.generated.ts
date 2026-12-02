@@ -708,6 +708,61 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/jobs": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List the jobs
+     * @description Filters combine: a job must match every filter that is given, and any one of the
+     *     values inside a filter. Jobs that no run has read for two days are left out.
+     */
+    get: operations["list_jobs"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/jobs/filters": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List what the jobs can be filtered by */
+    get: operations["list_job_filters"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/jobs/import": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Add the jobs of a file the owner collected on their own computer */
+    post: operations["import_jobs"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/organization-invitations": {
     parameters: {
       query?: never;
@@ -1606,6 +1661,11 @@ export interface components {
       code: string;
       message: string;
     };
+    FilterValue: {
+      /** Format: int64 */
+      count: number;
+      value: string;
+    };
     GatewayKey: {
       /** Format: date-time */
       created_at: string;
@@ -1703,11 +1763,128 @@ export interface components {
       /** @description The provider's slug. */
       provider: string;
     };
+    /**
+     * @description A job as the tool's `jobs.json` holds it, or as a row of its `jobs.csv` can be made into one.
+     *     Only `source`, `title` and `url` are needed.
+     */
+    ImportJob: {
+      company?: string;
+      experience?: string;
+      /** Format: double */
+      experience_years?: number | null;
+      /** @description The place as the file shows it. */
+      location?: string;
+      /** @description The location groups of that place (`United States`, `HN`, `Europe`, ...). */
+      places?: string[];
+      /** Format: date */
+      posted_on?: string | null;
+      role?: string;
+      salary?: string;
+      /** Format: double */
+      salary_amount?: number | null;
+      salary_level?: string;
+      /** @description The crawler's name for the site: `itviec`, `careerviet`, `employmenthero` and so on. */
+      source?: string;
+      title?: string;
+      /** @description The job's page on its own site; it must be `https`. */
+      url?: string;
+      work_model?: string;
+    };
+    ImportRequest: {
+      /** @description Between 1 and 10000 jobs. */
+      jobs: components["schemas"]["ImportJob"][];
+    };
     InviteAgentPoolMember: {
       username: string;
     };
     InviteOrganizationMember: {
       username: string;
+    };
+    /** @description What the filters can offer, counted over the jobs that are listed. */
+    JobFilters: {
+      locations: components["schemas"]["FilterValue"][];
+      roles: components["schemas"]["FilterValue"][];
+      salary_levels: components["schemas"]["FilterValue"][];
+      sources: components["schemas"]["JobSourceStatus"][];
+      /**
+       * Format: date-time
+       * @description When a run last wrote anything.
+       */
+      updated_at?: string | null;
+      work_models: components["schemas"]["FilterValue"][];
+    };
+    JobImportSummary: {
+      /** @description Jobs that were not listed and are now. */
+      added: number;
+      /** @description Rows left out: no title, no `https` address, no source, or the same job twice in the file. */
+      skipped: number;
+      /**
+       * @description Jobs that were already listed (same address and title) and were refreshed, so that
+       *     importing a file again does not add them twice.
+       */
+      updated: number;
+    };
+    JobList: {
+      items: components["schemas"]["JobListing"][];
+      /** Format: int64 */
+      page: number;
+      /** Format: int64 */
+      page_size: number;
+      /**
+       * Format: int64
+       * @description How many jobs match, over every page.
+       */
+      total: number;
+    };
+    JobListing: {
+      company: string;
+      /** @description `4-5 years`, `5+ years` or `Entry-level`, empty when none. */
+      experience: string;
+      /** Format: date-time */
+      first_seen_at: string;
+      /** Format: uuid */
+      id: string;
+      /** @description The place as the sheet shows it: `HN`, `HCM`, `DA NANG`, or what the site wrote. */
+      location: string;
+      /**
+       * Format: date
+       * @description The day the job was posted, when the site gives it.
+       */
+      posted_on?: string | null;
+      /** @description The group the title falls in (`Frontend`, `Backend`, `Fullstack`, ...), empty when none. */
+      role: string;
+      /** @description The salary as the site wrote it, empty when it shows none. */
+      salary: string;
+      /** @description The band the filter offers, such as `10 - 20 triệu` or `Cạnh tranh`. */
+      salary_level: string;
+      /** @description The crawler's name for the site: `careerviet`, `jobfound`, `worldquant` and so on. */
+      source: string;
+      title: string;
+      /** @description The job's page on its own site. */
+      url: string;
+      /** @description `Remote` or `Hybrid` when the site says so, else empty. */
+      work_model: string;
+    };
+    JobSourceStatus: {
+      /**
+       * Format: int64
+       * @description Jobs of this source that are listed now.
+       */
+      jobs: number;
+      /**
+       * Format: date-time
+       * @description When a run last read the source without a problem.
+       */
+      last_ok_at?: string | null;
+      message: string;
+      /** Format: date-time */
+      ran_at: string;
+      source: string;
+      /**
+       * @description How the latest run went: `ok`, `blocked`, `challenge`, `empty`, `crashed`, `error`,
+       *     `unreadable` or `not_found`.
+       */
+      status: string;
     };
     LibraryIcon: {
       key: string;
@@ -4922,6 +5099,153 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["HealthResponse"];
+        };
+      };
+    };
+  };
+  list_jobs: {
+    parameters: {
+      query?: {
+        /** @description Words to find in the title or the company. */
+        q?: string;
+        /** @description Sources, as `careerviet|jobfound`. */
+        source?: string;
+        /** @description Role groups, as `Frontend|Backend`. */
+        role?: string;
+        /** @description Places as the list shows them, as `HN|HCM`. */
+        location?: string;
+        /** @description `Remote` and `Hybrid`. */
+        work_model?: string;
+        /** @description Salary bands as the filter list gives them. */
+        salary_level?: string;
+        /**
+         * @description Posted in the last this many days; 30 when left out, 0 for every date. A job
+         *     that shows no date is always kept.
+         */
+        days?: number;
+        /** @description `posted` (the default), `salary`, `experience`, `company` or `title`. */
+        sort?: string;
+        /**
+         * @description `asc` or `desc`; newest, highest and most senior first when left out, and A to Z
+         *     for a name.
+         */
+        order?: string;
+        /** @description From 1. */
+        page?: number;
+        /** @description At most 100; 50 when left out. */
+        page_size?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description One page of the jobs a recent run has read, newest first unless asked otherwise */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["JobList"];
+        };
+      };
+      /** @description A `sort` or `order` that is not one of the listed words, or a filter with more than 20 values or a value longer than 100 characters */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Too many requests; `Retry-After` says when to try again */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  list_job_filters: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description What each filter can offer, with how many jobs each value has, and how the latest run of every source went */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["JobFilters"];
+        };
+      };
+      /** @description Too many requests; `Retry-After` says when to try again */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  import_jobs: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ImportRequest"];
+      };
+    };
+    responses: {
+      /** @description How many jobs were added, refreshed and left out */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["JobImportSummary"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Signed in, but not the owner */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Nothing to import, or more than 10000 jobs */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
     };

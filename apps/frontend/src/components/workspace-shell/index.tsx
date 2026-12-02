@@ -13,12 +13,16 @@ const workspace = tv({
 });
 
 /**
- * The agents explorer owns its scroll container, so its shell fills the viewport
- * and keeps the page actions and mobile header visible. Other routes retain the
- * regular main-content scrolling layout.
+ * The agents explorer and the Jobs list own their scroll container (the Jobs
+ * filters stay at the top of it, which a sticky row only does inside the box
+ * that scrolls), so their shell fills the viewport and keeps the page actions
+ * and mobile header visible. Other routes retain the regular main-content
+ * scrolling layout.
  */
 export default function WorkspaceShell() {
-  const contained = useMatch("/agents") !== null;
+  const agents = useMatch("/agents");
+  const jobs = useMatch("/extensions/jobs");
+  const contained = agents !== null || jobs !== null;
 
   return (
     <WorkspaceShellSession>

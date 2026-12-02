@@ -47,6 +47,8 @@ export default {
   prerender: () => [
     "/",
     "/tools",
+    "/extensions",
+    "/extensions/jobs",
     "/agents",
     "/playground",
     ...toolContributors(),

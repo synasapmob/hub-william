@@ -2,6 +2,7 @@ import { useState } from "react";
 import { tv } from "tailwind-variants";
 
 import CopyCommand from "@/components/copy-command";
+import TagButton from "@/components/tag-button";
 import Flex from "@/components/ui/flex";
 import { Input } from "@/components/ui/input";
 import { catalogService } from "@/services/catalog/catalog-service";
@@ -25,16 +26,6 @@ const jobCrawler = tv({
     caption:
       "font-mono text-[10px] font-semibold tracking-wider text-zinc-500 uppercase",
     help: "text-[11px] text-zinc-500",
-  },
-});
-
-const tag = tv({
-  base: "rounded-full border px-2.5 py-1 font-mono text-[11px] transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden",
-  variants: {
-    selected: {
-      true: "border-zinc-900 bg-zinc-900 text-white",
-      false: "border-zinc-300 bg-white text-zinc-700 hover:border-zinc-500",
-    },
   },
 });
 
@@ -63,15 +54,13 @@ function TagGroup({ label, hint, options, selected, onToggle }: TagGroupProps) {
           const picked = selected.includes(option.value);
 
           return (
-            <button
-              type="button"
+            <TagButton
               key={option.value}
-              aria-pressed={picked}
+              selected={picked}
               onClick={() => onToggle(option.value)}
-              className={tag({ selected: picked })}
             >
               {option.label}
-            </button>
+            </TagButton>
           );
         })}
       </Flex>

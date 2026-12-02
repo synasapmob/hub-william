@@ -5,6 +5,7 @@ import {
   FlaskConical,
   House,
   LayoutDashboard,
+  Puzzle,
   Users,
   Wrench,
 } from "lucide-react";
@@ -35,6 +36,11 @@ export const navigationItems: NavigationItem[] = [
     href: "/tools",
     icon: Wrench,
     label: "Tools",
+  },
+  {
+    href: "/extensions",
+    icon: Puzzle,
+    label: "Extensions",
   },
   {
     href: "/agents",
