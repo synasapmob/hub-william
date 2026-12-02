@@ -9,25 +9,32 @@ it loads the new upstream.
 
 ## Interactive install
 
-The public bootstrap is a Python file, a standalone Python installer: curl pipes
-it into `python3 -`, and flags after `-` belong to the installer, not to curl.
+The server generates `install.sh` with the Hub William gateway URL already
+baked in, so you do not need to pass `--url`:
 
 ```bash
-curl -fsSL https://<hub-william-origin>/gateway.py | python3 - --url=https://<hub-william-origin>/api
+curl -fsSL https://<hub-william-origin>/install.sh | bash -s -- 'YOUR_GATEWAY_KEY'
 ```
 
-Local development uses `--url=http://localhost:8080`. Copy the filled command
-from `/tools?node=gateway` so the origin matches the site you are using.
+Omit `-s -- 'YOUR_GATEWAY_KEY'` to enter your key in a hidden prompt instead so
+it stays out of shell history:
+
+```bash
+curl -fsSL https://<hub-william-origin>/install.sh | bash
+```
+
+Copy the command from `/tools?node=gateway` so the origin matches the site you
+are using.
 
 The installer auto-detects installed tools on your machine and groups them into
 **Hub William configured**, **Detected**, and **Not detected** (pre-selecting
 configured and detected clients). Use `↑/↓` to move, `Space` to toggle `[x]`,
 `←/→` to switch between install/refresh and uninstall, `a` to toggle all/none,
 `Enter` to apply to the selected clients, or `Escape` to quit without writing.
-When installing or refreshing, the installer asks for your key once in a hidden
-prompt after the selection. When `--key` is supplied explicitly, Enter does not
-ask again. You can also pass `--tool codex,opencode` (or `--tool all`), `--yes`,
-or `--remove` for non-interactive runs.
+When installing or refreshing without an inline key, the installer asks for your
+key once in a hidden prompt after the selection. You can also pass
+`--tool codex,opencode` (or `--tool all`), `--yes`, or `--remove` for
+non-interactive runs.
 
 `--key` is visible in your shell history; the hidden prompt exists for that
 reason. Existing configuration files receive a one-time `.hub-william.bak`

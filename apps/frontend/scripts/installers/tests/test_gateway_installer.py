@@ -396,8 +396,7 @@ class GatewayInstallerTest(unittest.TestCase):
         self.assertIn("GOOGLE_GEMINI_BASE_URL", markdown)
         self.assertIn("GEMINI_API_KEY", markdown)
         self.assertIn("~/.codex/config.toml", markdown)
-        self.assertIn("python3 - --url=", markdown)
-        self.assertIn("python3 - --url=https://<hub-william-origin>/api\n```", markdown)
+        self.assertIn("install.sh | bash -s -- 'YOUR_GATEWAY_KEY'", markdown)
         self.assertIn("hidden prompt", markdown)
 
 

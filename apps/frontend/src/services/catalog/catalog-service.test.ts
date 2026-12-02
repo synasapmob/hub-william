@@ -127,9 +127,8 @@ describe("supported tool catalogue", () => {
     expect(file?.source).toContain("GOOGLE_GEMINI_BASE_URL");
     expect(file?.source).toContain("GEMINI_API_KEY");
     expect(file?.source).toContain("~/.codex/config.toml");
-    expect(file?.source).toContain("python3 - --url=");
     expect(file?.source).toContain(
-      "python3 - --url=https://<hub-william-origin>/api\n```",
+      "install.sh | bash -s -- 'YOUR_GATEWAY_KEY'",
     );
     expect(file?.source).toContain("hidden prompt");
   });
@@ -256,7 +255,7 @@ describe("job crawler URL", () => {
 describe("installer URLs", () => {
   it("serves each retained installer from the current published origin", () => {
     expect(catalogService.gatewayInstallerUrl("https://hub.example")).toBe(
-      "https://hub.example/gateway.py",
+      "https://hub.example/install.sh",
     );
     expect(catalogService.openCodeInstallerUrl("https://hub.example")).toBe(
       "https://hub.example/opencode.py",

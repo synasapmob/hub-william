@@ -115,9 +115,9 @@ describe("ToolsCatalog", () => {
     expect(
       screen.getByRole("heading", { name: "How to install and use" }),
     ).toBeVisible();
-    expect(screen.getAllByText(/gateway\.py.*--url=/)).toHaveLength(1);
+    expect(screen.getAllByText(/install\.sh \| bash/)).toHaveLength(1);
     expect(
-      screen.getByText(/gateway\.py.*--url=.*--key=YOUR_GATEWAY_KEY/),
+      screen.getByText(/install\.sh \| bash -s -- 'YOUR_GATEWAY_KEY'/),
     ).toBeVisible();
     expect(
       screen.getByText(

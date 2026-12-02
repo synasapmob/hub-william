@@ -28,6 +28,7 @@ pub(crate) fn routes(state: &AppState) -> Router<AppState> {
     let manage = UserLimit::new(state, Limit::GatewayKeyManagement);
 
     Router::new()
+        .route("/install.sh", get(super::install::install_script))
         .route(
             "/gateway-keys",
             get(list_keys)

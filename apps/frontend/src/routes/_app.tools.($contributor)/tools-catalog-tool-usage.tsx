@@ -46,7 +46,6 @@ interface ToolsCatalogToolUsageProps {
 
 function gatewayCommand(origin: string) {
   return gatewayInstallCommand({
-    gatewayOrigin: resolveGatewayOrigin(origin),
     installerUrl: catalogService.gatewayInstallerUrl(origin),
     includeKey: true,
   });
@@ -69,7 +68,7 @@ function GatewayToolUsage({ siteOrigin }: { siteOrigin: string }) {
         <p className={description()}>
           Auto-detects Codex, Claude Code, Antigravity, Grok, OpenCode, and OMP.
           Use Space to toggle clients, Left/Right to switch install or
-          uninstall, A for all, Enter to apply (or omit <code>--key</code> to
+          uninstall, A for all, Enter to apply (or omit the key argument to
           paste it hidden), and Escape to exit.
         </p>
 
