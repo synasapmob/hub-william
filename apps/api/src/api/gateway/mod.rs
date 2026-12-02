@@ -1,6 +1,7 @@
 use crate::{core::ApiError, utils::provider_catalogue::AgentProvider};
 
 mod catalogue;
+mod install;
 mod keys;
 mod models;
 mod providers;

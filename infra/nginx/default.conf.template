@@ -38,6 +38,16 @@ server {
         return 200 "ok\n";
     }
 
+    location = /install.sh {
+        set $api_internal_url "${API_INTERNAL_URL}";
+        proxy_pass $api_internal_url;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Gateway-Base-Path "/api";
+    }
+
     location = /api/internal {
         return 404;
     }

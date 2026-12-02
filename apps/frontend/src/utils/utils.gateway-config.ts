@@ -35,12 +35,15 @@ export function resolveGatewayOrigin(
 }
 
 export interface GatewayInstallCommandOptions {
-  gatewayOrigin: string;
   installerUrl: string;
+  includeKey?: boolean;
 }
 
 export function gatewayInstallCommand(options: GatewayInstallCommandOptions) {
-  return `curl -fsSL ${options.installerUrl} | python3 - --url=${options.gatewayOrigin}`;
+  const command = `curl -fsSL ${options.installerUrl} | bash`;
+  return options.includeKey
+    ? `${command} -s -- '${GATEWAY_KEY_PLACEHOLDER}'`
+    : command;
 }
 
 export interface GatewayAgentConfigsOptions {
