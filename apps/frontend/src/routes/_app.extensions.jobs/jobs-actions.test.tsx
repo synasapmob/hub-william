@@ -30,15 +30,10 @@ const importJobs = vi.mocked(jobsService.importJobs);
 const IDLE: JobScan = {
   kind: null,
   lastFinishedAt: null,
-  nextManualAt: null,
   requestedAt: null,
   startedAt: null,
   state: "idle",
 };
-
-function minutesFromNow(minutes: number) {
-  return new Date(Date.now() + minutes * 60_000).toISOString();
-}
 
 type Session = Pick<WorkspaceSessionContextValue, "status" | "user">;
 
@@ -277,21 +272,24 @@ describe("JobsActions: Scan", () => {
     }
   });
 
-  it("rests after a press and says for how long", async () => {
+  it("says what the API said when it limits the presses, and the button stays ready", async () => {
     const user = userEvent.setup();
-    scan.mockResolvedValue({ ...IDLE, nextManualAt: minutesFromNow(7) });
+    startScan.mockRejectedValue(
+      new Error("Too many requests. Try again in 20 seconds."),
+    );
     renderActions(OWNER);
 
+    await user.click(await screen.findByRole("button", { name: /^Scan/ }));
+
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: /^Scan/ })).toHaveAttribute(
-        "aria-disabled",
-        "true",
+      expect(toast.error).toHaveBeenCalledWith(
+        "Too many requests. Try again in 20 seconds.",
       ),
     );
-    await user.click(screen.getByRole("button", { name: /^Scan/ }));
-
-    expect(startScan).not.toHaveBeenCalled();
-    expect(await hint(user, /^Scan/)).toMatch(/Try again in [78] min\.$/);
+    expect(screen.getByRole("button", { name: /^Scan/ })).toHaveAttribute(
+      "aria-disabled",
+      "false",
+    );
   });
 
   it("shows the answer of the API when it refuses the request", async () => {

@@ -7,7 +7,7 @@ use axum::{
 use utoipa::OpenApi;
 
 use crate::{
-    api::limits::{Limit, ip_limit},
+    api::limits::{Limit, UserLimit, ip_limit, limit_by_user},
     core::{AppState, rate_limit::limit_by_ip},
 };
 
@@ -29,8 +29,16 @@ pub(crate) fn routes(state: &AppState) -> Router<AppState> {
             "/jobs/filters",
             get(list_job_filters).layer(from_fn_with_state(limit, limit_by_ip)),
         )
-        // The owner's two buttons. Each checks the session and the username itself.
-        .route("/jobs/scan", get(get_scan).post(request_scan))
+        // The owner's two buttons. Each checks the session and the username itself. The status is
+        // asked every few seconds while a scan waits, so only the press that asks for one is
+        // limited, a few a minute per account.
+        .route(
+            "/jobs/scan",
+            get(get_scan).merge(post(request_scan).layer(from_fn_with_state(
+                UserLimit::new(state, Limit::JobsScan),
+                limit_by_user,
+            ))),
+        )
         .route(
             "/jobs/import",
             post(import_jobs).layer(DefaultBodyLimit::max(ingest::MAX_BODY_BYTES)),

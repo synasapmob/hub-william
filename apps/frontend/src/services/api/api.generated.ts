@@ -1891,11 +1891,6 @@ export interface components {
        * @description When the last scan that worked ended.
        */
       last_finished_at?: string | null;
-      /**
-       * Format: date-time
-       * @description When the button may be pressed again, while it may not be.
-       */
-      next_manual_at?: string | null;
       /** Format: date-time */
       requested_at?: string | null;
       /** Format: date-time */
@@ -5371,7 +5366,7 @@ export interface operations {
           "application/json": components["schemas"]["ErrorResponse"];
         };
       };
-      /** @description The button was pressed a moment ago; `Retry-After` says when to try again */
+      /** @description More than 3 presses in a minute; `Retry-After` says when to try again */
       429: {
         headers: {
           [name: string]: unknown;

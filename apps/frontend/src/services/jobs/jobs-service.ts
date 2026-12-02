@@ -86,7 +86,6 @@ function scanFromApi(value: ApiJobScan): JobScan {
     kind:
       value.kind === "manual" || value.kind === "hourly" ? value.kind : null,
     lastFinishedAt: value.last_finished_at ?? null,
-    nextManualAt: value.next_manual_at ?? null,
     requestedAt: value.requested_at ?? null,
     startedAt: value.started_at ?? null,
     state:

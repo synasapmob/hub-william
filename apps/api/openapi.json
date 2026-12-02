@@ -3507,7 +3507,7 @@
             }
           },
           "429": {
-            "description": "The button was pressed a moment ago; `Retry-After` says when to try again",
+            "description": "More than 3 presses in a minute; `Retry-After` says when to try again",
             "content": {
               "application/json": {
                 "schema": {
@@ -6340,11 +6340,6 @@
             "type": ["string", "null"],
             "format": "date-time",
             "description": "When the last scan that worked ended."
-          },
-          "next_manual_at": {
-            "type": ["string", "null"],
-            "format": "date-time",
-            "description": "When the button may be pressed again, while it may not be."
           },
           "requested_at": {
             "type": ["string", "null"],

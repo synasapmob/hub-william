@@ -679,8 +679,8 @@ fn import_body(titles: &[&str]) -> Value {
     })).collect::<Vec<_>>()})
 }
 
-/// Push every scan into the past, so that the cooldown between two presses and the hour
-/// already claimed do not get in the way of the next step of a test.
+/// Push every scan into the past, so that the hour already claimed does not get in the way of
+/// the next step of a test.
 async fn age_scans(pool: &PgPool) {
     sqlx::query(
         "UPDATE job_scans SET requested_at = requested_at - INTERVAL '2 hours', \
@@ -926,17 +926,43 @@ async fn a_click_is_a_request_the_crawler_claims_and_finishes_and_the_status_fol
         (done["state"].clone(), done["last_finished_at"].is_null()),
         (json!("idle"), false)
     );
-    // the button rests for a while, and the answer says until when
-    assert!(!done["next_manual_at"].is_null());
-    let (code, rest) = call(&router, "POST", "/jobs/scan", (owner, None), None).await;
-    assert_eq!(
-        (code, rest["code"].clone()),
-        (StatusCode::TOO_MANY_REQUESTS, json!("rate_limited"))
-    );
-
-    age_scans(&pool).await;
+    // the scan is over, so the next press is accepted at once: only the limit of the route holds it back
     let (code, _) = call(&router, "POST", "/jobs/scan", (owner, None), None).await;
     assert_eq!(code, StatusCode::ACCEPTED);
+}
+
+#[sqlx::test]
+async fn the_button_takes_three_presses_a_minute_per_account_and_the_status_is_not_limited(
+    pool: PgPool,
+) {
+    let state = state(pool.clone());
+    let router = app(state.clone());
+    let owner = sign_up(&state, "synasapmob").await;
+    let owner = Some(owner.as_str());
+
+    // three presses, each of a scan that is over before the next
+    for _ in 0..3 {
+        let (code, _) = call(&router, "POST", "/jobs/scan", (owner, None), None).await;
+        assert_eq!(code, StatusCode::ACCEPTED);
+        let claimed = claim(&router).await;
+        assert_eq!(
+            finish(&router, &claimed["scan"]["id"], "ok").await,
+            StatusCode::NO_CONTENT
+        );
+    }
+
+    // the fourth in the same minute is refused before it asks for anything
+    let (code, refused) = call(&router, "POST", "/jobs/scan", (owner, None), None).await;
+    assert_eq!(
+        (code, refused["code"].clone()),
+        (StatusCode::TOO_MANY_REQUESTS, json!("rate_limited"))
+    );
+    assert_eq!(count(&pool, "job_scans").await, 3);
+    // the page asks how a scan goes every few seconds, which the limit does not count
+    for _ in 0..10 {
+        let (code, _) = call(&router, "GET", "/jobs/scan", (owner, None), None).await;
+        assert_eq!(code, StatusCode::OK);
+    }
 }
 
 #[sqlx::test]

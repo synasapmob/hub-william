@@ -215,7 +215,6 @@ describe("jobsService.scan and startScan", () => {
     const requests = stubFetch({
       kind: "manual",
       last_finished_at: "2026-12-02T09:00:00Z",
-      next_manual_at: "2026-12-02T10:10:00Z",
       requested_at: "2026-12-02T10:00:00Z",
       started_at: "2026-12-02T10:01:00Z",
       state: "running",
@@ -229,7 +228,6 @@ describe("jobsService.scan and startScan", () => {
     expect(scan).toEqual({
       kind: "manual",
       lastFinishedAt: "2026-12-02T09:00:00Z",
-      nextManualAt: "2026-12-02T10:10:00Z",
       requestedAt: "2026-12-02T10:00:00Z",
       startedAt: "2026-12-02T10:01:00Z",
       state: "running",

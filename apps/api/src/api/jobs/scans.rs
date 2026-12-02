@@ -43,8 +43,6 @@ const REQUEST_EXPIRES_MINUTES: i32 = 30;
 /// A scan that was started and has not finished within this long is given up: the crawler
 /// stopped, and the next scan must not wait for it for ever.
 const SCAN_ABANDONED_MINUTES: i32 = 90;
-/// The least time between two requests of the button.
-const COOLDOWN_MINUTES: i32 = 10;
 /// Held while the scans are read and changed, so that two calls cannot both start one.
 const SCANS_LOCK: i64 = 0x4a4f_4253;
 
@@ -83,8 +81,6 @@ pub struct JobScanStatus {
     pub started_at: Option<DateTime<Utc>>,
     /// When the last scan that worked ended.
     pub last_finished_at: Option<DateTime<Utc>>,
-    /// When the button may be pressed again, while it may not be.
-    pub next_manual_at: Option<DateTime<Utc>>,
 }
 
 #[derive(FromRow)]
@@ -107,13 +103,6 @@ async fn read_status(connection: &mut PgConnection) -> Result<JobScanStatus, sql
     )
     .fetch_one(&mut *connection)
     .await?;
-    let next_manual_at = sqlx::query_scalar::<_, DateTime<Utc>>(&format!(
-        "SELECT requested_at + INTERVAL '{COOLDOWN_MINUTES} minutes' FROM job_scans \
-         WHERE kind = 'manual' AND requested_at > NOW() - INTERVAL '{COOLDOWN_MINUTES} minutes' \
-         ORDER BY requested_at DESC LIMIT 1"
-    ))
-    .fetch_optional(&mut *connection)
-    .await?;
 
     Ok(match scan {
         Some(scan) => JobScanStatus {
@@ -127,7 +116,6 @@ async fn read_status(connection: &mut PgConnection) -> Result<JobScanStatus, sql
             requested_at: Some(scan.requested_at),
             started_at: scan.started_at,
             last_finished_at,
-            next_manual_at,
         },
         None => JobScanStatus {
             state: "idle".to_owned(),
@@ -135,7 +123,6 @@ async fn read_status(connection: &mut PgConnection) -> Result<JobScanStatus, sql
             requested_at: None,
             started_at: None,
             last_finished_at,
-            next_manual_at,
         },
     })
 }
@@ -180,7 +167,7 @@ pub(crate) async fn get_scan(
         (status = 401, description = "Not signed in", body = crate::core::ErrorResponse),
         (status = 403, description = "Signed in, but not the owner", body = crate::core::ErrorResponse),
         (status = 409, description = "A scan is already waiting or running", body = crate::core::ErrorResponse),
-        (status = 429, description = "The button was pressed a moment ago; `Retry-After` says when to try again", body = crate::core::ErrorResponse)
+        (status = 429, description = "More than 3 presses in a minute; `Retry-After` says when to try again", body = crate::core::ErrorResponse)
     ),
     tag = "jobs"
 )]
@@ -196,10 +183,6 @@ pub(crate) async fn request_scan(
     let status = read_status(&mut database).await.map_err(database_error)?;
     if status.state != "idle" {
         return Err(ApiError::Exists("A scan is already waiting or running."));
-    }
-    if let Some(next) = status.next_manual_at {
-        let wait = (next - Utc::now()).to_std().unwrap_or_default();
-        return Err(ApiError::too_many_requests(wait));
     }
 
     sqlx::query("INSERT INTO job_scans (kind, requested_by) VALUES ('manual', $1)")

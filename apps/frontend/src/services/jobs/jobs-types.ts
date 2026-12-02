@@ -93,8 +93,6 @@ export interface JobScan {
   startedAt: string | null;
   /** When the last scan that worked ended. */
   lastFinishedAt: string | null;
-  /** When the button may be pressed again, while it may not be. */
-  nextManualAt: string | null;
 }
 
 /** One job of a `jobs.csv` or `jobs.json` of the job crawler tool, as the import takes it. */

@@ -23,4 +23,3 @@ CREATE TABLE job_scans (
 
 CREATE UNIQUE INDEX job_scans_hourly_slot_idx ON job_scans (slot) WHERE kind = 'hourly';
 CREATE INDEX job_scans_open_idx ON job_scans (requested_at DESC) WHERE finished_at IS NULL;
-CREATE INDEX job_scans_manual_idx ON job_scans (requested_at DESC) WHERE kind = 'manual';

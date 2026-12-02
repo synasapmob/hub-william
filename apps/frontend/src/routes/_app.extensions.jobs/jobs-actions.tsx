@@ -50,22 +50,6 @@ function whyNot(
   return isOwner ? null : `Only the owner can ${doing}.`;
 }
 
-function minutesUntil(iso: string) {
-  return Math.max(
-    1,
-    Math.ceil((new Date(iso).getTime() - Date.now()) / 60_000),
-  );
-}
-
-/** Whether the button must still rest after the last press. */
-function isResting(scan: JobScan | undefined) {
-  return (
-    scan?.state === "idle" &&
-    scan.nextManualAt !== null &&
-    new Date(scan.nextManualAt).getTime() > Date.now()
-  );
-}
-
 function scanHint(scan: JobScan | undefined, starting: boolean) {
   if (starting) return "Asking for a scan…";
 
@@ -79,10 +63,6 @@ function scanHint(scan: JobScan | undefined, starting: boolean) {
     return scan.kind === "hourly"
       ? `The hourly scan is running (started ${since}).`
       : `Scanning every source (started ${since}).`;
-  }
-
-  if (scan && isResting(scan) && scan.nextManualAt) {
-    return `Scanned a moment ago. Try again in ${minutesUntil(scan.nextManualAt)} min.`;
   }
 
   return "Scan every source now. The hourly scan still comes at its own time.";
@@ -176,8 +156,7 @@ export default function JobsActions() {
   const importWhy = whyNot(session.status, isOwner, "import jobs");
   const scanWhy = whyNot(session.status, isOwner, "scan jobs");
   const scanning = scanState !== undefined && scanState !== "idle";
-  const scanBlocked =
-    scanWhy !== null || scanning || startScan.isPending || isResting(scan.data);
+  const scanBlocked = scanWhy !== null || scanning || startScan.isPending;
 
   return (
     <Flex className="shrink-0 items-center gap-2">
