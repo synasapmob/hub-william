@@ -52,7 +52,7 @@ tags, name the folder, and copy the command it builds.
 | `--role`           | none                     | Keep only jobs whose title has one of these roles (see Filters)                                                                                                                              |
 | `--date`           | `30`                     | Keep only jobs posted or edited in the last this many days, such as `60` or `90`; `0` keeps every date (see Filters)                                                                         |
 | `--company`        | none                     | Keep only jobs of this company, such as `MB Bank` (see Filters)                                                                                                                              |
-| `--location`       | none                     | Keep only jobs in this place, such as `Ha Noi` (see Filters)                                                                                                                                 |
+| `--location`       | none                     | Keep only jobs in this place, such as `Ha Noi`, or in a group such as `US` or `Europe` (see Filters)                                                                                                                                 |
 | `--max-pages`      | `0` (every page)         | Stop after this many list pages per site; at most 200 either way                                                                                                                             |
 | `--delay`          | `4`                      | Seconds between pages, plus up to half again, 1 to 60                                                                                                                                        |
 | `--challenge-wait` | `300`                    | Seconds to wait for you to finish a human check, 10 to 1800                                                                                                                                  |
@@ -162,8 +162,9 @@ It lists every kind of job, so like Indeed it is searched: each `--role` (else "
 engineer" and "developer"; `--keyword` replaces them) is one search.
 
 - It only has US jobs, so `--location` does not change what is searched; it filters the
-  jobs that came back, as for every site. `--location=California` or `--location=Remote`
-  keeps the matching jobs, and `--location=HCM` keeps none of them (on the 188 jobs of
+  jobs that came back, as for every site. `--location=US` keeps the jobs in the United
+  States (a posting open in Geneva or London is `Europe`), `--location=California` or
+  `--location=Remote` the matching ones, and `--location=HCM` keeps none of them (on the 188 jobs of
   the test below: `Remote` kept 167, `Hybrid` 8, `California` 3 and `HCM` 0).
 - A page holds 45 jobs and its number starts at 0. The page says "Showing 1-45 of 188
   jobs", so the tool knows how many pages there are and reads them side by side, up to 3
@@ -237,27 +238,47 @@ For Ho Chi Minh City and remote work, use `--location="Ho Chi Minh City, Remote"
 - A place written only as a country ("Vietnam", on Luce) does not match "Ho Chi
   Minh City". Add `Vietnam` to the list to include those jobs.
 
-The sheet writes every city in one spelling, so that the filter list of the
-`location` column has one entry for it and not one per way a site writes it:
+The sheet's `location` column shows a **group**, not every city a site names, so
+its filter list has a handful of entries and not one per city:
 
-- Ho Chi Minh City is `HCM` and Hanoi is `HN`, without "City", "Capital Region",
-  "(mới)" or a trailing "Vietnam". Every other Vietnamese province is written
-  without accents (`Da Nang`, `Can Tho`, `Dong Nai`), so TopCV's "Đà Nẵng (mới)"
-  and ITviec's "Da Nang" are one entry.
-- Several places are always separated by a comma, never a semicolon, and always in
-  the same order: `HN`, `HCM`, `Da Nang`, then the others from A to Z. "Ha Noi -
-  Ho Chi Minh" and "Ho Chi Minh - Ha Noi" both read `HN, HCM`.
-- What only says there are more places ("& 2 nơi khác", "Others"), the word
-  "Vietnam", and the parts of a city ("Quận 1", "Q3", "District 7", "Thành phố Thủ
-  Đức") are left out, so Ho Chi Minh City with a district is still `HCM`.
-- A text with no Vietnamese place in it ("USA Remote & Travel", "Singapore", a bare
-  "Vietnam") stays as the site wrote it.
-- A job in several places is one value, such as `HN, HCM`, so the filter list shows
-  that combination. Excel's filter list has a search box: type `HN` and it lists
-  every value with `HN` in it, then choose all of them to see every Hanoi job.
+| Group           | What is in it                                                                                                        |
+| --------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `United States` | Any US city or state, "USA", "AZ", "San Francisco Bay Area": Austin, Chicago and New York are all `United States`    |
+| `HN`            | Hanoi                                                                                                                |
+| `HCM`           | Ho Chi Minh City                                                                                                     |
+| `Da Nang`       | Da Nang                                                                                                              |
+| `Asia-Pacific`  | China, Hong Kong, Taiwan, Japan, South Korea, India, Singapore, Australia and their cities                           |
+| `Europe`        | The United Kingdom, France, Germany, Switzerland, Hungary and the rest of Europe, and their cities                   |
+| `Latin America` | Uruguay, Brazil, Argentina, Mexico and the rest of Latin America                                                     |
+| `Middle East`   | Israel, the United Arab Emirates, Saudi Arabia, Qatar, Egypt and their neighbours                                    |
+| `Other`         | The other Vietnamese provinces (`Dong Nai`, `Khanh Hoa`), Canada, Armenia, Africa, and any place the tool cannot place |
 
-The filters read the site's own text, not the short form, so `Ho Chi Minh City`,
-`HCM` and `Saigon` all find the same jobs, and so do `Hanoi`, `Ha Noi` and `HN`.
+- **Vietnam** is read as before: Ho Chi Minh City is `HCM` and Hanoi is `HN`, without
+  "City", "Capital Region", "(mới)" or a trailing "Vietnam", and what only says there
+  are more places ("& 2 nơi khác", "Others") and the parts of a city ("Quận 1", "Q3",
+  "District 7") are left out. Every other Vietnamese province is `Other`.
+- **A job in several places is in each of their groups**, comma separated and always
+  in the order of the table: "Ha Noi - Ho Chi Minh" and "Ho Chi Minh - Ha Noi" both
+  read `HN, HCM`, and "Austin or Chicago or New York, United States" reads
+  `United States`, one entry and not three. Excel's filter list has a search box:
+  type `HN` and it lists every value with `HN` in it.
+- **A place the tool cannot place** goes to the group of the site it came from:
+  Jobfound lists only US jobs, so an unknown lone city there is `United States`, and
+  anywhere else it is `Other`. A place the tool does know is never sent there:
+  "Toronto" is `Other` even on Jobfound. The lists of places are in the tool
+  (`_GROUP_PLACES`), so a city missing from them is the only way to a wrong group.
+- **Remote** is a work model and not a place, so it is not a group; `--location=Remote`
+  still finds it.
+- The sheet and the CSV show the group. The place as the page wrote it (as `HN` or
+  `Austin or Chicago, United States`) is in `jobs.json` as `location`, with the
+  groups as `places`.
+
+`--location` takes a group by its name or a short word: `United States`, `US`, `USA`,
+`Europe`, `EU`, `Asia-Pacific`, `APAC`, `Asia`, `Middle East`, `Latin America`,
+`LATAM` or `Other`, and then finds the jobs whose group it is. A group's name is not
+looked for in the place's text, because "US" is in "Austin" and "Brussels". Any other
+text is looked for in the site's own words, as before, so `Ho Chi Minh City`, `HCM`
+and `Saigon` all find the same jobs, and so do `Hanoi`, `Ha Noi` and `HN`.
 
 - **ITviec** and **CareerViet** search each `--company` on its own, one search per
   name, so a list such as `--company="Google, Meta, VinSmart Future"` runs three

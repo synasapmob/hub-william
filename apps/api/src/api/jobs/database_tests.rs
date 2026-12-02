@@ -123,7 +123,7 @@ async fn what_a_run_read_is_listed_for_anyone_with_its_fields(pool: PgPool) {
         Some(CRAWLER_KEY),
         json!({"runs": [{"source": "careerviet", "status": "ok", "pages": 2, "jobs": [job(
             "Senior Rust Developer", "https://careerviet.vn/job/1",
-            json!({"location": "HN", "role": "Backend", "salary": "30 - 40 triệu",
+            json!({"location": "HN", "places": ["HN"], "role": "Backend", "salary": "30 - 40 triệu",
                    "salary_level": "30 - 50 triệu", "salary_amount": 40.0,
                    "experience": "4-5 years", "experience_years": 4.5,
                    "work_model": "Remote", "posted_on": posted}))]}]}),
@@ -328,18 +328,18 @@ async fn a_job_no_run_has_read_for_two_days_is_no_longer_listed(pool: PgPool) {
 }
 
 #[sqlx::test]
-async fn filters_combine_and_a_place_with_a_comma_survives(pool: PgPool) {
+async fn filters_combine_and_a_location_filter_takes_several_groups(pool: PgPool) {
     let router = app(state(pool));
     ingest(
         &router,
         Some(CRAWLER_KEY),
         json!({"runs": [
             {"source": "careerviet", "status": "ok", "jobs": [
-                job("Frontend A", "https://careerviet.vn/1", json!({"role": "Frontend", "location": "HN"})),
-                job("Backend B", "https://careerviet.vn/2", json!({"role": "Backend", "location": "HCM"}))]},
+                job("Frontend A", "https://careerviet.vn/1", json!({"role": "Frontend", "location": "HN", "places": ["HN"]})),
+                job("Backend B", "https://careerviet.vn/2", json!({"role": "Backend", "location": "HCM", "places": ["HCM"]}))]},
             {"source": "jobfound", "status": "ok", "jobs": [
-                job("Frontend C", "https://jobfound.org/job/3", json!({"role": "Frontend", "location": "Bethesda, MD", "work_model": "Hybrid"})),
-                job("Backend D", "https://jobfound.org/job/4", json!({"role": "Backend", "location": "United States", "work_model": "Remote"}))]}]}),
+                job("Frontend C", "https://jobfound.org/job/3", json!({"role": "Frontend", "location": "Bethesda, MD", "places": ["United States"], "work_model": "Hybrid"})),
+                job("Backend D", "https://jobfound.org/job/4", json!({"role": "Backend", "location": "United States", "places": ["United States"], "work_model": "Remote"}))]}]}),
     )
     .await;
     let found = |uri: &'static str| {
@@ -368,8 +368,8 @@ async fn filters_combine_and_a_place_with_a_comma_survives(pool: PgPool) {
         ["Backend B", "Frontend A"]
     );
     assert_eq!(
-        found("/jobs?location=Bethesda%2C%20MD").await,
-        ["Frontend C"]
+        sorted(found("/jobs?location=United%20States").await),
+        ["Backend D", "Frontend C"]
     );
     assert_eq!(
         sorted(found("/jobs?work_model=Remote%7CHybrid").await),
@@ -379,17 +379,20 @@ async fn filters_combine_and_a_place_with_a_comma_survives(pool: PgPool) {
 }
 
 #[sqlx::test]
-async fn a_job_open_in_several_places_is_listed_under_each_one_by_one(pool: PgPool) {
+async fn a_job_is_listed_under_each_group_it_is_in_and_shows_the_place_as_the_page_wrote_it(
+    pool: PgPool,
+) {
     let router = app(state(pool));
     let sentence = "Austin or Chicago or New York, United States";
     ingest(
         &router,
         Some(CRAWLER_KEY),
         json!({"runs": [{"source": "jobfound", "status": "ok", "jobs": [
-            job("Several cities", "https://jobfound.org/job/1", json!({"location": sentence})),
-            job("Chicago only", "https://jobfound.org/job/2", json!({"location": "Chicago"})),
-            job("Two cities", "https://careerviet.vn/job/3", json!({"location": "HN, HCM"})),
-            job("A state", "https://jobfound.org/job/4", json!({"location": "Bethesda, MD"}))]}]}),
+            job("Several cities", "https://jobfound.org/job/1", json!({"location": sentence, "places": ["United States"]})),
+            job("One city", "https://jobfound.org/job/2", json!({"location": "Chicago", "places": ["United States"]})),
+            job("Two cities", "https://careerviet.vn/job/3", json!({"location": "HN, HCM", "places": ["HN", "HCM"]})),
+            job("Two regions", "https://jobfound.org/job/4", json!({"location": "London or Austin", "places": ["United States", "Europe"]})),
+            job("No place", "https://jobfound.org/job/5", json!({}))]}]}),
     )
     .await;
     let found = |uri: &'static str| {
@@ -403,53 +406,41 @@ async fn a_job_open_in_several_places_is_listed_under_each_one_by_one(pool: PgPo
 
     let (_, filters) = read(&router, "/jobs/filters").await;
 
-    let places = filters["locations"]
+    let groups = filters["locations"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|place| {
+        .map(|group| {
             (
-                place["value"].as_str().unwrap().to_owned(),
-                place["count"].as_i64().unwrap(),
+                group["value"].as_str().unwrap().to_owned(),
+                group["count"].as_i64().unwrap(),
             )
         })
         .collect::<Vec<_>>();
-    assert!(
-        places.contains(&("Chicago".to_owned(), 2)),
-        "a job in three cities counts in each: {places:?}"
-    );
-    assert!(places.contains(&("Austin".to_owned(), 1)));
-    assert!(places.contains(&("United States".to_owned(), 1)));
-    assert!(places.contains(&("HN".to_owned(), 1)) && places.contains(&("HCM".to_owned(), 1)));
-    assert!(
-        places.contains(&("Bethesda, MD".to_owned(), 1)),
-        "a state is not a second city"
-    );
-    assert!(
-        places
-            .iter()
-            .all(|(place, _)| place != sentence && place.chars().count() <= 80),
-        "the whole sentence is not a place: {places:?}"
+    assert_eq!(
+        groups,
+        [
+            ("United States".to_owned(), 3),
+            ("Europe".to_owned(), 1),
+            ("HCM".to_owned(), 1),
+            ("HN".to_owned(), 1),
+        ],
+        "most common first and alphabetical among equals, a job in two groups counted in each, a job with none in no group"
     );
 
     assert_eq!(
-        found("/jobs?location=Chicago").await,
-        ["Chicago only", "Several cities"]
-    );
-    assert_eq!(found("/jobs?location=Austin").await, ["Several cities"]);
-    assert_eq!(
         found("/jobs?location=United%20States").await,
-        ["Several cities"]
+        ["One city", "Several cities", "Two regions"]
     );
     assert_eq!(found("/jobs?location=HCM").await, ["Two cities"]);
+    assert_eq!(found("/jobs?location=Europe").await, ["Two regions"]);
     assert_eq!(
-        found("/jobs?location=HN%7CAustin").await,
-        ["Several cities", "Two cities"]
+        found("/jobs?location=HN%7CEurope").await,
+        ["Two cities", "Two regions"]
     );
-    assert_eq!(found("/jobs?location=Bethesda%2C%20MD").await, ["A state"]);
-    // the sentence itself still shows in the list
-    let (_, list) = read(&router, "/jobs?location=Austin").await;
-    assert_eq!(list["items"][0]["location"], sentence);
+    // the place as the page wrote it still shows in the list
+    let (_, list) = read(&router, "/jobs?location=United%20States&sort=title").await;
+    assert_eq!(list["items"][1]["location"], sentence);
 }
 
 #[sqlx::test]
@@ -591,9 +582,9 @@ async fn the_filter_lists_count_the_listed_jobs_most_common_first(pool: PgPool) 
         &router,
         Some(CRAWLER_KEY),
         json!({"runs": [{"source": "careerviet", "status": "ok", "jobs": [
-            job("A", "https://careerviet.vn/1", json!({"role": "Backend", "location": "HN", "salary_level": "10 - 20 triệu"})),
-            job("B", "https://careerviet.vn/2", json!({"role": "Backend", "location": "HN", "salary_level": "10 - 20 triệu", "work_model": "Remote"})),
-            job("C", "https://careerviet.vn/3", json!({"role": "Frontend", "location": "HCM"})),
+            job("A", "https://careerviet.vn/1", json!({"role": "Backend", "location": "HN", "places": ["HN"], "salary_level": "10 - 20 triệu"})),
+            job("B", "https://careerviet.vn/2", json!({"role": "Backend", "location": "HN", "places": ["HN"], "salary_level": "10 - 20 triệu", "work_model": "Remote"})),
+            job("C", "https://careerviet.vn/3", json!({"role": "Frontend", "location": "HCM", "places": ["HCM"]})),
             job("D", "https://careerviet.vn/4", json!({}))]}]}),
     )
     .await;

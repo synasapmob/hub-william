@@ -14,13 +14,17 @@ use crate::{
     core::{ApiError, AppState},
 };
 
-use super::{clean, database_error, places::split_places};
+use super::{clean, database_error};
 
 /// The most a request may carry: a full run of every source is a few thousand jobs.
 pub(super) const MAX_BODY_BYTES: usize = 8 * 1024 * 1024;
 const MAX_RUNS: usize = 20;
 const MAX_JOBS: usize = 10_000;
 const MAX_URL_CHARS: usize = 2048;
+/// A group is at most this long, so it is always a value the location filter accepts.
+pub(super) const MAX_PLACE_CHARS: usize = 80;
+/// A job is in at most this many groups.
+const MAX_PLACES: usize = 12;
 
 #[derive(Debug, Deserialize)]
 pub(crate) struct IngestRequest {
@@ -48,8 +52,12 @@ struct IngestJob {
     url: String,
     #[serde(default)]
     company: String,
+    /// The place as the page shows it (`HN`, `Austin or Chicago, United States`).
     #[serde(default)]
     location: String,
+    /// The groups of that place the crawler worked out: `United States`, `HN`, `Europe`, `Other`...
+    #[serde(default)]
+    places: Vec<String>,
     #[serde(default)]
     work_model: String,
     #[serde(default)]
@@ -90,7 +98,7 @@ pub(super) struct NormalizedJob {
     pub role: String,
     pub company: String,
     pub location: String,
-    /// What `location` names, one by one, for the location filter.
+    /// The location groups, for the location filter.
     pub places: Vec<String>,
     pub work_model: String,
     pub salary: String,
@@ -203,15 +211,13 @@ fn normalize_job(job: IngestJob, today: NaiveDate) -> Option<NormalizedJob> {
         return None;
     }
 
-    let location = clean(&job.location, 120);
-
     Some(NormalizedJob {
         url,
         title,
         role: clean(&job.role, 64),
         company: clean(&job.company, 200),
-        places: split_places(&location),
-        location,
+        location: clean(&job.location, 120),
+        places: normalize_places(job.places),
         work_model: clean(&job.work_model, 32),
         salary: clean(&job.salary, 120),
         salary_level: clean(&job.salary_level, 32),
@@ -220,6 +226,21 @@ fn normalize_job(job: IngestJob, today: NaiveDate) -> Option<NormalizedJob> {
         experience_years: job.experience_years,
         posted_on: job.posted_on.filter(|day| plausible_day(*day, today)),
     })
+}
+
+/// The groups a job is in, cleaned, each once, none empty. The crawler groups the places, because it knows the sites;
+/// the API only keeps what it is sent.
+fn normalize_places(places: Vec<String>) -> Vec<String> {
+    let mut kept: Vec<String> = Vec::new();
+    for place in places {
+        let place = clean(&place, MAX_PLACE_CHARS);
+        if !place.is_empty() && !kept.contains(&place) {
+            kept.push(place);
+        }
+    }
+    kept.truncate(MAX_PLACES);
+
+    kept
 }
 
 /// A posting date a site could have written: after the year 2000 and not past tomorrow,

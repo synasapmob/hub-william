@@ -2,8 +2,8 @@ use chrono::NaiveDate;
 use serde_json::{Value, json};
 
 use super::{
-    DEFAULT_DAYS, JobFilter, JobListQuery, JobSort, clean, escape_like,
-    ingest::{IngestRequest, NormalizedRun, normalize},
+    DEFAULT_DAYS, JobFilter, JobListQuery, JobSort, MAX_FILTER_VALUE_CHARS, clean, escape_like,
+    ingest::{IngestRequest, MAX_PLACE_CHARS, NormalizedRun, normalize},
 };
 use crate::core::ApiError;
 
@@ -288,4 +288,46 @@ fn a_request_with_more_than_ten_thousand_jobs_is_refused() {
         json!({"runs": [{"source": "big", "status": "ok", "jobs": jobs}]}),
         day(2026, 12, 1)
     )));
+}
+
+#[test]
+fn the_groups_a_job_is_in_are_kept_as_sent_cleaned_and_once_each() {
+    let (runs, _) = runs(
+        json!({"runs": [{"source": "jobfound", "status": "ok", "jobs": [
+            {"title": "Dev", "url": "https://jobfound.org/job/a", "location": "Austin or Chicago, United States",
+             "places": ["United States", "  HN ", "United States", "", "Europe"]},
+            {"title": "Old tool", "url": "https://jobfound.org/job/b", "location": "Austin"},
+        ]}]}),
+        day(2026, 12, 1),
+    )
+    .unwrap();
+
+    assert_eq!(runs[0].jobs[0].places, ["United States", "HN", "Europe"]);
+    assert_eq!(runs[0].jobs[0].location, "Austin or Chicago, United States");
+    assert!(
+        runs[0].jobs[1].places.is_empty(),
+        "a job sent without groups is in none"
+    );
+}
+
+#[test]
+fn a_group_is_cut_to_what_a_filter_accepts_and_a_job_is_in_at_most_twelve() {
+    // a group the crawler could never make, but the API does not trust what it is sent
+    let long = "x".repeat(300);
+    let many = (0..30)
+        .map(|number| format!("Group {number}"))
+        .collect::<Vec<_>>();
+    let (runs, _) = runs(
+        json!({"runs": [{"source": "jobfound", "status": "ok", "jobs": [
+            {"title": "Long", "url": "https://jobfound.org/job/a", "places": [long]},
+            {"title": "Many", "url": "https://jobfound.org/job/b", "places": many},
+        ]}]}),
+        day(2026, 12, 1),
+    )
+    .unwrap();
+
+    assert_eq!(runs[0].jobs[0].places[0].chars().count(), MAX_PLACE_CHARS);
+    assert_eq!(runs[0].jobs[1].places.len(), 12);
+    // picking a group the API keeps can never be refused by the filter as too long
+    const { assert!(MAX_PLACE_CHARS <= MAX_FILTER_VALUE_CHARS) };
 }

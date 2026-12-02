@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   JOB_CRAWLER_BOARDS,
   JOB_CRAWLER_INITIAL_CHOICES,
+  JOB_CRAWLER_LOCATIONS,
   JOB_CRAWLER_ROLES,
   JOB_CRAWLER_SITES,
   jobCrawlerCommand,
@@ -49,6 +50,33 @@ describe("jobCrawlerCommand", () => {
         locations: ["HN", "Da Nang"],
       }),
     ).toBe(`curl -fsSL ${SCRIPT} | python3 - --location='HN,Da Nang'`);
+  });
+
+  it("writes the location groups by the names the tool takes", () => {
+    expect(
+      jobCrawlerCommand(SCRIPT, {
+        ...JOB_CRAWLER_INITIAL_CHOICES,
+        outputDir: "",
+        locations: ["US", "Asia-Pacific", "Latin America", "Middle East"],
+      }),
+    ).toBe(
+      `curl -fsSL ${SCRIPT} | python3 - --location='US,Asia-Pacific,Latin America,Middle East'`,
+    );
+  });
+
+  it("offers every location group the tool has, then Remote", () => {
+    expect(JOB_CRAWLER_LOCATIONS.map((option) => option.value)).toEqual([
+      "US",
+      "HN",
+      "HCM",
+      "Da Nang",
+      "Asia-Pacific",
+      "Europe",
+      "Latin America",
+      "Middle East",
+      "Other",
+      "Remote",
+    ]);
   });
 
   it("quotes a role list that has a space in it", () => {

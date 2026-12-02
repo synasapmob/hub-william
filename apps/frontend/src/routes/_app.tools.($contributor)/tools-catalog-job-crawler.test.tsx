@@ -20,7 +20,18 @@ describe("ToolsCatalogJobCrawler", () => {
           Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy();
     });
-    for (const name of ["HN", "HCM", "DA NANG", "REMOTE"]) {
+    for (const name of [
+      "US",
+      "HN",
+      "HCM",
+      "DA NANG",
+      "ASIA-PACIFIC",
+      "EUROPE",
+      "LATIN AMERICA",
+      "MIDDLE EAST",
+      "OTHER",
+      "REMOTE",
+    ]) {
       expect(screen.getByRole("button", { name })).toHaveAttribute(
         "aria-pressed",
         "false",

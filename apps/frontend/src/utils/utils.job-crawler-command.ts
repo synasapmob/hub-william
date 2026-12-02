@@ -40,11 +40,21 @@ export const JOB_CRAWLER_ROLES: readonly JobCrawlerOption[] = [
   "Solution Engineer",
 ].map((role) => ({ value: role, label: role }));
 
-/** The places as the sheet's `location` column writes them; `--location` reads HN and HCM as the cities. */
+/**
+ * The places as the sheet's `location` column groups them: every US city is the United States, the Vietnamese
+ * cities people filter on are themselves, the rest of the world is a region and anything else is Other.
+ * `--location` takes a group by name (`US` is the United States) and Remote, a work model, as a word.
+ */
 export const JOB_CRAWLER_LOCATIONS: readonly JobCrawlerOption[] = [
+  { value: "US", label: "US" },
   { value: "HN", label: "HN" },
   { value: "HCM", label: "HCM" },
   { value: "Da Nang", label: "DA NANG" },
+  { value: "Asia-Pacific", label: "ASIA-PACIFIC" },
+  { value: "Europe", label: "EUROPE" },
+  { value: "Latin America", label: "LATIN AMERICA" },
+  { value: "Middle East", label: "MIDDLE EAST" },
+  { value: "Other", label: "OTHER" },
   { value: "Remote", label: "REMOTE" },
 ];
 

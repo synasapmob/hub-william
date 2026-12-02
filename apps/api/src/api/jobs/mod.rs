@@ -19,13 +19,9 @@ use uuid::Uuid;
 use crate::core::{ApiError, AppState};
 
 mod ingest;
-mod places;
 mod routes;
 pub(crate) use ingest::ingest_jobs;
 pub(crate) use routes::{JobsApi, routes};
-
-#[cfg(test)]
-mod places_tests;
 
 #[cfg(test)]
 mod tests;
@@ -443,7 +439,8 @@ pub(crate) async fn list_job_filters(
     }))
 }
 
-/// The places of the listed jobs, one by one, most common first: a job in three cities counts in each.
+/// The location groups of the listed jobs (United States, HN, Europe, ...), most common first: a job in two groups
+/// counts in each.
 async fn counted_places(state: &AppState) -> Result<Vec<FilterValue>, ApiError> {
     sqlx::query_as::<_, FilterValue>(
         "SELECT place AS value, COUNT(*) AS count \

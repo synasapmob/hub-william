@@ -1057,6 +1057,123 @@ class JobCrawlerTests(unittest.TestCase):
         johnstown = tool.normalize(card("QA", location="Johnstown, PA"), "Acme", "now")
         self.assertFalse(tool.matches(johnstown, options("--location=HN", output_dir=self.root)))
 
+    def test_a_place_is_one_group_however_many_cities_the_site_names(self):
+        groups = tool.location_groups
+        for written, expected in (
+            # every city, state and country of the United States is the United States
+            ("United States", ["United States"]),
+            ("USA", ["United States"]),
+            ("New York, United States", ["United States"]),
+            ("Austin or Chicago or Miami or New York or Old Greenwich or San Francisco or West Palm Beach, United States", ["United States"]),
+            ("Columbia, MD", ["United States"]),
+            ("San Diego, CA", ["United States"]),
+            ("Wichita, Kansas", ["United States"]),
+            ("AZ", ["United States"]),
+            ("Oregon", ["United States"]),
+            ("San Francisco Bay Area", ["United States"]),
+            ("Greater Boston Area", ["United States"]),
+            ("USA Remote & Travel", ["United States"]),
+            ("USA Wilmington, MA – HQ", ["United States"]),
+            ("Austin, TX (Hybrid)", ["United States"]),
+            # the Vietnamese cities people filter on are themselves, the other provinces are "Other"
+            ("Hanoi or Ho Chi Minh City, Vietnam", ["HN", "HCM"]),
+            ("HN, HCM", ["HN", "HCM"]),
+            ("Hồ Chí Minh (mới) & Hà Nội", ["HN", "HCM"]),
+            ("Đà Nẵng", ["Da Nang"]),
+            ("HCM, Binh Duong, Binh Phuoc", ["HCM", "Other"]),
+            ("Khanh Hoa", ["Other"]),
+            ("Ba Ria-Vung Tau", ["Other"]),
+            ("Hồ Chí Minh; Nước Ngoài", ["HCM", "Other"]),
+            # the rest of the world is a region
+            ("Geneva or Zug, Switzerland or London, United Kingdom or Paris, France", ["Europe"]),
+            ("Budapest, Hungary", ["Europe"]),
+            ("Beijing or Shanghai, China", ["Asia-Pacific"]),
+            ("Hong Kong or Singapore or Sydney, Australia", ["Asia-Pacific"]),
+            ("Mumbai, India", ["Asia-Pacific"]),
+            ("Taipei, Taiwan", ["Asia-Pacific"]),
+            ("Ramat Gan, Israel", ["Middle East"]),
+            ("Dubai", ["Middle East"]),
+            ("Montevideo, Uruguay", ["Latin America"]),
+            ("Yerevan, Armenia", ["Other"]),
+            # several regions at once come in the order of the groups
+            ("London, United Kingdom or Austin, United States", ["United States", "Europe"]),
+            ("Singapore or Hanoi", ["HN", "Asia-Pacific"]),
+            # nothing is no group
+            ("", []),
+            ("   ", []),
+        ):
+            with self.subTest(written):
+                self.assertEqual(groups(written), expected)
+
+    def test_a_place_the_tool_cannot_place_goes_to_the_group_of_the_site_it_came_from(self):
+        self.assertEqual(tool.location_groups("Multiple Locations"), ["Other"])
+        self.assertEqual(tool.location_groups("Xyzville"), ["Other"])
+        self.assertEqual(tool.location_groups("Xyzville", "United States"), ["United States"])
+        # a place it knows is never sent home: Toronto is not in the United States whoever lists it
+        self.assertEqual(tool.location_groups("Toronto", "United States"), ["Other"])
+        self.assertEqual(tool.location_groups("Paris", "United States"), ["Europe"])
+        # a place that is next to one it knows is not sent home either
+        self.assertEqual(tool.location_groups("Xyzville, Germany", "United States"), ["Europe"])
+        self.assertEqual(tool.SOURCES["jobfound"].home_group, "United States")
+        self.assertEqual({name for name, source in tool.SOURCES.items() if source.home_group != "Other"}, {"jobfound"})
+
+    def test_the_sheet_shows_the_groups_and_the_page_keeps_its_own_words(self):
+        row = tool.normalize(
+            card("Dev", location="Austin or Chicago or New York, United States"), "Jobfound", "now")
+        self.assertEqual((row["location"], row["places"]), ("United States", ["United States"]))
+        self.assertEqual(row["location_text"], "Austin or Chicago or New York, United States")
+        self.assertEqual(row["location_raw"], "Austin or Chicago or New York, United States")
+
+        vietnam = tool.normalize(card("Dev", location="Hanoi or Ho Chi Minh City, Vietnam"), "WorldQuant", "now")
+        self.assertEqual((vietnam["location"], vietnam["places"], vietnam["location_text"]), ("HN, HCM", ["HN", "HCM"], "HN, HCM"))
+
+        # the site it came from decides a lone place the tool does not know
+        lone = {"title": "Dev", "url": "https://x.test/1", "location": "Xyzville"}
+        self.assertEqual(tool.normalize(lone, "Jobfound", "now")["location"], "United States")
+        self.assertEqual(tool.normalize(lone, "CareerViet", "now")["location"], "Other")
+        self.assertEqual(tool.normalize({**lone, "location": ""}, "Jobfound", "now")["places"], [])
+
+    def test_location_takes_a_group_by_its_name_or_a_short_word_and_anything_else_by_the_page_s_words(self):
+        def keeps(location, *terms):
+            row = tool.normalize(card("Dev", location=location), "Acme", "now")
+            return tool.matches(row, options("--location=" + ", ".join(terms), output_dir=self.root))
+
+        for term in ("United States", "US", "usa", "America"):
+            with self.subTest(term):
+                self.assertTrue(keeps("Austin, TX", term))
+                self.assertFalse(keeps("Hanoi", term))
+        self.assertTrue(keeps("London, United Kingdom", "Europe"))
+        self.assertTrue(keeps("London, United Kingdom", "EU"))
+        self.assertTrue(keeps("Singapore", "Asia-Pacific"))
+        self.assertTrue(keeps("Singapore", "apac"))
+        self.assertTrue(keeps("Singapore", "Asia Pacific"))
+        self.assertTrue(keeps("Tel Aviv, Israel", "Middle East"))
+        self.assertTrue(keeps("Montevideo, Uruguay", "Latin America"))
+        self.assertTrue(keeps("Montevideo, Uruguay", "latam"))
+        self.assertTrue(keeps("Khanh Hoa", "Other"))
+        self.assertFalse(keeps("Austin, TX", "Other"))
+        # a group name is not looked for in the page's words: "us" is in "Austin" and "Houston" and means nothing there
+        self.assertFalse(keeps("Houston, Singapore", "Europe"))
+        self.assertFalse(keeps("Brussels, Belgium", "US"))
+        self.assertFalse(keeps("Russia", "US"))
+        # several terms are any of them, and a term that is not a group is still looked for in the page's words
+        self.assertTrue(keeps("Hanoi", "US", "Hanoi"))
+        self.assertTrue(keeps("Fairmont, MN", "US", "Hanoi"))
+        self.assertTrue(keeps("Austin, Texas", "Texas"))  # a state is looked for in the page's words, not by group
+        self.assertFalse(keeps("Austin, TX", "Texas"))
+        self.assertFalse(keeps("Austin, TX", "Hanoi", "Europe"))
+
+    def test_json_has_the_groups_as_places_and_the_page_s_own_words_as_location(self):
+        row = tool.normalize(
+            card("Dev", location="Geneva or Zug, Switzerland or London, United Kingdom"), "WorldQuant", "now")
+        path = self.root / "groups.json"
+
+        tool.write_json(path, [row])
+        written = json.loads(path.read_text(encoding="utf-8"))[0]
+
+        self.assertEqual(written["places"], ["Europe"])
+        self.assertEqual(written["location"], "Geneva or Zug, Switzerland or London, United Kingdom")
+
     ROLES = (
         "Software Engineer, Fullstack, Front-end, Back-end, Product Owner, Product Manager, Solution Engineer, Mobile"
     )

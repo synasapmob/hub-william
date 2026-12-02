@@ -329,6 +329,7 @@ class Source:
     search_pause: float = 1.0  # how many times --delay a site is left alone between two of its searches
     ready: str = ""  # JavaScript returning true once the cards are the search's own, for a page that draws another list first
     crash_text: str = ""  # what the page says when its own script crashed (Jobfound does on some loads); it is loaded again
+    home_group: str = "Other"  # the location group of a place the tool cannot place (Jobfound lists only the United States)
 
 
 def itviec_start(keyword):
@@ -551,7 +552,7 @@ SOURCES = {
         JOBFOUND_EXTRACT, JOBFOUND_NEXT, False, no_results='p:has-text("No jobs match your filters")',
         total_pages=JOBFOUND_TOTAL_PAGES, default_terms=("software engineer", "developer"), max_windows=3,
         place_of=lambda term: "us-jobs", default_places=("us-jobs",), ready=JOBFOUND_READY,
-        crash_text="Application error: a client-side exception has occurred",
+        crash_text="Application error: a client-side exception has occurred", home_group="United States",
     ),
     # Companies' own career pages.
     "worldquant": Source(
@@ -765,11 +766,17 @@ def clean_salary(text):
     return text
 
 
+def home_group(source):
+    """The location group of a place the tool cannot place, for the site with this label."""
+    return next((site.home_group for site in SOURCES.values() if site.label == source), "Other")
+
+
 def normalize(row, source, scraped_at, now=None):
     """One card from the page as a CSV row, or None when it has no title or link.
 
-    `location` is the short form shown in the sheet; `location_raw` is what the page said, which
-    the --location filter reads. `posted` is turned into a date by format_posted, and `posted_on` is
+    `location` is what the sheet shows, the groups of the job's place ("United States", "HN, HCM"), and `places`
+    the same as a list; `location_text` is the place in the short form (Hanoi -> HN, a US city as written) and
+    `location_raw` what the page said, which the --location filter reads. `posted` is turned into a date by format_posted, and `posted_on` is
     that same day as a date (None when the page names none), which the --date filter reads."""
     now = now or datetime.now()
     title = clean(row.get("title"))
@@ -777,12 +784,15 @@ def normalize(row, source, scraped_at, now=None):
     if not title or not url:
         return None
     tags = [clean(tag) for tag in row.get("tags") or []]
+    groups = location_groups(clean(row.get("location")), home_group(source))
     return {
         "source": source,
         "role": role_group(title),
         "title": title,
         "company": clean(row.get("company")),
-        "location": short_location(clean(row.get("location"))),
+        "location": ", ".join(groups),
+        "places": groups,
+        "location_text": short_location(clean(row.get("location"))),
         "location_raw": clean(row.get("location")),
         "salary": clean_salary(clean(row.get("salary"))),
         "salary_level": (salary_level(clean_salary(clean(row.get("salary")))) or ("", None))[0],
@@ -831,14 +841,16 @@ def write_csv(path, jobs):
 
 def write_json(path, jobs):
     """The jobs as data for another program (--json): what the sheet shows, the exact posting day as an ISO date,
-    and the two numbers the sheet sorts by (the salary's, and the years of experience), null when a job has none."""
+    and the two numbers the sheet sorts by (the salary's, and the years of experience), null when a job has none.
+    `location` is the place as the page shows it and `places` its groups, which the sheet shows as its location."""
     rows = []
     for job in jobs:
         level = salary_level(job["salary"])
         day = job.get("posted_on")
         rows.append({
             "source": job["source"], "role": job["role"], "title": job["title"], "company": job["company"],
-            "location": job["location"], "work_model": job["work_model"], "salary": job["salary"],
+            "location": job["location_text"], "places": job["places"], "work_model": job["work_model"],
+            "salary": job["salary"],
             "salary_level": level[0] if level else "", "salary_amount": level[1] if level else None,
             "experience": job["experience"], "experience_years": experience_years(job["experience"]),
             "posted_on": day.isoformat() if day else None,
@@ -870,6 +882,121 @@ def location_words(term):
     if re.fullmatch(r"(?:ha ?noi|hn)(?: city| capital(?: region)?)?", folded):  # "Hanoi", "HN"
         return list(HA_NOI)
     return [folded]
+
+
+# Where a job is, as one group a person filters on and not as every city a site names: any city, state or country
+# of the United States is "United States", the Vietnamese cities people filter on are themselves, the rest of the
+# world is a region, and a place the tool cannot place is "Other" (the other Vietnamese provinces too).
+LOCATION_GROUPS = (
+    "United States", "HN", "HCM", "Da Nang", "Asia-Pacific", "Europe", "Latin America", "Middle East", "Other",
+)
+
+_GROUP_PLACES = {
+    "United States": """united states, united states of america, usa, us, u.s., u.s.a., america, district of columbia,
+        alabama, alaska, arizona, arkansas, california, colorado, connecticut, delaware, florida, georgia, hawaii,
+        idaho, illinois, indiana, iowa, kansas, kentucky, louisiana, maine, maryland, massachusetts, michigan,
+        minnesota, mississippi, missouri, montana, nebraska, nevada, new hampshire, new jersey, new mexico, new york,
+        north carolina, north dakota, ohio, oklahoma, oregon, pennsylvania, rhode island, south carolina,
+        south dakota, tennessee, texas, utah, vermont, virginia, washington, west virginia, wisconsin, wyoming,
+        new york city, nyc, brooklyn, manhattan, los angeles, san francisco, san francisco bay, bay area,
+        silicon valley, san jose, san diego, san mateo, palo alto, mountain view, sunnyvale, menlo park,
+        redwood city, cupertino, santa clara, oakland, foster city, sacramento, seattle, bellevue, redmond,
+        portland, denver, boulder, austin, dallas, houston, san antonio, phoenix, scottsdale, las vegas,
+        salt lake city, ogden, chicago, minneapolis, detroit, columbus, cleveland, cincinnati, indianapolis,
+        st louis, saint louis, kansas city, atlanta, miami, orlando, tampa, west palm beach, jacksonville,
+        charlotte, raleigh, durham, nashville, memphis, new orleans, philadelphia, pittsburgh, baltimore,
+        bethesda, washington dc, arlington, reston, mclean, boston, providence, hartford, stamford, greenwich,
+        old greenwich, poughkeepsie, buffalo, rochester, albany, honolulu, anchorage, olympia, wichita,
+        rock hill, university city, fairmont, meridian, columbia""",
+    "Asia-Pacific": """china, beijing, shanghai, shenzhen, guangzhou, hangzhou, chengdu, hong kong, macau, taiwan,
+        taipei, japan, tokyo, osaka, south korea, korea, seoul, india, mumbai, delhi, new delhi, bengaluru,
+        bangalore, hyderabad, chennai, pune, kolkata, gurgaon, gurugram, noida, singapore, malaysia, kuala lumpur,
+        thailand, bangkok, indonesia, jakarta, philippines, manila, cambodia, phnom penh, laos, vientiane,
+        myanmar, yangon, bangladesh, dhaka, sri lanka, colombo, nepal, kathmandu, pakistan, karachi, lahore,
+        australia, sydney, melbourne, brisbane, perth, new zealand, auckland, wellington, mongolia, ulaanbaatar""",
+    "Europe": """europe, united kingdom, uk, great britain, england, scotland, wales, northern ireland, london,
+        manchester, edinburgh, glasgow, birmingham, ireland, dublin, france, paris, lyon, germany, berlin, munich,
+        hamburg, frankfurt, cologne, stuttgart, spain, madrid, barcelona, portugal, lisbon, porto, italy, rome,
+        milan, netherlands, amsterdam, rotterdam, belgium, brussels, switzerland, zurich, geneva, zug, basel,
+        austria, vienna, sweden, stockholm, norway, oslo, denmark, copenhagen, finland, helsinki, poland, warsaw,
+        krakow, wroclaw, czech republic, czechia, prague, hungary, budapest, romania, bucharest, bulgaria, sofia,
+        greece, athens, croatia, zagreb, serbia, belgrade, slovakia, bratislava, slovenia, ljubljana, estonia,
+        tallinn, latvia, riga, lithuania, vilnius, luxembourg, iceland, reykjavik, malta, cyprus, ukraine, kyiv,
+        kiev""",
+    "Latin America": """latin america, latam, uruguay, montevideo, brazil, sao paulo, rio de janeiro, argentina,
+        buenos aires, chile, santiago, colombia, bogota, medellin, mexico, mexico city, guadalajara, monterrey,
+        peru, lima, costa rica, panama, ecuador, quito, venezuela, caracas, bolivia, paraguay, guatemala,
+        dominican republic""",
+    "Middle East": """middle east, mena, israel, tel aviv, ramat gan, jerusalem, haifa, herzliya, petah tikva,
+        united arab emirates, uae, dubai, abu dhabi, saudi arabia, riyadh, jeddah, qatar, doha, kuwait, bahrain,
+        oman, jordan, amman, lebanon, beirut, iraq, iran, egypt, cairo""",
+    # Named so that a lone city from a US-only list is not taken for a US one when it is not: these are in no group.
+    "Other": """other, canada, toronto, vancouver, montreal, ottawa, calgary, armenia, yerevan, south africa,
+        johannesburg, cape town, nigeria, lagos, kenya, nairobi, morocco, ghana""",
+}
+_US_STATE_CODES = frozenset(
+    "AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI "
+    "SC SD TN TX UT VT VA WA WV WI WY DC".split())
+_WORK_WORDS = re.compile(r"\b(?:remote|hybrid|on ?site)\b")
+
+
+def _place_key(text):
+    """A place with the words that are not part of its name left out: "San Francisco Bay Area" and "Greater Boston"
+    are "san francisco bay" and "boston"; "U.S." is "u s"."""
+    key = _WORK_WORDS.sub(" ", fold(text))
+    key = re.sub(r"[^a-z0-9]+", " ", key).strip()
+    return re.sub(r"^greater |(?: metropolitan area| metro area| metro| region| area)$", "", key).strip()
+
+
+_PLACE_GROUP = {
+    _place_key(name): group for group, names in _GROUP_PLACES.items() for name in names.replace("\n", " ").split(",") if name.strip()}
+_VIETNAM_KEYS = frozenset(fold(name) for name in VIETNAM_PLACES) | {"ba ria vung tau", "hue", "overseas", "vietnam"}
+_GROUP_TERMS = {  # what a person may type after --location for a group, besides the group's own name
+    "us": "United States", "usa": "United States", "u s": "United States", "america": "United States",
+    "euro": "Europe", "eu": "Europe", "apac": "Asia-Pacific", "asia": "Asia-Pacific", "latam": "Latin America",
+    "mena": "Middle East",
+}
+_GROUP_TERMS.update({_place_key(group): group for group in LOCATION_GROUPS if group not in ("HN", "HCM", "Da Nang")})
+
+
+def _piece_group(piece):
+    """The group of one place, or None: a Vietnamese city or province, a state code, or a name in the lists above,
+    tried whole and then by its first and last words ("New York NY", "Wilmington USA")."""
+    piece = piece.strip()
+    if piece in ("HN", "HCM", "Da Nang"):
+        return piece
+    key = _place_key(piece)
+    if not key:
+        return None
+    if key in _VIETNAM_KEYS:
+        return "Other"
+    if piece in _US_STATE_CODES:
+        return "United States"
+    words = key.split()
+    for size in range(len(words), 0, -1):
+        for candidate in (" ".join(words[:size]), " ".join(words[-size:])):
+            if candidate in _PLACE_GROUP:
+                return _PLACE_GROUP[candidate]
+    return None
+
+
+def location_groups(text, home="Other"):
+    """The groups a job's place falls in, in the order of LOCATION_GROUPS: ["United States"] for "Austin or Chicago
+    or New York, United States" or "Columbia, MD", ["HN", "HCM"] for "Hanoi or Ho Chi Minh City", ["Europe"] for
+    "Geneva or Zug, Switzerland or London, United Kingdom". A place in none of the lists is `home`, which is where
+    the site it came from lists jobs (Jobfound lists the United States), and "Other" otherwise. Nothing is no group."""
+    text = clean(text)
+    if not text:
+        return []
+    found = set()
+    for part in re.split(r"\s+or\s+", short_location(text), flags=re.IGNORECASE):
+        for piece in re.split(r"\s*[;,/&|]\s*|\s+[-–]\s+", part):
+            group = _piece_group(piece)
+            if group:
+                found.add(group)
+    found = found or {home}
+
+    return [group for group in LOCATION_GROUPS if group in found]
 
 
 def squash(text):
@@ -986,7 +1113,8 @@ def matches(row, options):
     """Whether a job passes --date, --company, --location and --role; several values mean any of them.
 
     A location is looked for in the job's location and its work model, because ITviec shows
-    "Remote" as a work model, not as a place. A role is looked for in the title, and a job whose group
+    "Remote" as a work model, not as a place; a group's name (United States, US, Europe, Asia-Pacific, Middle East,
+    Latin America, Other) is looked for in the groups of the job's place instead. A role is looked for in the title, and a job whose group
     is that role passes too (a ".NET Developer" title never says Backend, but its group is Backend)."""
     if options.date and not posted_within(row, options.date):
         return False
@@ -999,7 +1127,13 @@ def matches(row, options):
         return False
     if options.location:
         place = fold("%s %s" % (row.get("location_raw", row["location"]), row.get("work_model", "")))
-        if not any(word in place for term in options.location for word in location_words(term)):
+        groups = row.get("places") or ()
+
+        def found(term):
+            group = _GROUP_TERMS.get(_place_key(term))
+            return group in groups if group else any(word in place for word in location_words(term))
+
+        if not any(found(term) for term in options.location):
             return False
     return True
 
@@ -2367,8 +2501,9 @@ def parse_args(argv=None):
                         help="keep only jobs whose title has this role, such as 'Software Engineer, Product Owner'; "
                              "Front-end, Frontend and Front end are the same")
     parser.add_argument("--location", type=terms_argument, default=[],
-                        help="keep only jobs whose location contains this text, such as 'Ha Noi'; "
-                             "separate several with commas")
+                        help="keep only jobs whose location contains this text, such as 'Ha Noi', or that are in a "
+                             "location group: US, Europe, Asia-Pacific, Middle East, Latin America, Other (HN, HCM "
+                             "and Da Nang are groups too); separate several with commas")
     parser.add_argument("--date", type=bounded(0, 3650, int), default=30,
                         help="keep only jobs posted or edited in the last this many days, such as 60 or 90; "
                              "0 keeps every date. A job whose page shows no date is kept (default %(default)s)")
