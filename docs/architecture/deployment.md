@@ -89,17 +89,18 @@ Not run in CI:
 
 `infra/nginx/default.conf.template` is installed as an nginx template; the image substitutes `${API_INTERNAL_URL}` and `${NGINX_LOCAL_RESOLVERS}` from the environment (the Dockerfile sets `NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1` so the image entrypoint fills the resolver list). The server listens on port 80 with root `/usr/share/nginx/html`, the Vite build of `apps/frontend`.
 
-| Location                               | Rule                                                                                                                                 |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `~ ^/assets/.*\.mjs$`                  | Served as `application/javascript` (ONNX Runtime loads an ES module from the emitted assets); `404` if absent                        |
-| `~ ^/catalog/.+\.md$`                  | `text/markdown; charset=utf-8`, so the browser shows the file instead of downloading it                                              |
-| `~ ^/catalog/.+\.(sh\|py)$`            | `text/plain; charset=utf-8`, for the same reason                                                                                     |
-| `= /healthz`                           | `200 ok`, no access log                                                                                                              |
-| `= /api/internal`, `^~ /api/internal/` | `404`: the Telegram adapter's internal routes are never reachable from the public side                                               |
-| `^~ /api/gateway/`                     | Proxied to the API with `client_max_body_size 0` (no request limit)                                                                  |
-| `= /api/playground/chat`               | Proxied with `client_max_body_size 32m`                                                                                              |
-| `/api/`                                | Proxied with nginx's default `client_max_body_size` (the template does not override it)                                              |
-| `/`                                    | `try_files $uri/index.html $uri /__spa-fallback.html`: prerendered route directories first, then the SPA shell for every other route |
+| Location                               | Rule                                                                                                                                                                      |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `~ ^/assets/.*\.mjs$`                  | Served as `application/javascript` (ONNX Runtime loads an ES module from the emitted assets); `404` if absent                                                             |
+| `~ ^/catalog/.+\.md$`                  | `text/markdown; charset=utf-8`, so the browser shows the file instead of downloading it                                                                                   |
+| `~ ^/catalog/.+\.(sh\|py)$`            | `text/plain; charset=utf-8`, for the same reason                                                                                                                          |
+| `= /healthz`                           | `200 ok`, no access log                                                                                                                                                   |
+| `= /api/internal`, `^~ /api/internal/` | `404`: the Telegram adapter's internal routes are never reachable from the public side                                                                                    |
+| `^~ /api/gateway/`                     | Proxied to the API with `client_max_body_size 0` (no request limit)                                                                                                       |
+| `= /api/playground/chat`               | Proxied with `client_max_body_size 32m`                                                                                                                                   |
+| `= /api/jobs/import`                   | Proxied with `client_max_body_size 8m`, which mirrors the API's 8 MiB cap for the owner's import (the default of 1 MB refused 1.6 MB, the first 4000 jobs of a real file) |
+| `/api/`                                | Proxied with nginx's default `client_max_body_size` (the template does not override it)                                                                                   |
+| `/`                                    | `try_files $uri/index.html $uri /__spa-fallback.html`: prerendered route directories first, then the SPA shell for every other route                                      |
 
 All three proxy locations share the same behaviour: `rewrite ^/api/(.*)$ /$1 break` strips the `/api` prefix; `proxy_pass` uses the `$api_internal_url` variable, so nginx resolves the host name at request time through the configured resolver (`valid=10s`, IPv6 on) instead of at startup; `proxy_http_version 1.1`, `proxy_buffering off` (streamed responses reach the browser unbuffered) and `proxy_read_timeout 300s` (an idle limit between bytes, not a total duration). Headers set upstream: `Host` is `$proxy_host`, `X-Forwarded-For` is `$proxy_add_x_forwarded_for` and `X-Forwarded-Proto` is `$scheme`. The template does not set `X-Real-IP`.
 

@@ -35,10 +35,11 @@ export const JOBS_PAGE_SIZE = 50;
 
 export class JobsServiceError extends Error {}
 
-function jobsError(error?: ErrorResponse) {
-  return new JobsServiceError(
-    error?.message ?? "The jobs could not be loaded. Try again in a moment.",
-  );
+function jobsError(
+  error?: ErrorResponse,
+  fallback = "The jobs could not be loaded. Try again in a moment.",
+) {
+  return new JobsServiceError(error?.message ?? fallback);
 }
 
 function jobFromApi(value: ApiJob): Job {
@@ -216,7 +217,14 @@ class JobsService {
           },
         });
 
-        if (!result.data) throw jobsError(result.error);
+        // An answer with no message of the API's (the proxy refusing a request that is too big, say)
+        // is named by its status, so that it is not taken for a failure to load the list.
+        if (!result.data) {
+          throw jobsError(
+            result.error,
+            `The import failed (HTTP ${result.response.status}). Try again in a moment.`,
+          );
+        }
 
         total.added += result.data.added;
         total.skipped += result.data.skipped;
