@@ -12,6 +12,9 @@ CREATE TABLE job_listings (
     role VARCHAR(64) NOT NULL DEFAULT '',
     company VARCHAR(200) NOT NULL DEFAULT '',
     location VARCHAR(120) NOT NULL DEFAULT '',
+    -- The places `location` names, one by one ("A or B, Country" is A, B and Country), for
+    -- the location filter: a person picks a place, not a sentence.
+    places TEXT[] NOT NULL DEFAULT '{}',
     work_model VARCHAR(32) NOT NULL DEFAULT '',
     salary VARCHAR(120) NOT NULL DEFAULT '',
     -- The band the sheet's filter shows ("10 - 20 triệu", "Cạnh tranh") and the number that
@@ -29,6 +32,7 @@ CREATE TABLE job_listings (
 
 CREATE INDEX job_listings_last_seen_idx ON job_listings (last_seen_at DESC);
 CREATE INDEX job_listings_source_idx ON job_listings (source);
+CREATE INDEX job_listings_places_idx ON job_listings USING GIN (places);
 CREATE INDEX job_listings_posted_idx ON job_listings (posted_on DESC NULLS LAST);
 
 -- How the latest run of each source went, so the page can say a site was blocked and when

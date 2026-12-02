@@ -3,6 +3,14 @@ import { ChevronLeft, Search, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@/components/ui/breadcrumb";
 import { Button } from "@/components/ui/button";
 import Flex from "@/components/ui/flex";
 import { Input } from "@/components/ui/input";
@@ -70,27 +78,27 @@ export default function JobsBoard() {
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         <header className="space-y-2 px-5 pt-5 pb-4 sm:px-6">
-          <nav aria-label="Breadcrumb">
-            <ol className="flex items-center gap-3 font-mono text-xs">
-              <li>
-                <Link
-                  to="/extensions"
-                  className="inline-flex items-center gap-0.5 text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
-                >
-                  <ChevronLeft aria-hidden="true" className="size-3.5" />
-                  Extensions
-                </Link>
-              </li>
+          <Breadcrumb>
+            <BreadcrumbList className="font-mono text-xs">
+              <BreadcrumbSeparator>
+                <ChevronLeft />
+              </BreadcrumbSeparator>
 
-              <li
-                aria-current="page"
-                className="inline-flex items-center gap-0.5 font-medium text-foreground"
-              >
-                <ChevronLeft aria-hidden="true" className="size-3.5" />
-                Jobs
-              </li>
-            </ol>
-          </nav>
+              <BreadcrumbItem>
+                <BreadcrumbLink asChild>
+                  <Link to="/extensions">Extensions</Link>
+                </BreadcrumbLink>
+              </BreadcrumbItem>
+
+              <BreadcrumbSeparator>
+                <ChevronLeft />
+              </BreadcrumbSeparator>
+
+              <BreadcrumbItem>
+                <BreadcrumbPage className="font-medium">Jobs</BreadcrumbPage>
+              </BreadcrumbItem>
+            </BreadcrumbList>
+          </Breadcrumb>
 
           <p className="max-w-xl text-sm text-muted-foreground">
             IT jobs collected every hour from job boards and company career

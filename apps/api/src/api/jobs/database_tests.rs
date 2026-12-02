@@ -379,6 +379,90 @@ async fn filters_combine_and_a_place_with_a_comma_survives(pool: PgPool) {
 }
 
 #[sqlx::test]
+async fn a_job_open_in_several_places_is_listed_under_each_one_by_one(pool: PgPool) {
+    let router = app(state(pool));
+    let sentence = "Austin or Chicago or New York, United States";
+    ingest(
+        &router,
+        Some(CRAWLER_KEY),
+        json!({"runs": [{"source": "jobfound", "status": "ok", "jobs": [
+            job("Several cities", "https://jobfound.org/job/1", json!({"location": sentence})),
+            job("Chicago only", "https://jobfound.org/job/2", json!({"location": "Chicago"})),
+            job("Two cities", "https://careerviet.vn/job/3", json!({"location": "HN, HCM"})),
+            job("A state", "https://jobfound.org/job/4", json!({"location": "Bethesda, MD"}))]}]}),
+    )
+    .await;
+    let found = |uri: &'static str| {
+        let router = router.clone();
+        async move {
+            let mut titles = titles(&read(&router, uri).await.1);
+            titles.sort();
+            titles
+        }
+    };
+
+    let (_, filters) = read(&router, "/jobs/filters").await;
+
+    let places = filters["locations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|place| {
+            (
+                place["value"].as_str().unwrap().to_owned(),
+                place["count"].as_i64().unwrap(),
+            )
+        })
+        .collect::<Vec<_>>();
+    assert!(
+        places.contains(&("Chicago".to_owned(), 2)),
+        "a job in three cities counts in each: {places:?}"
+    );
+    assert!(places.contains(&("Austin".to_owned(), 1)));
+    assert!(places.contains(&("United States".to_owned(), 1)));
+    assert!(places.contains(&("HN".to_owned(), 1)) && places.contains(&("HCM".to_owned(), 1)));
+    assert!(
+        places.contains(&("Bethesda, MD".to_owned(), 1)),
+        "a state is not a second city"
+    );
+    assert!(
+        places
+            .iter()
+            .all(|(place, _)| place != sentence && place.chars().count() <= 80),
+        "the whole sentence is not a place: {places:?}"
+    );
+
+    assert_eq!(
+        found("/jobs?location=Chicago").await,
+        ["Chicago only", "Several cities"]
+    );
+    assert_eq!(found("/jobs?location=Austin").await, ["Several cities"]);
+    assert_eq!(
+        found("/jobs?location=United%20States").await,
+        ["Several cities"]
+    );
+    assert_eq!(found("/jobs?location=HCM").await, ["Two cities"]);
+    assert_eq!(
+        found("/jobs?location=HN%7CAustin").await,
+        ["Several cities", "Two cities"]
+    );
+    assert_eq!(found("/jobs?location=Bethesda%2C%20MD").await, ["A state"]);
+    // the sentence itself still shows in the list
+    let (_, list) = read(&router, "/jobs?location=Austin").await;
+    assert_eq!(list["items"][0]["location"], sentence);
+}
+
+#[sqlx::test]
+async fn a_filter_value_that_is_too_long_is_a_refusal_and_not_an_empty_list(pool: PgPool) {
+    let router = app(state(pool));
+
+    let (status, body) = read(&router, &format!("/jobs?location={}", "x".repeat(101))).await;
+
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(body["message"], "A filter value is at most 100 characters.");
+}
+
+#[sqlx::test]
 async fn a_search_finds_a_title_or_a_company_and_treats_a_percent_as_text(pool: PgPool) {
     let router = app(state(pool));
     ingest(

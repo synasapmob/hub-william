@@ -144,7 +144,7 @@ describe("JobsBoard", () => {
   it("shows a breadcrumb back to the extensions, then what the page is", async () => {
     renderBoard();
 
-    const crumbs = screen.getByRole("navigation", { name: "Breadcrumb" });
+    const crumbs = screen.getByRole("navigation", { name: "breadcrumb" });
 
     expect(
       within(crumbs).getByRole("link", { name: "Extensions" }),
@@ -156,6 +156,34 @@ describe("JobsBoard", () => {
     expect(screen.getByText(/IT jobs collected every hour/)).toBeVisible();
 
     await screen.findByRole("link", { name: "Senior Rust Developer" });
+  });
+
+  it("opens a popover as wide as its tags and not wider", async () => {
+    const user = userEvent.setup();
+    renderBoard();
+
+    await openFilter(user, /^Role/);
+
+    const popover = await screen.findByRole("dialog");
+    expect(popover).toHaveClass("w-fit");
+    expect(popover).not.toHaveClass("w-72", "w-80");
+  });
+
+  it("cuts a tag that is too long and keeps its whole text for the tooltip", async () => {
+    const user = userEvent.setup();
+    const place =
+      "A very long place name that no tag should ever be as wide as";
+    filters.mockResolvedValue({
+      ...FILTERS,
+      locations: [{ count: 3, value: place }],
+    });
+    renderBoard();
+
+    await openFilter(user, /^Location/);
+
+    const tag = await screen.findByRole("button", { name: new RegExp(place) });
+    expect(tag).toHaveAttribute("title", place);
+    expect(within(tag).getByText(place)).toHaveClass("truncate");
   });
 
   it("keeps the filters in one sticky row, each a button that opens its tags", async () => {

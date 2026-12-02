@@ -111,6 +111,17 @@ fn a_list_is_split_on_a_bar_so_a_place_may_hold_a_comma() {
 }
 
 #[test]
+fn a_filter_value_that_is_too_long_is_refused_and_not_cut() {
+    // cut to 100 characters it would match no job and say nothing
+    let long = "x".repeat(101);
+
+    assert!(is_invalid(&filter(|query| {
+        query.location = Some(format!("HN|{long}"))
+    })));
+    assert!(filter(|query| query.location = Some("x".repeat(100))).is_ok());
+}
+
+#[test]
 fn a_filter_with_too_many_values_is_refused() {
     let many = (0..21).map(|number| number.to_string()).collect::<Vec<_>>();
 

@@ -19,9 +19,13 @@ use uuid::Uuid;
 use crate::core::{ApiError, AppState};
 
 mod ingest;
+mod places;
 mod routes;
 pub(crate) use ingest::ingest_jobs;
 pub(crate) use routes::{JobsApi, routes};
+
+#[cfg(test)]
+mod places_tests;
 
 #[cfg(test)]
 mod tests;
@@ -263,10 +267,15 @@ impl JobFilter {
                 .push_bind(pattern)
                 .push(")");
         }
+        if !self.locations.is_empty() {
+            query
+                .push(" AND places && ")
+                .push_bind(self.locations.clone())
+                .push("::text[]");
+        }
         for (column, wanted) in [
             ("source", &self.sources),
             ("role", &self.roles),
-            ("location", &self.locations),
             ("work_model", &self.work_models),
             ("salary_level", &self.salary_levels),
         ] {
@@ -293,11 +302,17 @@ pub(super) fn clean(value: &str, limit: usize) -> String {
         .collect()
 }
 
-/// A `|` separated list: each value cleaned, none repeated, none empty.
+/// A `|` separated list: each value cleaned, none repeated, none empty. A value that is too long
+/// is refused and not cut, because a cut value matches nothing and says nothing about it.
 fn values(raw: Option<String>) -> Result<Vec<String>, ApiError> {
     let mut found: Vec<String> = Vec::new();
     for part in raw.unwrap_or_default().split('|') {
-        let value = clean(part, MAX_FILTER_VALUE_CHARS);
+        let value = clean(part, usize::MAX);
+        if value.chars().count() > MAX_FILTER_VALUE_CHARS {
+            return Err(ApiError::Validation(
+                "A filter value is at most 100 characters.",
+            ));
+        }
         if !value.is_empty() && !found.contains(&value) {
             found.push(value);
         }
@@ -335,7 +350,7 @@ const LISTING_COLUMNS: &str = "id, source, role, title, company, location, work_
     params(JobListQuery),
     responses(
         (status = 200, description = "One page of the jobs a recent run has read, newest first unless asked otherwise", body = JobList),
-        (status = 422, description = "A `sort` or `order` that is not one of the listed words, or a filter with more than 20 values", body = crate::core::ErrorResponse),
+        (status = 422, description = "A `sort` or `order` that is not one of the listed words, or a filter with more than 20 values or a value longer than 100 characters", body = crate::core::ErrorResponse),
         (status = 429, description = "Too many requests; `Retry-After` says when to try again", body = crate::core::ErrorResponse)
     ),
     tag = "jobs"
@@ -420,21 +435,32 @@ pub(crate) async fn list_job_filters(
 
     Ok(Json(JobFilters {
         sources,
-        roles: counted(&state, "role", None).await?,
-        locations: counted(&state, "location", Some(MAX_FILTER_LOCATIONS)).await?,
-        work_models: counted(&state, "work_model", None).await?,
-        salary_levels: counted(&state, "salary_level", None).await?,
+        roles: counted(&state, "role").await?,
+        locations: counted_places(&state).await?,
+        work_models: counted(&state, "work_model").await?,
+        salary_levels: counted(&state, "salary_level").await?,
         updated_at,
     }))
 }
 
+/// The places of the listed jobs, one by one, most common first: a job in three cities counts in each.
+async fn counted_places(state: &AppState) -> Result<Vec<FilterValue>, ApiError> {
+    sqlx::query_as::<_, FilterValue>(
+        "SELECT place AS value, COUNT(*) AS count \
+         FROM job_listings, unnest(places) AS place \
+         WHERE last_seen_at >= NOW() - ($1::int * INTERVAL '1 hour') \
+         GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT $2",
+    )
+    .bind(LISTED_FOR_HOURS)
+    .bind(MAX_FILTER_LOCATIONS)
+    .fetch_all(&state.pool)
+    .await
+    .map_err(database_error)
+}
+
 /// The values of one column among the listed jobs, most common first. The column is
 /// one of this file's literals, never a caller's word.
-async fn counted(
-    state: &AppState,
-    column: &'static str,
-    limit: Option<i64>,
-) -> Result<Vec<FilterValue>, ApiError> {
+async fn counted(state: &AppState, column: &'static str) -> Result<Vec<FilterValue>, ApiError> {
     let mut query = QueryBuilder::<Postgres>::new(format!(
         "SELECT {column} AS value, COUNT(*) AS count FROM job_listings \
          WHERE {column} <> '' AND last_seen_at >= NOW() - ("
@@ -442,9 +468,6 @@ async fn counted(
     query
         .push_bind(LISTED_FOR_HOURS)
         .push("::int * INTERVAL '1 hour') GROUP BY 1 ORDER BY 2 DESC, 1");
-    if let Some(limit) = limit {
-        query.push(" LIMIT ").push_bind(limit);
-    }
 
     query
         .build_query_as::<FilterValue>()

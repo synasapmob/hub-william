@@ -5091,7 +5091,7 @@ export interface operations {
           "application/json": components["schemas"]["JobList"];
         };
       };
-      /** @description A `sort` or `order` that is not one of the listed words, or a filter with more than 20 values */
+      /** @description A `sort` or `order` that is not one of the listed words, or a filter with more than 20 values or a value longer than 100 characters */
       422: {
         headers: {
           [name: string]: unknown;

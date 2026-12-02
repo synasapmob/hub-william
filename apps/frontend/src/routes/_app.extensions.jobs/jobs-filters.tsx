@@ -66,7 +66,10 @@ function FilterPopover({ label, picked, children }: FilterPopoverProps) {
         </Button>
       </PopoverTrigger>
 
-      <PopoverContent align="start" className="max-h-80 w-80 overflow-y-auto">
+      <PopoverContent
+        align="start"
+        className="max-h-80 w-fit max-w-[min(36rem,calc(100vw-2rem))] overflow-y-auto"
+      >
         <Flex className="flex-wrap gap-1.5">{children}</Flex>
       </PopoverContent>
     </Popover>
@@ -95,9 +98,10 @@ function ValuePopover({
         <TagButton
           key={item.value}
           selected={selected.includes(item.value)}
+          title={item.value}
           onClick={() => onChange(toggledValue(selected, item.value))}
         >
-          {item.value}
+          <span className="max-w-56 truncate">{item.value}</span>
 
           <span className={mark()}>{item.count}</span>
         </TagButton>

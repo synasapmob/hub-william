@@ -14,7 +14,7 @@ use crate::{
     core::{ApiError, AppState},
 };
 
-use super::{clean, database_error};
+use super::{clean, database_error, places::split_places};
 
 /// The most a request may carry: a full run of every source is a few thousand jobs.
 pub(super) const MAX_BODY_BYTES: usize = 8 * 1024 * 1024;
@@ -90,6 +90,8 @@ pub(super) struct NormalizedJob {
     pub role: String,
     pub company: String,
     pub location: String,
+    /// What `location` names, one by one, for the location filter.
+    pub places: Vec<String>,
     pub work_model: String,
     pub salary: String,
     pub salary_level: String,
@@ -201,12 +203,15 @@ fn normalize_job(job: IngestJob, today: NaiveDate) -> Option<NormalizedJob> {
         return None;
     }
 
+    let location = clean(&job.location, 120);
+
     Some(NormalizedJob {
         url,
         title,
         role: clean(&job.role, 64),
         company: clean(&job.company, 200),
-        location: clean(&job.location, 120),
+        places: split_places(&location),
+        location,
         work_model: clean(&job.work_model, 32),
         salary: clean(&job.salary, 120),
         salary_level: clean(&job.salary_level, 32),
@@ -250,10 +255,15 @@ async fn store_run(
         sqlx::query(
             "INSERT INTO job_listings \
                  (url, title, source, role, company, location, work_model, salary, salary_level, \
-                  salary_amount, experience, experience_years, posted_on) \
-             SELECT * FROM UNNEST($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], \
+                  salary_amount, experience, experience_years, posted_on, places) \
+             SELECT t.url, t.title, t.source, t.role, t.company, t.location, t.work_model, t.salary, \
+                 t.salary_level, t.salary_amount, t.experience, t.experience_years, t.posted_on, \
+                 string_to_array(t.places, chr(31)) \
+             FROM UNNEST($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], \
                  $6::text[], $7::text[], $8::text[], $9::text[], $10::float8[], $11::text[], \
-                 $12::float8[], $13::date[]) \
+                 $12::float8[], $13::date[], $14::text[]) \
+                 AS t(url, title, source, role, company, location, work_model, salary, salary_level, \
+                      salary_amount, experience, experience_years, posted_on, places) \
              ON CONFLICT (url, title) DO UPDATE SET \
                  source = EXCLUDED.source, role = EXCLUDED.role, company = EXCLUDED.company, \
                  location = EXCLUDED.location, work_model = EXCLUDED.work_model, \
@@ -261,6 +271,7 @@ async fn store_run(
                  salary_amount = EXCLUDED.salary_amount, experience = EXCLUDED.experience, \
                  experience_years = EXCLUDED.experience_years, \
                  posted_on = COALESCE(EXCLUDED.posted_on, job_listings.posted_on), \
+                 places = EXCLUDED.places, \
                  last_seen_at = NOW()",
         )
         .bind(text(|job| &job.url))
@@ -286,6 +297,14 @@ async fn store_run(
                 .collect::<Vec<_>>(),
         )
         .bind(run.jobs.iter().map(|job| job.posted_on).collect::<Vec<_>>())
+        // Places go as one text each, joined by the unit separator that no place holds, and are
+        // split back into an array by the statement: an array of arrays cannot be unnested row by row.
+        .bind(
+            run.jobs
+                .iter()
+                .map(|job| job.places.join("\u{1f}"))
+                .collect::<Vec<_>>(),
+        )
         .execute(&mut **database)
         .await?;
     }
