@@ -213,8 +213,10 @@ export default function JobsFilters({
   query,
   onChange,
 }: JobsFiltersProps) {
+  // One placeholder for each of the six filters (Source, Role, Location, Work model, Salary and
+  // Posted), so that the row does not change its length when they arrive.
   if (filters.isPending) {
-    return [0, 1, 2].map((key) => (
+    return Array.from({ length: 6 }, (_, key) => (
       <Skeleton key={key} aria-hidden="true" className="h-7 w-20 bg-zinc-200" />
     ));
   }

@@ -242,6 +242,25 @@ describe("JobsBoard", () => {
     expect(screen.queryByRole("button", { name: /CareerViet/ })).toBeNull();
   });
 
+  it("shows six placeholders while the filters load, as many as the buttons that replace them", async () => {
+    let arrive: (value: JobFilters) => void = () => {};
+    filters.mockReturnValue(
+      new Promise<JobFilters>((resolve) => {
+        arrive = resolve;
+      }),
+    );
+    const { container } = renderBoard();
+    const placeholders = () =>
+      container.querySelectorAll('div.sticky [data-slot="skeleton"]');
+
+    expect(placeholders()).toHaveLength(6);
+
+    arrive(FILTERS);
+
+    await screen.findByRole("button", { name: /^Source/ });
+    expect(placeholders()).toHaveLength(0);
+  });
+
   it("puts the search under the filters and the count above the list", async () => {
     renderBoard();
 
