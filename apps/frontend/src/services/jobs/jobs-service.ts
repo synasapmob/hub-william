@@ -20,7 +20,14 @@ type ApiImportJob = components["schemas"]["ImportJob"];
 type ErrorResponse = components["schemas"]["ErrorResponse"];
 
 /** Jobs sent in one request. The API takes 10 000 and 8 MB; a file is sent in pieces of this size. */
-export const JOBS_IMPORT_BATCH = 2000;
+export const JOBS_IMPORT_BATCH = 4000;
+
+/** Requests the API takes from one account for an import in a minute. */
+const JOBS_IMPORT_REQUESTS_A_MINUTE = 3;
+
+/** The most jobs one import sends: a bigger file would run out of requests half way and be left half imported. */
+export const JOBS_IMPORT_MAX_ROWS =
+  JOBS_IMPORT_BATCH * JOBS_IMPORT_REQUESTS_A_MINUTE;
 
 const OWNER_UNAVAILABLE =
   "The jobs service is unavailable. Try again in a moment.";
@@ -235,6 +242,12 @@ class JobsService {
    */
   async importJobs(rows: JobImportRow[]): Promise<JobImportResult> {
     return this.guard(async () => {
+      if (rows.length > JOBS_IMPORT_MAX_ROWS) {
+        throw new JobsServiceError(
+          `This file has more than ${JOBS_IMPORT_MAX_ROWS} jobs. Import it in parts, such as one run of a few sites at a time.`,
+        );
+      }
+
       const total: JobImportResult = { added: 0, skipped: 0, updated: 0 };
 
       for (let from = 0; from < rows.length; from += JOBS_IMPORT_BATCH) {

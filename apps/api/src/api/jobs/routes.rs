@@ -39,9 +39,15 @@ pub(crate) fn routes(state: &AppState) -> Router<AppState> {
                 limit_by_user,
             ))),
         )
+        // Its own budget, not shared with Scan: a request of an import is a piece of a file.
         .route(
             "/jobs/import",
-            post(import_jobs).layer(DefaultBodyLimit::max(ingest::MAX_BODY_BYTES)),
+            post(import_jobs)
+                .layer(DefaultBodyLimit::max(ingest::MAX_BODY_BYTES))
+                .layer(from_fn_with_state(
+                    UserLimit::new(state, Limit::JobsImport),
+                    limit_by_user,
+                )),
         )
         // The crawler's own routes: not in the published API, and the edge does not pass
         // `/api/internal` on, so only the private network reaches them.

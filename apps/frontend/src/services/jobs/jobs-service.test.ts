@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   JOBS_IMPORT_BATCH,
+  JOBS_IMPORT_MAX_ROWS,
   JOBS_PAGE_SIZE,
   jobsService,
   JobsServiceError,
@@ -330,6 +331,26 @@ describe("jobsService.importJobs", () => {
       ),
     ).toEqual([JOBS_IMPORT_BATCH, JOBS_IMPORT_BATCH, 5]);
     expect(result).toEqual({ added: 3, skipped: 6, updated: 9 });
+  });
+
+  it("refuses a file that would need more requests than the API takes a minute, before it sends any", async () => {
+    const requests = stubFetch({ added: 0, skipped: 0, updated: 0 });
+    const rows = Array.from({ length: JOBS_IMPORT_MAX_ROWS + 1 }, (_, at) => ({
+      ...row,
+      url: `https://itviec.com/jobs/${at}`,
+    }));
+
+    await expect(jobsService.importJobs(rows)).rejects.toThrow(
+      /^This file has more than 12000 jobs\./,
+    );
+    expect(requests).toHaveLength(0);
+    // the biggest file allowed goes in exactly 3 requests
+    const full = await jobsService.importJobs(
+      rows.slice(0, JOBS_IMPORT_MAX_ROWS),
+    );
+
+    expect(full).toEqual({ added: 0, skipped: 0, updated: 0 });
+    expect(requests).toHaveLength(3);
   });
 
   it("stops at the first piece the API refuses and says why", async () => {

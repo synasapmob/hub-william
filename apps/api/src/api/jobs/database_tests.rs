@@ -966,6 +966,48 @@ async fn the_button_takes_three_presses_a_minute_per_account_and_the_status_is_n
 }
 
 #[sqlx::test]
+async fn an_import_takes_three_requests_a_minute_per_account_and_scan_has_a_budget_of_its_own(
+    pool: PgPool,
+) {
+    let state = state(pool.clone());
+    let router = app(state.clone());
+    let owner = sign_up(&state, "synasapmob").await;
+    let owner = Some(owner.as_str());
+
+    for number in 0..3 {
+        let title = format!("Developer {number}");
+        let (code, _) = call(
+            &router,
+            "POST",
+            "/jobs/import",
+            (owner, None),
+            Some(import_body(&[title.as_str()])),
+        )
+        .await;
+        assert_eq!(code, StatusCode::OK);
+    }
+
+    // the fourth in the same minute is refused before it stores anything
+    let (code, refused) = call(
+        &router,
+        "POST",
+        "/jobs/import",
+        (owner, None),
+        Some(import_body(&["Developer 3"])),
+    )
+    .await;
+    assert_eq!(
+        (code, refused["code"].clone()),
+        (StatusCode::TOO_MANY_REQUESTS, json!("rate_limited"))
+    );
+    assert_eq!(count(&pool, "job_listings").await, 3);
+
+    // importing does not use up the presses of Scan
+    let (code, _) = call(&router, "POST", "/jobs/scan", (owner, None), None).await;
+    assert_eq!(code, StatusCode::ACCEPTED);
+}
+
+#[sqlx::test]
 async fn the_hour_is_scanned_once_on_its_own_and_a_click_neither_moves_it_nor_overlaps_it(
     pool: PgPool,
 ) {
