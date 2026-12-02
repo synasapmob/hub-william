@@ -167,7 +167,7 @@ OMP specifics: providers are rendered between the lines `  # hub-william: provid
 
 ## Job crawler
 
-The Jobs extension runs this tool on a server, every hour and when its owner presses Scan, through `apps/crawler`; the owner's Import button takes the `jobs.csv` or `jobs.json` this tool writes on their own computer; see [extensions](./extensions.md).
+The Jobs extension runs this tool every hour on a server, through `apps/crawler`, and its owner's Import button takes the `jobs.csv` or `jobs.json` this tool writes on their own computer; see [extensions](./extensions.md).
 
 `contributors/synasapmob/tools/job-crawler/job-crawler.py` collects IT job listings from the boards ITviec, TopCV, CareerViet, Indeed, Startup.jobs, Jobfound and Employment Hero and from the career pages of WorldQuant, Topicus Vietnam, Symbotic, Lecle Vietnam, Luce and Axon on the user's computer and runs as `curl -fsSL <site>/catalog/contributors/synasapmob/tools/job-crawler/job-crawler.py | python3 - --output-dir=<folder>`. The tool id is not in `TOOL_IDS`, so the Tools page derives the label (`Job crawler`) and summary and sorts it after the known tools. Its options and output are documented in `job-crawler.md`.
 

@@ -3423,102 +3423,6 @@
         }
       }
     },
-    "/jobs/scan": {
-      "get": {
-        "tags": ["jobs"],
-        "summary": "Say whether a scan is waiting or running (the owner only)",
-        "operationId": "get_scan",
-        "responses": {
-          "200": {
-            "description": "Whether a scan is waiting or running, and when the last one ended",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/JobScanStatus"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Not signed in",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Signed in, but not the owner",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      },
-      "post": {
-        "tags": ["jobs"],
-        "summary": "Ask for a scan of every source now (the owner only)",
-        "operationId": "request_scan",
-        "responses": {
-          "202": {
-            "description": "The scan is requested; the crawler starts it the next time it looks",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/JobScanStatus"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Not signed in",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Signed in, but not the owner",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "A scan is already waiting or running",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "More than 3 presses in a minute; `Retry-After` says when to try again",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/organization-invitations": {
       "get": {
         "tags": ["organizations"],
@@ -6328,33 +6232,6 @@
           }
         }
       },
-      "JobScanStatus": {
-        "type": "object",
-        "required": ["state"],
-        "properties": {
-          "kind": {
-            "type": ["string", "null"],
-            "description": "What asked for the scan that is waiting or running: `manual` (the button) or `hourly`."
-          },
-          "last_finished_at": {
-            "type": ["string", "null"],
-            "format": "date-time",
-            "description": "When the last scan that worked ended."
-          },
-          "requested_at": {
-            "type": ["string", "null"],
-            "format": "date-time"
-          },
-          "started_at": {
-            "type": ["string", "null"],
-            "format": "date-time"
-          },
-          "state": {
-            "type": "string",
-            "description": "`idle`, `requested` (waiting for the crawler, which looks every few minutes) or `running`."
-          }
-        }
-      },
       "JobSourceStatus": {
         "type": "object",
         "required": ["source", "status", "message", "jobs", "ran_at"],
@@ -7667,7 +7544,7 @@
     },
     {
       "name": "jobs",
-      "description": "IT jobs collected by the crawler: the list is read-only and open to everyone; importing a file and asking for a scan are the owner's"
+      "description": "IT jobs collected by the crawler: the list is read-only and open to everyone; importing a file is the owner's"
     },
     {
       "name": "gateway keys",

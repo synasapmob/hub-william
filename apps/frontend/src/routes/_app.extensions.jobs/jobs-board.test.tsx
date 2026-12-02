@@ -22,8 +22,6 @@ vi.mock("@/services/jobs/jobs-service", () => ({
     importJobs: vi.fn(),
     list: vi.fn(),
     queryKey: ["jobs"],
-    scan: vi.fn(),
-    startScan: vi.fn(),
   },
 }));
 

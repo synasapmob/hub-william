@@ -45,7 +45,6 @@ pub(crate) enum Limit {
     GatewayKeyManagement,
     JobsImport,
     JobsRead,
-    JobsScan,
     OrganizationWrite,
     PartnerFailedAuth,
     PartnerKey,
@@ -80,11 +79,9 @@ impl Limit {
             // A page of jobs asks for the list and the filters, and each change of a filter asks
             // for the list again.
             Self::JobsRead => 60,
-            // The owner's two buttons. A press of Scan starts a pass of the crawler over every site,
-            // and one that waits or runs already refuses the next press. An import writes up to
-            // 10000 jobs a request, and the page sends a big file in at most 3 requests. A few a
-            // minute is plenty for both.
-            Self::JobsImport | Self::JobsScan => 3,
+            // The owner's Import button. An import writes up to 10000 jobs a request, and the page
+            // sends a big file in at most 3 requests, so a few a minute is plenty.
+            Self::JobsImport => 3,
             // Each try needs the owner's password, so a stolen session cannot guess
             // it fast.
             Self::SecretReveal => 5,

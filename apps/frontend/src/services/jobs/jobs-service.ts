@@ -9,13 +9,11 @@ import type {
   JobImportRow,
   JobList,
   JobQuery,
-  JobScan,
 } from "./jobs-types";
 
 type ApiJob = components["schemas"]["JobListing"];
 type ApiJobFilters = components["schemas"]["JobFilters"];
 type ApiJobList = components["schemas"]["JobList"];
-type ApiJobScan = components["schemas"]["JobScanStatus"];
 type ApiImportJob = components["schemas"]["ImportJob"];
 type ErrorResponse = components["schemas"]["ErrorResponse"];
 
@@ -88,20 +86,6 @@ function filtersFromApi(value: ApiJobFilters): JobFilters {
   };
 }
 
-function scanFromApi(value: ApiJobScan): JobScan {
-  return {
-    kind:
-      value.kind === "manual" || value.kind === "hourly" ? value.kind : null,
-    lastFinishedAt: value.last_finished_at ?? null,
-    requestedAt: value.requested_at ?? null,
-    startedAt: value.started_at ?? null,
-    state:
-      value.state === "requested" || value.state === "running"
-        ? value.state
-        : "idle",
-  };
-}
-
 function importJobFromRow(row: JobImportRow): ApiImportJob {
   return {
     company: row.company,
@@ -128,8 +112,8 @@ function joined(values: string[]) {
 
 /**
  * Reads the jobs the crawler collects. The reads are open to everyone, so no
- * session is involved; importing a file and scanning are the owner's, and go
- * with the session cookie.
+ * session is involved; importing a file is the owner's, and goes with the
+ * session cookie.
  */
 class JobsService {
   readonly baseUrl: string;
@@ -206,33 +190,6 @@ class JobsService {
     if (!result.data) throw jobsError(result.error);
 
     return filtersFromApi(result.data);
-  }
-
-  /**
-   * Say whether a scan is waiting for the crawler or running (the owner only)
-   */
-  async scan(): Promise<JobScan> {
-    return this.guard(async () => {
-      const result = await this.ownerClient.GET("/jobs/scan");
-
-      if (!result.data) throw jobsError(result.error);
-
-      return scanFromApi(result.data);
-    });
-  }
-
-  /**
-   * Ask for a scan of every source now (the owner only). The crawler looks
-   * every few minutes and starts it then.
-   */
-  async startScan(): Promise<JobScan> {
-    return this.guard(async () => {
-      const result = await this.ownerClient.POST("/jobs/scan");
-
-      if (!result.data) throw jobsError(result.error);
-
-      return scanFromApi(result.data);
-    });
   }
 
   /**

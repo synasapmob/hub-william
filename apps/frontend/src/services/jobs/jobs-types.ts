@@ -77,23 +77,10 @@ export interface JobQuery {
 }
 
 /**
- * The one account that may import jobs and start a scan. The API checks the same name on
- * every call; the page uses it only to say, in a tooltip, why a button does nothing.
+ * The one account that may import jobs. The API checks the same name on every call; the page
+ * uses it only to say, in a tooltip, why the button does nothing.
  */
 export const JOBS_OWNER_USERNAME = "synasapmob";
-
-export type JobScanState = "idle" | "requested" | "running";
-
-/** Whether a scan of every source is waiting for the crawler or running. */
-export interface JobScan {
-  state: JobScanState;
-  /** What asked for the scan that is waiting or running: the button (`manual`) or the hour (`hourly`). */
-  kind: "manual" | "hourly" | null;
-  requestedAt: string | null;
-  startedAt: string | null;
-  /** When the last scan that worked ended. */
-  lastFinishedAt: string | null;
-}
 
 /** One job of a `jobs.csv` or `jobs.json` of the job crawler tool, as the import takes it. */
 export interface JobImportRow {

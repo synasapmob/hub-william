@@ -108,7 +108,7 @@ export default function JobsBoard() {
         </header>
 
         <div className="sticky top-0 z-10 border-y border-slate-200/80 bg-card/95 px-5 py-2.5 backdrop-blur-md sm:px-6">
-          <Flex className="justify-between">
+          <Flex className="justify-between items-start">
             <div className="space-y-4">
               <Flex className="flex-wrap items-center gap-2">
                 <JobsFilters

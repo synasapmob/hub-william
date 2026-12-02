@@ -16,13 +16,28 @@ use chrono::{NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::core::{ApiError, AppState};
+use crate::{
+    api::auth::authenticated_username,
+    core::{ApiError, AppState},
+};
 
 use super::{
     database_error,
     ingest::{IngestJob, MAX_JOBS, NormalizedJob, is_word, normalize_job, store_jobs},
-    scans::require_owner,
 };
+
+/// The one account that may import jobs. The API checks it on every call, so hiding the button
+/// in the page is only a courtesy.
+const OWNER_USERNAME: &str = "synasapmob";
+
+/// Only the owner: not signed in is `401`, anyone else `403`.
+async fn require_owner(state: &AppState, jar: &CookieJar) -> Result<(), ApiError> {
+    if authenticated_username(state, jar).await? == OWNER_USERNAME {
+        Ok(())
+    } else {
+        Err(ApiError::Forbidden)
+    }
+}
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct ImportRequest {

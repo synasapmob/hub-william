@@ -763,24 +763,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/jobs/scan": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Say whether a scan is waiting or running (the owner only) */
-    get: operations["get_scan"];
-    put?: never;
-    /** Ask for a scan of every source now (the owner only) */
-    post: operations["request_scan"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   "/organization-invitations": {
     parameters: {
       query?: never;
@@ -1882,21 +1864,6 @@ export interface components {
       url: string;
       /** @description `Remote` or `Hybrid` when the site says so, else empty. */
       work_model: string;
-    };
-    JobScanStatus: {
-      /** @description What asked for the scan that is waiting or running: `manual` (the button) or `hourly`. */
-      kind?: string | null;
-      /**
-       * Format: date-time
-       * @description When the last scan that worked ended.
-       */
-      last_finished_at?: string | null;
-      /** Format: date-time */
-      requested_at?: string | null;
-      /** Format: date-time */
-      started_at?: string | null;
-      /** @description `idle`, `requested` (waiting for the crawler, which looks every few minutes) or `running`. */
-      state: string;
     };
     JobSourceStatus: {
       /**
@@ -5274,100 +5241,6 @@ export interface operations {
       };
       /** @description Nothing to import, or more than 10000 jobs */
       422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorResponse"];
-        };
-      };
-    };
-  };
-  get_scan: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Whether a scan is waiting or running, and when the last one ended */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["JobScanStatus"];
-        };
-      };
-      /** @description Not signed in */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorResponse"];
-        };
-      };
-      /** @description Signed in, but not the owner */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorResponse"];
-        };
-      };
-    };
-  };
-  request_scan: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description The scan is requested; the crawler starts it the next time it looks */
-      202: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["JobScanStatus"];
-        };
-      };
-      /** @description Not signed in */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorResponse"];
-        };
-      };
-      /** @description Signed in, but not the owner */
-      403: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorResponse"];
-        };
-      };
-      /** @description A scan is already waiting or running */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorResponse"];
-        };
-      };
-      /** @description More than 3 presses in a minute; `Retry-After` says when to try again */
-      429: {
         headers: {
           [name: string]: unknown;
         };
