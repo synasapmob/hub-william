@@ -67,6 +67,21 @@ class GatewayProxyTest(unittest.TestCase):
         self.assertIn("proxy_read_timeout 300s;", body)
         self.assertIn("proxy_pass $api_internal_url;", body)
 
+    def test_install_script_is_proxied_to_api_with_public_origin_headers(self):
+        document = NGINX_CONFIG.read_text(encoding="utf-8")
+        installer = re.search(
+            r"location = /install\.sh \{(?P<body>.*?)\n    \}",
+            document,
+            re.DOTALL,
+        )
+
+        self.assertIsNotNone(installer)
+        body = installer.group("body")
+        self.assertIn("proxy_pass $api_internal_url;", body)
+        self.assertIn("proxy_set_header Host $http_host;", body)
+        self.assertIn("proxy_set_header X-Forwarded-Proto $scheme;", body)
+        self.assertIn('proxy_set_header X-Gateway-Base-Path "/api";', body)
+
 
 class DashboardProxyTest(unittest.TestCase):
     def test_internal_routes_are_not_reachable_from_the_public_side(self):

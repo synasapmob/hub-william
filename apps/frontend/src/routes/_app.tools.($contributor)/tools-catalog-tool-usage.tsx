@@ -1,7 +1,15 @@
+import { useState } from "react";
+import { Check, ChevronDown } from "lucide-react";
 import { tv } from "tailwind-variants";
 
 import CopyBlock from "@/components/copy-block";
 import CopyCommand from "@/components/copy-command";
+import Flex from "@/components/ui/flex";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { catalogService } from "@/services/catalog/catalog-service";
 import type { CatalogCollection } from "@/services/catalog/catalog-types";
 import {
@@ -10,8 +18,6 @@ import {
   gatewayInstallCommand,
   resolveGatewayOrigin,
 } from "@/utils/utils.gateway-config";
-import { openCodeInstallCommand } from "@/utils/utils.opencode-config";
-import { ompInstallCommand } from "@/utils/utils.omp-config";
 import useSiteOrigin from "@/utils/utils.site-origin";
 
 const toolUsage = tv({
@@ -24,31 +30,119 @@ const toolUsage = tv({
   },
 });
 
+const manualOption = tv({
+  base: "flex w-full items-center justify-between gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden",
+  variants: {
+    selected: {
+      true: "bg-slate-100 font-medium text-foreground",
+      false: "text-muted-foreground hover:bg-slate-50 hover:text-foreground",
+    },
+  },
+});
+
 interface ToolsCatalogToolUsageProps {
   collection: CatalogCollection;
 }
 
 function gatewayCommand(origin: string) {
   return gatewayInstallCommand({
-    gatewayOrigin: resolveGatewayOrigin(origin),
     installerUrl: catalogService.gatewayInstallerUrl(origin),
-  });
-}
-
-function openCodeCommand(origin: string) {
-  return openCodeInstallCommand({
-    gatewayOrigin: resolveGatewayOrigin(origin),
-    installerUrl: catalogService.openCodeInstallerUrl(origin),
     includeKey: true,
   });
 }
 
-function ompCommand(origin: string) {
-  return ompInstallCommand({
-    gatewayOrigin: resolveGatewayOrigin(origin),
-    installerUrl: catalogService.ompInstallerUrl(origin),
-    includeKey: true,
-  });
+function GatewayToolUsage({ siteOrigin }: { siteOrigin: string }) {
+  const { container, section, label, description } = toolUsage();
+  const configs = gatewayAgentConfigs(resolveGatewayOrigin(siteOrigin));
+  const [selectedAgent, setSelectedAgent] = useState(configs[0]?.agent);
+  const [open, setOpen] = useState(false);
+
+  const activeConfig =
+    configs.find((config) => config.agent === selectedAgent) ?? configs[0];
+
+  return (
+    <div className={container()}>
+      <div className={section()}>
+        <p className={label()}>Interactive install</p>
+
+        <p className={description()}>
+          Auto-detects Codex, Claude Code, Antigravity, Grok, OpenCode, and OMP.
+          Use Space to toggle clients, Left/Right to switch install or
+          uninstall, A for all, Enter to apply (or omit the key argument to
+          paste it hidden), and Escape to exit.
+        </p>
+
+        <CopyCommand command={gatewayCommand(siteOrigin)} />
+      </div>
+
+      {activeConfig ? (
+        <div className={section()}>
+          <Flex className="items-center justify-between gap-3">
+            <p className={label()}>Manual config</p>
+
+            <Popover open={open} onOpenChange={setOpen}>
+              <PopoverTrigger asChild>
+                <button
+                  type="button"
+                  className="flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2.5 py-1 font-mono text-[11px] font-semibold tracking-wider text-zinc-700 uppercase transition-colors hover:bg-zinc-50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
+                >
+                  {activeConfig.label}
+                  <ChevronDown aria-hidden="true" className="size-3.5" />
+                </button>
+              </PopoverTrigger>
+
+              <PopoverContent align="end" className="w-64 p-1.5">
+                {configs.map((config) => {
+                  const selected = config.agent === activeConfig.agent;
+
+                  return (
+                    <button
+                      type="button"
+                      key={config.agent}
+                      onClick={() => {
+                        setSelectedAgent(config.agent);
+                        setOpen(false);
+                      }}
+                      className={manualOption({ selected })}
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-mono text-xs uppercase">
+                          {config.label}
+                        </span>
+
+                        <span className="block truncate font-mono text-[10px] text-muted-foreground">
+                          {config.path}
+                        </span>
+                      </span>
+
+                      {selected ? (
+                        <Check
+                          aria-hidden="true"
+                          className="size-3.5 shrink-0 text-indigo-600"
+                        />
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </PopoverContent>
+            </Popover>
+          </Flex>
+
+          <p className={description()}>
+            Already have a gateway key? Paste the block below into your agent
+            file, replacing <code>{GATEWAY_KEY_PLACEHOLDER}</code>, then restart
+            the CLI.
+          </p>
+
+          <p className={description()}>
+            <code>{activeConfig.path}</code> · {activeConfig.protocol}
+          </p>
+
+          <CopyBlock source={activeConfig.source} />
+        </div>
+      ) : null}
+    </div>
+  );
 }
 
 /** Install commands, and for the gateway the config those commands write. */
@@ -188,117 +282,7 @@ export default function ToolsCatalogToolUsage({
   }
 
   if (collection.id === "gateway") {
-    const configs = gatewayAgentConfigs(resolveGatewayOrigin(siteOrigin));
-
-    return (
-      <div className={container()}>
-        <div className={section()}>
-          <p className={label()}>Interactive install</p>
-
-          <p className={description()}>
-            The installer asks for your Hub key in a hidden prompt. The picker
-            starts with Codex, Claude Code, Antigravity, and Grok selected;
-            Space toggles, Enter injects into the selected configs, Escape exits
-            without changes.
-          </p>
-
-          <CopyCommand command={gatewayCommand(siteOrigin)} />
-        </div>
-
-        <div className={section()}>
-          <p className={label()}>Manual config</p>
-
-          <p className={description()}>
-            Already have a gateway key? Paste the matching block into the agent
-            file, replacing <code>{GATEWAY_KEY_PLACEHOLDER}</code>, then restart
-            the CLI.
-          </p>
-        </div>
-
-        {configs.map((config) => (
-          <div className={section()} key={config.agent}>
-            <p className={label()}>{config.label}</p>
-
-            <p className={description()}>
-              <code>{config.path}</code> · {config.protocol}
-            </p>
-
-            <CopyBlock source={config.source} />
-          </div>
-        ))}
-      </div>
-    );
-  }
-
-  if (collection.id === "opencode") {
-    return (
-      <div className={container()}>
-        <div className={section()}>
-          <p className={label()}>Pass a key explicitly</p>
-
-          <p className={description()}>
-            Replace <code>{GATEWAY_KEY_PLACEHOLDER}</code> before running this
-            command. A key passed on the command line may remain in shell
-            history.
-          </p>
-
-          <CopyCommand command={openCodeCommand(siteOrigin)} />
-        </div>
-
-        <div className={section()}>
-          <p className={label()}>Use in OpenCode</p>
-
-          <p className={description()}>
-            Start <code>opencode</code>, use <code>/models</code> to switch
-            provider or model, and use the native <code>/variants</code> picker
-            for reasoning effort. Supported models default to medium effort. AGY
-            models whose effort is part of the model ID stay selectable in{" "}
-            <code>/models</code>.
-          </p>
-        </div>
-
-        <div className={section()}>
-          <p className={description()}>
-            Upstream provider credentials stay encrypted on Hub William.
-          </p>
-        </div>
-      </div>
-    );
-  }
-
-  if (collection.id === "omp") {
-    return (
-      <div className={container()}>
-        <div className={section()}>
-          <p className={label()}>Pass a key explicitly</p>
-
-          <p className={description()}>
-            Replace <code>{GATEWAY_KEY_PLACEHOLDER}</code> before running this
-            command. A key passed on the command line may remain in shell
-            history.
-          </p>
-
-          <CopyCommand command={ompCommand(siteOrigin)} />
-        </div>
-
-        <div className={section()}>
-          <p className={label()}>Use in OMP</p>
-
-          <p className={description()}>
-            Start <code>omp</code> and use <code>/model</code> to switch between
-            the installed Hub providers and models. Re-run the command when a
-            connected provider&rsquo;s live catalogue changes.
-          </p>
-        </div>
-
-        <div className={section()}>
-          <p className={description()}>
-            The installer preserves providers outside its marked block and keeps
-            upstream credentials encrypted on Hub William.
-          </p>
-        </div>
-      </div>
-    );
+    return <GatewayToolUsage siteOrigin={siteOrigin} />;
   }
 
   return null;

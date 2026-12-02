@@ -195,7 +195,7 @@ class CatalogService {
   }
 
   gatewayInstallerUrl(origin?: string) {
-    return siteAssetUrl("gateway.py", origin);
+    return siteAssetUrl("install.sh", origin);
   }
 
   openCodeInstallerUrl(origin?: string) {

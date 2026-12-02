@@ -1,9 +1,56 @@
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { defineConfig, loadEnv } from "vite";
+import { defineConfig, loadEnv, type Plugin } from "vite";
 import { reactRouter } from "@react-router/dev/vite";
 import tailwindcss from "@tailwindcss/vite";
 
 import { catalogEndpoint } from "./scripts/vite/catalog-endpoint.ts";
+
+const INSTALL_SCRIPT_PATH = fileURLToPath(
+  new URL("../api/src/api/gateway/install.sh", import.meta.url),
+);
+
+function localInstallScriptPlugin(devApiTarget?: string): Plugin {
+  const serveLocalInstallScript = (
+    req: { url?: string },
+    res: {
+      statusCode: number;
+      setHeader: (name: string, value: string) => void;
+      end: (body: string) => void;
+    },
+    next: () => void,
+  ) => {
+    if (req.url?.split("?")[0] !== "/install.sh") {
+      next();
+      return;
+    }
+    const baseUrl = (
+      process.env.VITE_API_BASE_URL ?? "http://localhost:8080"
+    ).replace(/\/$/, "");
+    const script = readFileSync(INSTALL_SCRIPT_PATH, "utf8").replace(
+      "__HUB_WILLIAM_BASE_URL__",
+      baseUrl,
+    );
+    res.statusCode = 200;
+    res.setHeader("Content-Type", "text/plain; charset=utf-8");
+    res.setHeader("Cache-Control", "no-store");
+    res.end(script);
+  };
+
+  return {
+    name: "hub-william-local-install-script",
+    configureServer(server) {
+      if (!devApiTarget) {
+        server.middlewares.use(serveLocalInstallScript);
+      }
+    },
+    configurePreviewServer(server) {
+      if (!devApiTarget) {
+        server.middlewares.use(serveLocalInstallScript);
+      }
+    },
+  };
+}
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
@@ -18,11 +65,20 @@ export default defineConfig(({ mode }) => {
     // sub-path. It has to match `basename` in react-router.config.ts, or the
     // router and the asset URLs disagree about where the site lives.
     base: process.env.VITE_BASE_PATH ?? "/",
-    plugins: [tailwindcss(), reactRouter(), catalogEndpoint()],
+    plugins: [
+      tailwindcss(),
+      reactRouter(),
+      catalogEndpoint(),
+      localInstallScriptPlugin(devApiTarget),
+    ],
     server: {
       host: "127.0.0.1",
       proxy: devApiTarget
         ? {
+            "/install.sh": {
+              target: devApiTarget,
+              changeOrigin: true,
+            },
             "/api": {
               target: devApiTarget,
               changeOrigin: true,

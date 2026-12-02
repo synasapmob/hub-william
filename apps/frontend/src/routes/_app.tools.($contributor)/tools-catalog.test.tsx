@@ -23,20 +23,16 @@ describe("ToolsCatalog", () => {
   it("renders one flat node per functional collection", () => {
     renderTools();
 
-    for (const name of [
-      "GATEWAY",
-      "OPENCODE",
-      "OMP",
-      "DOWNLOAD REEL",
-      "AUDIO TO TEXT",
-    ]) {
+    for (const name of ["GATEWAY", "DOWNLOAD REEL", "AUDIO TO TEXT"]) {
       expect(
         screen.getByRole("button", { name: new RegExp(name) }),
       ).toBeVisible();
     }
 
     expect(
-      screen.queryByRole("button", { name: /DOCUMENTS|MCP|LIBRARIES|HARNESS/ }),
+      screen.queryByRole("button", {
+        name: /DOCUMENTS|MCP|LIBRARIES|HARNESS|OPENCODE|OMP/,
+      }),
     ).toBeNull();
   });
 
@@ -104,65 +100,69 @@ describe("ToolsCatalog", () => {
 
     await user.type(
       screen.getByRole("searchbox", { name: "Search the catalogue" }),
-      "opencode.md",
+      "gateway.md",
     );
 
-    expect(screen.getByRole("button", { name: /OPENCODE/ })).toBeVisible();
-    expect(screen.queryByRole("button", { name: /GATEWAY/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: /OMP/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /GATEWAY/ })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /DOWNLOAD REEL/ })).toBeNull();
   });
 
-  it("shows Codex, Claude, AGY, and Grok config on the gateway tool sheet", () => {
+  it("defaults Manual config to Codex and switches clients through a popover on the gateway tool sheet", async () => {
+    const user = userEvent.setup();
     renderTools("/tools?node=gateway");
 
     expect(screen.getByRole("heading", { name: "Gateway" })).toBeVisible();
     expect(
       screen.getByRole("heading", { name: "How to install and use" }),
     ).toBeVisible();
+    expect(screen.getAllByText(/install\.sh \| bash/)).toHaveLength(1);
+    expect(
+      screen.getByText(/install\.sh \| bash -s -- 'YOUR_GATEWAY_KEY'/),
+    ).toBeVisible();
+    expect(
+      screen.getByText(
+        /Auto-detects Codex, Claude Code, Antigravity, Grok, OpenCode, and OMP/,
+      ),
+    ).toBeVisible();
+
+    // Only the active config (Codex by default) is rendered until switched.
     expect(
       screen.getByText("~/.codex/config.toml", { exact: false }),
     ).toBeVisible();
     expect(screen.getByText(/model_provider = "hub-william"/)).toBeVisible();
     expect(screen.getByText(/experimental_bearer_token/)).toBeVisible();
+    expect(screen.queryByText(/ANTHROPIC_BASE_URL/)).toBeNull();
+    expect(screen.queryByText(/GOOGLE_GEMINI_BASE_URL/)).toBeNull();
+    expect(screen.queryByText(/\[model\.grok-build\]/)).toBeNull();
+
+    // Switch to Claude Code via the Manual config popover.
+    await user.click(screen.getByRole("button", { name: "Codex" }));
+    await user.click(screen.getByRole("button", { name: /Claude Code/ }));
+
     expect(screen.getByText(/ANTHROPIC_BASE_URL/)).toBeVisible();
+    expect(screen.queryByText(/model_provider = "hub-william"/)).toBeNull();
+
+    // Switch to Antigravity (AGY) environment via the popover.
+    await user.click(screen.getByRole("button", { name: "Claude Code" }));
+    await user.click(
+      screen.getByRole("button", { name: /Antigravity \(AGY\) environment/ }),
+    );
+
     expect(screen.getByText(/GOOGLE_GEMINI_BASE_URL/)).toBeVisible();
     expect(screen.getByText(/GEMINI_API_KEY/)).toBeVisible();
+
+    // Switch to Grok via the popover.
+    await user.click(
+      screen.getByRole("button", { name: "Antigravity (AGY) environment" }),
+    );
+    await user.click(screen.getByRole("button", { name: /Grok/ }));
+
     expect(screen.getByText(/\[model\.grok-build\]/)).toBeVisible();
-    expect(screen.getByText(/python3 - --url=/)).toBeVisible();
-    expect(screen.getByText(/Hub key in a hidden prompt/)).toBeVisible();
   });
 
-  it("shows the OpenCode installer and native model controls", () => {
+  it("does not open removed opencode or omp tool sheets", () => {
     renderTools("/tools?node=opencode");
-
-    expect(screen.getByRole("heading", { name: "OpenCode" })).toBeVisible();
-    // One suggested command, with the key passed explicitly.
-    expect(screen.getAllByText(/opencode\.py.*--url=/)).toHaveLength(1);
-    expect(
-      screen.getByText(/opencode\.py.*--url=.*--key=YOUR_GATEWAY_KEY/),
-    ).toBeVisible();
-    expect(screen.getByText("Pass a key explicitly")).toBeVisible();
-    expect(
-      screen.queryByText("Install all live providers"),
-    ).not.toBeInTheDocument();
-    expect(screen.getAllByText("/models", { exact: true })).not.toHaveLength(0);
-    expect(screen.getByText("/variants", { exact: true })).toBeVisible();
-  });
-
-  it("shows the OMP installer and native model picker", () => {
-    renderTools("/tools?node=omp");
-
-    expect(screen.getByRole("heading", { name: "OMP" })).toBeVisible();
-    // One suggested command, with the key passed explicitly.
-    expect(screen.getAllByText(/omp\.py.*--url=/)).toHaveLength(1);
-    expect(
-      screen.getByText(/omp\.py.*--url=.*--key=YOUR_GATEWAY_KEY/),
-    ).toBeVisible();
-    expect(screen.getByText("Pass a key explicitly")).toBeVisible();
-    expect(
-      screen.queryByText("Install all live providers"),
-    ).not.toBeInTheDocument();
-    expect(screen.getByText("/model", { exact: true })).toBeVisible();
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("finds DOWNLOAD REEL and copies a curl command with platform and URL options", async () => {
