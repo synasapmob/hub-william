@@ -204,15 +204,21 @@ def artifacts(catalogue):
 
     for client in ("opencode", "omp", "gateway"):
         filename = "apps/frontend/public/" + client + ".py"
+        by_id = {p["id"]: p for p in providers}
+        managed_ids = tuple([p["hub_id"] for p in providers] + catalogue["retired_hub_ids"])
+        default_providers = [by_id[pid]["catalogue_key"] for pid in catalogue["opencode_default_providers"]]
         if client == "gateway":
             data = {p["native_cli"]["id"]: p["native_cli"] for p in providers if "native_cli" in p}
             body = embedded_json("NATIVE_CLIENTS", data)
+            body += "\n" + embedded_json("OPENCODE_CATALOGUE", installer_data(catalogue, "opencode"))
+            body += "\n" + embedded_json("OMP_CATALOGUE", installer_data(catalogue, "omp"))
+            body += "\nMANAGED_PROVIDER_IDS = " + repr(managed_ids)
+            body += "\nOPENCODE_DEFAULT_PROVIDERS = " + repr(default_providers)
         else:
             body = embedded_json("PROVIDER_CATALOGUE", installer_data(catalogue, client))
-            body += '\nMANAGED_PROVIDER_IDS = ' + repr(tuple([p["hub_id"] for p in providers] + catalogue["retired_hub_ids"]))
+            body += "\nMANAGED_PROVIDER_IDS = " + repr(managed_ids)
             if client == "opencode":
-                by_id = {p["id"]: p for p in providers}
-                body += '\nDEFAULT_PROVIDERS = ' + repr([by_id[pid]["catalogue_key"] for pid in catalogue["opencode_default_providers"]])
+                body += "\nDEFAULT_PROVIDERS = " + repr(default_providers)
         text = (ROOT / filename).read_text()
         yield filename, replace_block(text, "# provider-catalogue: begin (generated)", "# provider-catalogue: end", body)
 

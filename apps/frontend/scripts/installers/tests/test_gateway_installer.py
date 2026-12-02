@@ -118,27 +118,54 @@ class GatewayInstallerTest(unittest.TestCase):
             def fileno(self):
                 return 42
 
+            def isatty(self):
+                return False
+
             def flush(self):
                 return None
 
             def write(self, value):
                 self.output += value
 
+        # Seed configured (codex) and detected (opencode) clients in isolated home.
+        self.write(
+            ".codex/config.toml",
+            'model_provider = "hub-william"\n[model_providers.hub-william]\nname = "Hub William"\n',
+        )
+        os.makedirs(os.path.join(self.home.name, ".config", "opencode"), exist_ok=True)
+
         def choose(keys):
             terminal = Terminal()
             with mock.patch.object(
+                gateway.shutil, "which", return_value=None
+            ), mock.patch.object(
                 gateway.termios, "tcgetattr", return_value=[]
-            ), mock.patch.object(gateway.termios, "tcsetattr"), mock.patch.object(
+            ), mock.patch.object(
+                gateway.termios, "tcsetattr"
+            ), mock.patch.object(
                 gateway.tty, "setcbreak"
             ), mock.patch.object(
                 gateway, "_read_key", side_effect=keys
             ):
-                result = gateway.choose_agents(terminal)
+                result = gateway.choose_agents(terminal, home=self.home.name)
+            self.assertIn("Hub William configured", terminal.output)
+            self.assertIn("Detected", terminal.output)
+            self.assertIn("Not detected", terminal.output)
             self.assertIn("↑/↓ move", terminal.output)
             return result
 
+        # Order: codex (configured), opencode (detected), then not-detected (claude, agy, grok, omp).
+        # Down to opencode (unchecked with space) -> only codex remains.
+        self.assertEqual(choose(["down", "space", "enter"]), ["codex"])
+        # Down twice to claude (not detected) and space to toggle it on -> codex, claude, opencode.
         self.assertEqual(
-            choose(["down", "space", "enter"]), ["codex", "agy", "grok"]
+            choose(["down", "down", "space", "enter"]),
+            ["codex", "claude", "opencode"],
+        )
+        # Toggle uninstall mode on codex with left/right arrow.
+        self.assertEqual(
+            choose(["toggle_mode", "enter"]),
+            [("codex", "remove"), ("opencode", "install")],
         )
         self.assertIsNone(choose(["escape"]))
 
@@ -147,11 +174,127 @@ class GatewayInstallerTest(unittest.TestCase):
         try:
             os.write(write_fd, b"\x1b[B")
             self.assertEqual(gateway._read_key(read_fd), "down")
+            os.write(write_fd, b"\x1b[C")
+            self.assertEqual(gateway._read_key(read_fd), "toggle_mode")
             os.write(write_fd, b"\x1b")
             self.assertEqual(gateway._read_key(read_fd), "escape")
         finally:
             os.close(read_fd)
             os.close(write_fd)
+
+    def test_unified_install_configures_codex_opencode_and_omp_in_one_run(self):
+        terminal = io.StringIO()
+        args = gateway.parse_args(
+            ["--url=https://gateway.example.com", "--tool=codex,opencode,omp"]
+        )
+
+        def models(_url, _key, spec):
+            if spec["id"] == "chatgpt":
+                return [{"id": "gpt-6-sol"}]
+            return []
+
+        with mock.patch.object(
+            gateway.getpass, "getpass", return_value="hw_live_test-install-key"
+        ) as prompt, mock.patch.object(
+            gateway, "_gateway_models", side_effect=models
+        ) as gateway_models, mock.patch.object(
+            gateway, "_codex_models", return_value=[]
+        ):
+            self.assertEqual(gateway.install(terminal, args, home=self.home.name), 0)
+
+        prompt.assert_called_once_with("Hub William API key: ", stream=terminal)
+        # Shared discovery runs once across opencode + omp (6 providers, not 12).
+        self.assertEqual(gateway_models.call_count, len(gateway.OPENCODE_CATALOGUE))
+
+        codex_text = Path(self.home.name, ".codex/config.toml").read_text(encoding="utf-8")
+        self.assertIn("[model_providers.hub-william]", codex_text)
+
+        opencode_doc = json.loads(
+            Path(self.home.name, ".config/opencode/opencode.json").read_text(encoding="utf-8")
+        )
+        self.assertIn("hub-codex", opencode_doc["provider"])
+        self.assertEqual(opencode_doc["model"], "hub-codex/gpt-6-sol")
+
+        omp_text = Path(self.home.name, ".omp/agent/models.yml").read_text(encoding="utf-8")
+        self.assertIn("hub-codex:", omp_text)
+        self.assertIn("gpt-6-sol", omp_text)
+
+    def test_remove_mode_strips_hub_config_without_prompting_for_key(self):
+        self.write(
+            ".codex/config.toml",
+            'model_provider = "hub-william"\n'
+            'model = "gpt-existing"\n\n'
+            "[model_providers.hub-william]\n"
+            'name = "Hub William"\n'
+            'base_url = "https://gateway.example.com/gateway/openai/v1"\n'
+            'experimental_bearer_token = "hw_secret"\n'
+            'wire_api = "responses"\n',
+        )
+        self.write(
+            ".config/opencode/opencode.json",
+            json.dumps(
+                {
+                    "model": "hub-codex/gpt-6-sol",
+                    "provider": {
+                        "hub-codex": {"models": {"gpt-6-sol": {}}},
+                        "personal": {"npm": "custom"},
+                    },
+                }
+            ),
+        )
+        self.write(
+            ".omp/agent/models.yml",
+            "providers:\n"
+            "  personal:\n"
+            "    auth: none\n"
+            "  # hub-william: providers begin\n"
+            "  hub-codex:\n"
+            "    baseUrl: \"https://gateway.example.com/gateway/openai/v1\"\n"
+            "  # hub-william: providers end\n",
+        )
+
+        terminal = io.StringIO()
+        args = gateway.parse_args(
+            ["--url=https://gateway.example.com", "--tool=codex,opencode,omp", "--remove"]
+        )
+        with mock.patch.object(gateway.getpass, "getpass") as prompt:
+            self.assertEqual(gateway.install(terminal, args, home=self.home.name), 0)
+
+        prompt.assert_not_called()
+        codex_text = Path(self.home.name, ".codex/config.toml").read_text(encoding="utf-8")
+        self.assertNotIn("hub-william", codex_text)
+        self.assertIn('model = "gpt-existing"', codex_text)
+
+        opencode_doc = json.loads(
+            Path(self.home.name, ".config/opencode/opencode.json").read_text(encoding="utf-8")
+        )
+        self.assertNotIn("hub-codex", opencode_doc["provider"])
+        self.assertIn("personal", opencode_doc["provider"])
+        self.assertNotIn("model", opencode_doc)
+
+        omp_text = Path(self.home.name, ".omp/agent/models.yml").read_text(encoding="utf-8")
+        self.assertNotIn("hub-codex", omp_text)
+        self.assertIn("personal:", omp_text)
+
+    def test_one_client_error_does_not_block_other_clients(self):
+        self.write(".omp/agent/models.json", "{}")
+        terminal = io.StringIO()
+        args = gateway.parse_args(
+            [
+                "--url=https://gateway.example.com",
+                "--key=hw_live_test-install-key",
+                "--tool=codex,omp",
+            ]
+        )
+        with mock.patch.object(
+            gateway, "_gateway_models", return_value=[{"id": "gpt-6-sol"}]
+        ):
+            exit_code = gateway.install(terminal, args, home=self.home.name)
+
+        self.assertEqual(exit_code, 1)
+        self.assertIn("codex      installed", terminal.getvalue())
+        self.assertIn("omp        error", terminal.getvalue())
+        self.assertTrue(os.path.isfile(os.path.join(self.home.name, ".codex/config.toml")))
 
     def test_enter_flow_prompts_once_and_writes_the_key_to_selected_configs(self):
         destination = os.path.join(self.home.name, "config.toml")

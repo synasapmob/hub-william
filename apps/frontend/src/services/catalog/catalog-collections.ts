@@ -20,7 +20,7 @@ const COLLECTION_PRESENTATION: Record<string, CatalogCollectionPresentation> = {
   gateway: {
     label: "Gateway",
     summary:
-      "Point Codex, Claude Code, Antigravity and Grok at Hub William with one installer, or paste the config yourself.",
+      "Point your coding CLIs at Hub William with one installer, or paste the config yourself.",
   },
   opencode: {
     label: "OpenCode",

@@ -112,24 +112,55 @@ describe("ToolsCatalog", () => {
     expect(screen.queryByRole("button", { name: /OMP/ })).toBeNull();
   });
 
-  it("shows Codex, Claude, AGY, and Grok config on the gateway tool sheet", () => {
+  it("defaults Manual config to Codex and switches clients through a popover on the gateway tool sheet", async () => {
+    const user = userEvent.setup();
     renderTools("/tools?node=gateway");
 
     expect(screen.getByRole("heading", { name: "Gateway" })).toBeVisible();
     expect(
       screen.getByRole("heading", { name: "How to install and use" }),
     ).toBeVisible();
+    expect(screen.getByText(/python3 - --url=/)).toBeVisible();
+    expect(screen.getByText(/Hub key in a hidden prompt/)).toBeVisible();
+    expect(
+      screen.getByText(
+        /Auto-detects Codex, Claude Code, Antigravity, Grok, OpenCode, and OMP/,
+      ),
+    ).toBeVisible();
+
+    // Only the active config (Codex by default) is rendered until switched.
     expect(
       screen.getByText("~/.codex/config.toml", { exact: false }),
     ).toBeVisible();
     expect(screen.getByText(/model_provider = "hub-william"/)).toBeVisible();
     expect(screen.getByText(/experimental_bearer_token/)).toBeVisible();
+    expect(screen.queryByText(/ANTHROPIC_BASE_URL/)).toBeNull();
+    expect(screen.queryByText(/GOOGLE_GEMINI_BASE_URL/)).toBeNull();
+    expect(screen.queryByText(/\[model\.grok-build\]/)).toBeNull();
+
+    // Switch to Claude Code via the Manual config popover.
+    await user.click(screen.getByRole("button", { name: "Codex" }));
+    await user.click(screen.getByRole("button", { name: /Claude Code/ }));
+
     expect(screen.getByText(/ANTHROPIC_BASE_URL/)).toBeVisible();
+    expect(screen.queryByText(/model_provider = "hub-william"/)).toBeNull();
+
+    // Switch to Antigravity (AGY) environment via the popover.
+    await user.click(screen.getByRole("button", { name: "Claude Code" }));
+    await user.click(
+      screen.getByRole("button", { name: /Antigravity \(AGY\) environment/ }),
+    );
+
     expect(screen.getByText(/GOOGLE_GEMINI_BASE_URL/)).toBeVisible();
     expect(screen.getByText(/GEMINI_API_KEY/)).toBeVisible();
+
+    // Switch to Grok via the popover.
+    await user.click(
+      screen.getByRole("button", { name: "Antigravity (AGY) environment" }),
+    );
+    await user.click(screen.getByRole("button", { name: /Grok/ }));
+
     expect(screen.getByText(/\[model\.grok-build\]/)).toBeVisible();
-    expect(screen.getByText(/python3 - --url=/)).toBeVisible();
-    expect(screen.getByText(/Hub key in a hidden prompt/)).toBeVisible();
   });
 
   it("shows the OpenCode installer and native model controls", () => {
