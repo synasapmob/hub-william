@@ -1,6 +1,6 @@
 # Agent gateway installer
 
-Connect Codex, Claude Code, Antigravity (AGY), and Grok to a Hub William gateway key without
+Connect Codex, Claude Code, Antigravity (AGY), Grok, OpenCode, and OMP to a Hub William gateway key without
 replacing the rest of their machine configuration.
 
 Create the key once on `/agents`. After that, either run the installer or paste
@@ -9,21 +9,32 @@ it loads the new upstream.
 
 ## Interactive install
 
-The public bootstrap is a Python file, a standalone Python installer: curl pipes
-it into `python3 -`, and flags after `-` belong to the installer, not to curl.
+The server generates `install.sh` with the Hub William gateway URL already
+baked in, so you do not need to pass `--url`:
 
 ```bash
-curl -fsSL https://<hub-william-origin>/gateway.py | python3 - --url=https://<hub-william-origin>/api
+curl -fsSL https://<hub-william-origin>/install.sh | bash -s -- 'YOUR_GATEWAY_KEY'
 ```
 
-Local development uses `--url=http://localhost:8080`. Copy the filled command
-from `/tools?node=gateway` so the origin matches the site you are using.
+Omit `-s -- 'YOUR_GATEWAY_KEY'` to enter your key in a hidden prompt instead so
+it stays out of shell history:
 
-The picker starts with Codex, Claude Code, Antigravity, and Grok selected. Use the up and
-down arrows to move, Space to toggle `[x]`, Enter to inject the key into only
-those configs, or Escape to quit without writing. The installer asks for your
-key with a hidden prompt after the selection. When `--key` is supplied explicitly,
-Enter does not ask again.
+```bash
+curl -fsSL https://<hub-william-origin>/install.sh | bash
+```
+
+Copy the command from `/tools?node=gateway` so the origin matches the site you
+are using.
+
+The installer auto-detects installed tools on your machine and groups them into
+**Hub William configured**, **Detected**, and **Not detected** (pre-selecting
+configured and detected clients). Use `↑/↓` to move, `Space` to toggle `[x]`,
+`←/→` to switch between install/refresh and uninstall, `a` to toggle all/none,
+`Enter` to apply to the selected clients, or `Escape` to quit without writing.
+When installing or refreshing without an inline key, the installer asks for your
+key once in a hidden prompt after the selection. You can also pass
+`--tool codex,opencode` (or `--tool all`), `--yes`, or `--remove` for
+non-interactive runs.
 
 `--key` is visible in your shell history; the hidden prompt exists for that
 reason. Existing configuration files receive a one-time `.hub-william.bak`
@@ -37,6 +48,8 @@ backup. The live files are written atomically with owner-only permissions.
 | Claude Code | `~/.claude/settings.json` | Anthropic Messages |
 | Antigravity (AGY) | `~/.gemini/antigravity-cli/settings.json` and shell profile | Gemini native API via Google OAuth |
 | Grok | `~/.grok/config.toml` | OpenAI-compatible chat |
+| OpenCode | `~/.config/opencode/opencode.json` | Multi-provider live discovery (`@ai-sdk/*`) |
+| OMP | `~/.omp/agent/models.yml` | Multi-provider live discovery (`openai-responses`, `anthropic-messages`, `google-generative-ai`) |
 
 Enter the key shown once when you created it at the installer's hidden prompt.
 Replace `https://<hub-william-origin>/api` with the origin printed on the Tools

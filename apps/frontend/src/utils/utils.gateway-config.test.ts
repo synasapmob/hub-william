@@ -24,14 +24,22 @@ describe("resolveGatewayOrigin", () => {
 });
 
 describe("gatewayInstallCommand", () => {
-  it("pipes gateway.py into Python without placing the key in shell history", () => {
+  it("pipes install.sh into bash without placing the key in shell history", () => {
     expect(
       gatewayInstallCommand({
-        gatewayOrigin: "https://hub.example/api",
-        installerUrl: "https://hub.example/gateway.py",
+        installerUrl: "https://hub.example/install.sh",
+      }),
+    ).toBe("curl -fsSL https://hub.example/install.sh | bash");
+  });
+
+  it("appends the key placeholder as a positional argument when includeKey is enabled", () => {
+    expect(
+      gatewayInstallCommand({
+        installerUrl: "https://hub.example/install.sh",
+        includeKey: true,
       }),
     ).toBe(
-      "curl -fsSL https://hub.example/gateway.py | python3 - --url=https://hub.example/api",
+      `curl -fsSL https://hub.example/install.sh | bash -s -- '${GATEWAY_KEY_PLACEHOLDER}'`,
     );
   });
 });

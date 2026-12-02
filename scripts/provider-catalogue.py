@@ -37,6 +37,14 @@ def rust_variant(identifier):
     return "".join(part.capitalize() for part in re.split(r"[-_]", identifier))
 
 
+def bash_single_quoted(value):
+    return "'" + str(value).replace("'", "'\\''") + "'"
+
+
+def bash_array(name, values):
+    return name + "=(" + " ".join(bash_single_quoted(v) for v in values) + ")"
+
+
 def embedded_json(name, value):
     # Escape apostrophes as JSON Unicode sequences so metadata cannot terminate
     # the standalone Python script's triple-quoted string.
@@ -204,17 +212,57 @@ def artifacts(catalogue):
 
     for client in ("opencode", "omp", "gateway"):
         filename = "apps/frontend/public/" + client + ".py"
+        by_id = {p["id"]: p for p in providers}
+        managed_ids = tuple([p["hub_id"] for p in providers] + catalogue["retired_hub_ids"])
+        default_providers = [by_id[pid]["catalogue_key"] for pid in catalogue["opencode_default_providers"]]
         if client == "gateway":
             data = {p["native_cli"]["id"]: p["native_cli"] for p in providers if "native_cli" in p}
             body = embedded_json("NATIVE_CLIENTS", data)
+            body += "\n" + embedded_json("OPENCODE_CATALOGUE", installer_data(catalogue, "opencode"))
+            body += "\n" + embedded_json("OMP_CATALOGUE", installer_data(catalogue, "omp"))
+            body += "\nMANAGED_PROVIDER_IDS = " + repr(managed_ids)
+            body += "\nOPENCODE_DEFAULT_PROVIDERS = " + repr(default_providers)
         else:
             body = embedded_json("PROVIDER_CATALOGUE", installer_data(catalogue, client))
-            body += '\nMANAGED_PROVIDER_IDS = ' + repr(tuple([p["hub_id"] for p in providers] + catalogue["retired_hub_ids"]))
+            body += "\nMANAGED_PROVIDER_IDS = " + repr(managed_ids)
             if client == "opencode":
-                by_id = {p["id"]: p for p in providers}
-                body += '\nDEFAULT_PROVIDERS = ' + repr([by_id[pid]["catalogue_key"] for pid in catalogue["opencode_default_providers"]])
+                body += "\nDEFAULT_PROVIDERS = " + repr(default_providers)
         text = (ROOT / filename).read_text()
         yield filename, replace_block(text, "# provider-catalogue: begin (generated)", "# provider-catalogue: end", body)
+
+    install_sh = "apps/api/src/api/gateway/install.sh"
+    oc_data = installer_data(catalogue, "opencode")
+    omp_data = installer_data(catalogue, "omp")
+    native_data = {p["native_cli"]["id"]: p["native_cli"] for p in providers if "native_cli" in p}
+    by_id = {p["id"]: p for p in providers}
+    ordered_keys = list(oc_data.keys())
+    codex_meta_lines = [
+        "|".join([m["id"], m["name"], ",".join(m.get("reasoning_efforts", []))])
+        for m in oc_data["codex"].get("model_metadata", [])
+    ]
+    sh_lines = [
+        bash_array("MANAGED_PROVIDER_IDS", [p["hub_id"] for p in providers] + catalogue["retired_hub_ids"]),
+        bash_array("PROVIDER_KEYS", ordered_keys),
+        bash_array("PROVIDER_HUB_IDS", [oc_data[k]["hub_id"] for k in ordered_keys]),
+        bash_array("PROVIDER_NAMES", [oc_data[k]["name"] for k in ordered_keys]),
+        bash_array("PROVIDER_BASE_PATHS", [oc_data[k]["base_path"] for k in ordered_keys]),
+        bash_array("PROVIDER_MODELS_PATHS", [oc_data[k]["models_path"] for k in ordered_keys]),
+        bash_array("OPENCODE_NPMS", [oc_data[k]["npm"] for k in ordered_keys]),
+        bash_array("OPENCODE_AUTHS", [oc_data[k]["auth"] for k in ordered_keys]),
+        bash_array("OPENCODE_EFFORT_OPTIONS", [oc_data[k]["effort_option"] or "" for k in ordered_keys]),
+        bash_array("OPENCODE_DEFAULT_PROVIDERS", [by_id[pid]["catalogue_key"] for pid in catalogue["opencode_default_providers"]]),
+        bash_array("OMP_APIS", [omp_data[k]["api"] for k in ordered_keys]),
+        "CODEX_BASE_PATH=" + bash_single_quoted(native_data["codex"]["base_path"]),
+        "CODEX_WIRE_API=" + bash_single_quoted(native_data["codex"]["wire_api"]),
+        "CLAUDE_BASE_PATH=" + bash_single_quoted(native_data["claude"]["base_path"]),
+        "AGY_BASE_PATH=" + bash_single_quoted(native_data["agy"]["base_path"]),
+        "AGY_MODEL_PROVIDER=" + bash_single_quoted(native_data["agy"]["model_provider"]),
+        "GROK_BASE_PATH=" + bash_single_quoted(native_data["grok"]["base_path"]),
+        "GROK_MODEL_KEY=" + bash_single_quoted(native_data["grok"]["model_key"]),
+        "OPENCODE_CODEX_METADATA=" + bash_single_quoted("\n".join(codex_meta_lines)),
+    ]
+    sh_text = (ROOT / install_sh).read_text()
+    yield install_sh, replace_block(sh_text, "# provider-catalogue: begin (generated)", "# provider-catalogue: end", "\n".join(sh_lines))
 
     rows = ["| Provider | Chat models in the reviewed catalogue | Call | Client protocol |", "|---|---|---|---|"]
     by_id = {p["id"]: p for p in providers}
