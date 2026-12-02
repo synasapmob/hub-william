@@ -115,8 +115,15 @@ describe("ToolsCatalog", () => {
     expect(
       screen.getByRole("heading", { name: "How to install and use" }),
     ).toBeVisible();
-    expect(screen.getByText(/python3 - --url=/)).toBeVisible();
-    expect(screen.getByText(/Hub key in a hidden prompt/)).toBeVisible();
+    expect(
+      screen.getByText(
+        `curl -fsSL ${window.location.origin}/gateway.py | python3 - --url=http://localhost:8080`,
+      ),
+    ).toBeVisible();
+    expect(
+      screen.getByText(/gateway\.py.*--url=.*--key=YOUR_GATEWAY_KEY/),
+    ).toBeVisible();
+    expect(screen.getByText(/hidden prompt/)).toBeVisible();
     expect(
       screen.getByText(
         /Auto-detects Codex, Claude Code, Antigravity, Grok, OpenCode, and OMP/,

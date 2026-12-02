@@ -44,10 +44,11 @@ interface ToolsCatalogToolUsageProps {
   collection: CatalogCollection;
 }
 
-function gatewayCommand(origin: string) {
+function gatewayCommand(origin: string, includeKey = false) {
   return gatewayInstallCommand({
     gatewayOrigin: resolveGatewayOrigin(origin),
     installerUrl: catalogService.gatewayInstallerUrl(origin),
+    includeKey,
   });
 }
 
@@ -66,13 +67,28 @@ function GatewayToolUsage({ siteOrigin }: { siteOrigin: string }) {
         <p className={label()}>Interactive install</p>
 
         <p className={description()}>
-          Auto-detects Codex, Claude Code, Antigravity, Grok, OpenCode, and OMP
-          and asks for your Hub key in a hidden prompt. Space toggles clients,
-          Left/Right switches install or uninstall, A selects all, Enter
-          applies, and Escape exits without changes.
+          Auto-detects Codex, Claude Code, Antigravity, Grok, OpenCode, and OMP.
+          Use Space to toggle clients, Left/Right to switch install or
+          uninstall, A for all, Enter to apply, and Escape to exit.
+        </p>
+
+        <p className={label()}>1. Prompt for key (recommended)</p>
+
+        <p className={description()}>
+          Press Enter in the picker, then paste your Hub key at the hidden
+          prompt (keeps it out of shell history).
         </p>
 
         <CopyCommand command={gatewayCommand(siteOrigin)} />
+
+        <p className={label()}>2. Pass key inline</p>
+
+        <p className={description()}>
+          Replace <code>{GATEWAY_KEY_PLACEHOLDER}</code> before running so Enter
+          writes the selected configs without prompting again.
+        </p>
+
+        <CopyCommand command={gatewayCommand(siteOrigin, true)} />
       </div>
 
       {activeConfig ? (

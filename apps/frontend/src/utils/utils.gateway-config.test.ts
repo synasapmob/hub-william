@@ -34,6 +34,18 @@ describe("gatewayInstallCommand", () => {
       "curl -fsSL https://hub.example/gateway.py | python3 - --url=https://hub.example/api",
     );
   });
+
+  it("appends the key placeholder when includeKey is enabled", () => {
+    expect(
+      gatewayInstallCommand({
+        gatewayOrigin: "https://hub.example/api",
+        installerUrl: "https://hub.example/gateway.py",
+        includeKey: true,
+      }),
+    ).toBe(
+      `curl -fsSL https://hub.example/gateway.py | python3 - --url=https://hub.example/api --key=${GATEWAY_KEY_PLACEHOLDER}`,
+    );
+  });
 });
 
 describe("gatewayAgentConfigs", () => {
