@@ -61,6 +61,22 @@ const FILTERS: JobFilters = {
   salaryLevels: [{ count: 2, value: "30 - 50 triệu" }],
   sources: [
     {
+      jobs: 0,
+      lastOkAt: null,
+      message: "blocked from servers",
+      ranAt: minutesAgo(20),
+      source: "itviec",
+      status: "blocked",
+    },
+    {
+      jobs: 0,
+      lastOkAt: minutesAgo(300),
+      message: "blocked from servers",
+      ranAt: minutesAgo(20),
+      source: "topcv",
+      status: "blocked",
+    },
+    {
       jobs: 2,
       lastOkAt: minutesAgo(40),
       message: "",
@@ -251,36 +267,49 @@ describe("JobsBoard", () => {
     });
   });
 
-  it("labels the sources the server cannot read and the ones with a problem, and leaves the blocked ones off", async () => {
+  it("offers only the sources that have jobs, in words a visitor uses", async () => {
     const user = userEvent.setup();
     renderBoard();
 
     await openFilter(user, /^Source/);
 
-    const itviec = await screen.findByRole("button", { name: /ITviec/ });
-    expect(itviec).toBeDisabled();
-    expect(itviec).toHaveTextContent("blocked");
-    expect(itviec).toHaveAttribute(
-      "title",
-      expect.stringContaining("blocks the server's browser"),
-    );
-    expect(screen.getByRole("button", { name: /TopCV/ })).toBeDisabled();
-    expect(screen.getByRole("button", { name: /Indeed/ })).toBeDisabled();
-    expect(
-      screen.getByRole("button", { name: /Startup\.jobs/ }),
-    ).toBeDisabled();
-
-    const careerviet = screen.getByRole("button", { name: /CareerViet/ });
+    const careerviet = await screen.findByRole("button", {
+      name: /CareerViet/,
+    });
     expect(careerviet).toBeEnabled();
     expect(careerviet).toHaveTextContent("2");
-
-    const jobfound = screen.getByRole("button", { name: /Jobfound/ });
-    expect(jobfound).toBeEnabled();
-    expect(jobfound).toHaveTextContent("problem");
-    expect(jobfound).toHaveAttribute(
+    expect(careerviet).toHaveAttribute(
       "title",
-      expect.stringContaining("no job cards appeared"),
+      expect.stringMatching(/^Updated 40 minutes ago\.$/),
     );
+    expect(screen.getByRole("button", { name: /Jobfound/ })).toBeEnabled();
+
+    // a source nobody has read, and a source whose site blocks the crawler, are not choices at all
+    for (const name of [
+      /ITviec/,
+      /TopCV/,
+      /Indeed/,
+      /Startup\.jobs/,
+      /Topicus/,
+    ]) {
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    }
+    // and nothing on the page speaks of what the crawler could not do
+    expect(document.body).not.toHaveTextContent(
+      /blocked|not read yet|problem|challenge|crawler could not/i,
+    );
+  });
+
+  it("has no Source button when no source has a job", async () => {
+    filters.mockResolvedValue({
+      ...FILTERS,
+      sources: FILTERS.sources.map((source) => ({ ...source, jobs: 0 })),
+    });
+    renderBoard();
+
+    await screen.findByRole("button", { name: /^Role/ });
+
+    expect(screen.queryByRole("button", { name: /^Source/ })).toBeNull();
   });
 
   it("filters through the address: a tag switches on, the list is asked again, and the button counts what is picked", async () => {

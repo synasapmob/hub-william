@@ -127,6 +127,7 @@ describe("toggledChoice", () => {
       "topcv",
       "itviec",
       "startupjobs",
+      "employmenthero",
       "jobfound",
       "indeed",
       "axon",
@@ -143,6 +144,7 @@ describe("toggledChoice", () => {
       "indeed",
       "startupjobs",
       "jobfound",
+      "employmenthero",
       "axon",
     ]);
   });

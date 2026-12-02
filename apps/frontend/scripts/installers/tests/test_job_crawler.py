@@ -1115,7 +1115,9 @@ class JobCrawlerTests(unittest.TestCase):
         # a place that is next to one it knows is not sent home either
         self.assertEqual(tool.location_groups("Xyzville, Germany", "United States"), ["Europe"])
         self.assertEqual(tool.SOURCES["jobfound"].home_group, "United States")
-        self.assertEqual({name for name, source in tool.SOURCES.items() if source.home_group != "Other"}, {"jobfound"})
+        self.assertEqual(
+            {name for name, source in tool.SOURCES.items() if source.home_group != "Other"},
+            {"jobfound", "employmenthero"})  # the board of Australia lists Australian jobs
 
     def test_the_sheet_shows_the_groups_and_the_page_keeps_its_own_words(self):
         row = tool.normalize(
@@ -2197,12 +2199,12 @@ class JobCrawlerTests(unittest.TestCase):
         self.assertEqual(result["no_jobs_for"], ["react in vietnam"])  # where, not just "react"
         self.assertIn("no matching jobs for: react in vietnam", result["message"])
 
-    def test_the_page_count_readers_exist_for_the_five_boards_only(self):
-        for name in ("itviec", "topcv", "careerviet", "indeed", "jobfound"):
+    def test_the_page_count_readers_exist_for_the_six_boards_only(self):
+        for name in ("itviec", "topcv", "careerviet", "indeed", "jobfound", "employmenthero"):
             self.assertTrue(tool.SOURCES[name].total_pages.lstrip().startswith("() =>"))
         self.assertEqual(
             {name for name, source in tool.SOURCES.items() if source.total_pages},
-            {"itviec", "topcv", "careerviet", "indeed", "jobfound"})
+            {"itviec", "topcv", "careerviet", "indeed", "jobfound", "employmenthero"})
         args = options(output_dir=self.root)
         self.assertEqual((args.sites_at_once, args.pages_at_once), (3, 5))  # up to 15 windows at the same time
         self.assertEqual(options("--pages-at-once=10", output_dir=self.root).pages_at_once, 10)
@@ -2357,6 +2359,88 @@ class JobCrawlerTests(unittest.TestCase):
         self.assertEqual(tool.salary_level("$130K-$153K")[0], "Over 100 triệu")
         self.assertEqual(tool.salary_level("Competitive")[0], "Cạnh tranh")
         self.assertLess(month("$58K-$68K"), month("$130K-$153K"))
+
+    EMPLOYMENTHERO = tool.SOURCES["employmenthero"]
+    EH_IT = "https://employmenthero.com/jobs/it/"
+    EH_DEVELOPER = "https://employmenthero.com/jobs/software-developer/"
+
+    def eh_site(self):
+        def job_card(title, number, **fields):
+            return card(title, url="https://employmenthero.com/jobs/position/%s/" % number, company="Acme", **fields)
+
+        return {
+            self.EH_IT: {"cards": [job_card("Site Reliability Engineer", "a"), job_card("IT Support Analyst", "b")], "next": None},
+            # the two categories overlap: one job is in both
+            self.EH_DEVELOPER: {"cards": [job_card("Software Developer", "c"), job_card("IT Support Analyst", "b")], "next": None},
+        }
+
+    def test_employment_hero_reads_its_it_and_developer_categories_whatever_role_is_asked_for(self):
+        for args in ((), ("--role=Frontend, Backend",)):
+            with self.subTest(args):
+                page = FakePage(self.eh_site())
+                jobs, result = self.crawl(page, self.EMPLOYMENTHERO, "--date=0", *args)
+                self.assertEqual(page.visited, [self.EH_IT, self.EH_DEVELOPER])  # never a category made of a role word
+                if not args:
+                    self.assertEqual(result["duplicates"], 1)  # the job in both categories is one job
+                    self.assertEqual(sorted(job["title"] for job in jobs), ["IT Support Analyst", "Site Reliability Engineer", "Software Developer"])
+        self.assertEqual(tool.employmenthero_start("Data Analyst"), "https://employmenthero.com/jobs/data-analyst/")
+        self.assertEqual(tool.employmenthero_start(""), "https://employmenthero.com/jobs/it/")
+        self.assertEqual(
+            [str(search) for search in tool.search_terms(self.EMPLOYMENTHERO, options("--keyword=react", output_dir=self.root))],
+            ["it", "software-developer"])  # a keyword is not a category: it keeps titles after
+
+    def test_a_keyword_or_role_keeps_the_titles_of_the_categories_that_match(self):
+        jobs, _ = self.crawl(FakePage(self.eh_site()), self.EMPLOYMENTHERO, "--keyword=reliability")
+        self.assertEqual([job["title"] for job in jobs], ["Site Reliability Engineer"])
+        jobs, _ = self.crawl(FakePage(self.eh_site()), self.EMPLOYMENTHERO, "--role=Software Engineer, Backend")
+        self.assertEqual([job["title"] for job in jobs], ["Software Developer"])  # a developer is a software engineer here
+
+    def test_employment_hero_reads_its_pages_side_by_side_and_never_past_the_ten_the_site_serves(self):
+        first, later = self.EH_IT, self.EH_IT + "?page=%d"
+        site = {first: {"cards": [card("Dev 1", url="https://employmenthero.com/jobs/position/1/")], "next": later % 2, "total_pages": 3}}
+        for number in (2, 3):
+            site[later % number] = {
+                "cards": [card("Dev %d" % number, url="https://employmenthero.com/jobs/position/%d/" % number)],
+                "next": later % (number + 1) if number < 3 else None, "total_pages": 3}
+        site[self.EH_DEVELOPER] = {"cards": [], "none": False, "next": None}
+        context = FakeContext(site)
+        jobs, result = self.crawl(
+            FakePage(site), self.EMPLOYMENTHERO, "--my-chrome", "--keyword=dev", "--pages-at-once=5", context=context)
+        self.assertEqual(sorted(job["title"] for job in jobs), ["Dev 1", "Dev 2", "Dev 3"])
+        self.assertTrue(1 <= len(context.windows) <= 3)
+        self.assertEqual({address for window in context.windows for address in window.visited}, {later % 2, later % 3})
+        # the scripts stop at ten pages and at a page with fewer than 14 jobs, which a category past its end answers with 404
+        self.assertEqual((tool.EMPLOYMENTHERO_PAGE_SIZE, tool.EMPLOYMENTHERO_MAX_PAGES), (14, 10))
+        self.assertIn("page >= 10", self.EMPLOYMENTHERO.next_page)
+        self.assertIn("cards < 14", self.EMPLOYMENTHERO.next_page)
+        self.assertIn("Math.min(10", self.EMPLOYMENTHERO.total_pages)
+        self.assertEqual(tool.page_template(later % 2)(7), later % 7)
+
+    def test_employment_hero_is_read_from_the_page_and_never_from_the_wordpress_api_robots_txt_disallows(self):
+        for script in (self.EMPLOYMENTHERO.extract, self.EMPLOYMENTHERO.next_page, self.EMPLOYMENTHERO.total_pages):
+            self.assertNotIn("wp-json", script)
+            self.assertNotIn("fetch(", script)
+            self.assertNotIn("XMLHttpRequest", script)
+        self.assertEqual(self.EMPLOYMENTHERO.card, "a.eh-job-item")  # an anchor: the loading skeleton is made of divs
+        self.assertNotIn("/wp-json", self.EMPLOYMENTHERO.start_url("it"))
+        # a salary is kept only in the yearly form the board writes with a k ("A$80k - A$100k"); "A$100 - A$140" has no
+        # period on the card and read as a year it would be "Up to 10 triệu", so the reader leaves it out
+        self.assertIn(r'/\dk\b/i.test(range) ? range : ""', self.EMPLOYMENTHERO.extract)
+
+    def test_an_employment_hero_card_becomes_a_row_in_asia_pacific_with_its_salary_and_level(self):
+        row = tool.normalize({
+            "title": "Senior Backend Developer", "url": "https://employmenthero.com/jobs/position/acme-senior-backend-developer-x1/",
+            "company": "Acme Pty", "location": "Canberra, Australian Capital Territory 2600", "salary": "A$80k - A$100k",
+            "work_model": "Hybrid", "experience": "Mid-level Senior", "tags": ["Full-time", "Hybrid", "Permanent", "Mid-level Senior"]},
+            "Employment Hero", "now")
+        self.assertEqual((row["location"], row["places"]), ("Asia-Pacific", ["Asia-Pacific"]))
+        self.assertEqual((row["work_model"], row["salary"], row["role"]), ("Hybrid", "A$80k - A$100k", "Backend"))
+        self.assertEqual(row["posted"], "")  # the board shows no date, and a job with none is kept by --date
+        self.assertEqual(tool.salary_level("A$80k - A$100k")[0], "Over 100 triệu")
+        entry = tool.normalize({"title": "Intern", "url": "https://employmenthero.com/jobs/position/x/", "experience": "Entry Level"}, "Employment Hero", "now")
+        self.assertEqual(entry["experience"], "Entry-level")
+        lone = tool.normalize({"title": "Dev", "url": "https://employmenthero.com/jobs/position/y/", "location": "Xyzville"}, "Employment Hero", "now")
+        self.assertEqual(lone["places"], ["Asia-Pacific"])  # an unknown suburb of an Australian board is Australian
 
     def test_a_closed_window_is_reported_as_closed_not_empty(self):
         for when in ("goto", "wait"):

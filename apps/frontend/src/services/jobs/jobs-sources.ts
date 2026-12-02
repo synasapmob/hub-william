@@ -2,37 +2,6 @@ import { JOB_CRAWLER_SITES } from "@/utils/utils.job-crawler-command";
 
 import type { JobSourceStatus } from "./jobs-types";
 
-/**
- * Sources the crawler cannot read from a server. Their sites ask the server's
- * browser for a human check or block it (tested from Railway on 2026-12-01), so
- * their jobs only arrive when the crawler runs on a person's Mac.
- */
-export const JOB_SOURCES_BLOCKED_ON_SERVER: readonly string[] = [
-  "itviec",
-  "topcv",
-  "indeed",
-  "startupjobs",
-];
-
-/**
- * How a source stands:
- * - `live`: its latest run was read without a problem;
- * - `problem`: its latest run found a problem, such as a page that crashed;
- * - `blocked`: the site blocks the crawler, now or always on a server;
- * - `waiting`: no run has read it yet.
- */
-export type JobSourceState = "live" | "problem" | "blocked" | "waiting";
-
-export interface JobSourceTag {
-  value: string;
-  label: string;
-  state: JobSourceState;
-  /** Jobs of this source that are listed now. */
-  jobs: number;
-  /** What the person may want to know, as a tooltip. */
-  note: string;
-}
-
 /** The name a person knows a source by: ITviec, Startup.jobs, ...; the crawler's own word when it is new. */
 export function sourceLabel(source: string) {
   return (
@@ -40,72 +9,45 @@ export function sourceLabel(source: string) {
   );
 }
 
-function tagFor(
-  value: string,
-  status: JobSourceStatus | undefined,
-  ago: (iso: string | null) => string,
-): JobSourceTag {
-  const label = sourceLabel(value);
-
-  if (!status) {
-    return JOB_SOURCES_BLOCKED_ON_SERVER.includes(value)
-      ? {
-          jobs: 0,
-          label,
-          note: `${label} blocks the server's browser, so its jobs are not collected here.`,
-          state: "blocked",
-          value,
-        }
-      : {
-          jobs: 0,
-          label,
-          note: `${label} has not been read yet.`,
-          state: "waiting",
-          value,
-        };
-  }
-
-  if (status.status === "ok") {
-    return {
-      jobs: status.jobs,
-      label,
-      note: `Read ${ago(status.lastOkAt)}.`,
-      state: "live",
-      value,
-    };
-  }
-
-  const blocked = status.status === "blocked" || status.status === "challenge";
-
-  return {
-    jobs: status.jobs,
-    label,
-    note: `${blocked ? `${label} blocked the crawler` : `The latest read of ${label} had a problem`} ${ago(status.ranAt)}${
-      status.message ? `: ${status.message}` : ""
-    }. Last read without a problem: ${ago(status.lastOkAt)}.`,
-    state: blocked ? "blocked" : "problem",
-    value,
-  };
+export interface JobSourceTag {
+  value: string;
+  label: string;
+  /** Jobs of this source that are listed now. */
+  jobs: number;
+  /** When it was last read, for a tooltip. */
+  note: string;
 }
 
 /**
- * One tag for every source the crawler knows, in the order the Tools page lists
- * them, and then any source the API reports that this page has not heard of.
+ * The sources a visitor can pick: the ones that have jobs listed, in the order
+ * the Tools page lists them, then any the page has not heard of by name.
+ *
+ * A source with no job is left out, whether nobody has read it yet or its site
+ * blocks the crawler: the page is for people looking for a job, and what the
+ * crawler could not read is for whoever runs it, who finds it in the database
+ * (`job_source_runs`) and in the answer of `GET /jobs/filters`.
  */
 export function sourceTags(
   statuses: readonly JobSourceStatus[],
   ago: (iso: string | null) => string,
-) {
+): JobSourceTag[] {
   const known = JOB_CRAWLER_SITES.map((site) => site.value);
-  const unknown = statuses
-    .map((status) => status.source)
-    .filter((source) => !known.includes(source));
+  const rank = (source: string) => {
+    const index = known.indexOf(source);
 
-  return [...known, ...unknown].map((value) =>
-    tagFor(
-      value,
-      statuses.find((status) => status.source === value),
-      ago,
-    ),
-  );
+    return index === -1 ? known.length : index;
+  };
+
+  return statuses
+    .filter((status) => status.jobs > 0)
+    .sort(
+      (a, b) =>
+        rank(a.source) - rank(b.source) || a.source.localeCompare(b.source),
+    )
+    .map((status) => ({
+      jobs: status.jobs,
+      label: sourceLabel(status.source),
+      note: `Updated ${ago(status.lastOkAt ?? status.ranAt)}.`,
+      value: status.source,
+    }));
 }

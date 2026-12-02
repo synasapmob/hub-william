@@ -101,7 +101,7 @@ class CrawlTests(unittest.TestCase):
         api = FakeApi(statuses)
         self.addCleanup(api.close)
         environ = {"API_URL": api.url, "CRAWLER_KEY": KEY, "CRAWLER_TOOL": str(self.root / "tool.py"),
-                   "CRAWL_SOURCES": ",".join(plan), "CRAWL_RETRY_PAUSE": "20", **settings}
+                   "CRAWL_SOURCES": ",".join(plan), "CRAWL_BLOCKED": "", "CRAWL_RETRY_PAUSE": "20", **settings}
         sleeps = []
         with mock.patch.dict("os.environ", {"FAKE_PLAN": str(self.root / "plan.json")}), \
                 contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
@@ -204,12 +204,57 @@ class CrawlTests(unittest.TestCase):
                 with contextlib.redirect_stderr(io.StringIO()):
                     self.assertEqual(crawl.main(environ), 2)
 
-    def test_the_default_sources_are_the_ones_a_server_could_read(self):
+    def test_the_default_sources_are_the_ones_a_server_could_read_and_the_others_are_marked_blocked(self):
         self.assertEqual(
             crawl.DEFAULT_SOURCES.split(","),
-            ["careerviet", "jobfound", "worldquant", "topicus", "symbotic", "lecle", "luce", "axon"])
-        for blocked in ("itviec", "topcv", "indeed", "startupjobs"):
+            ["careerviet", "jobfound", "employmenthero", "worldquant", "topicus", "symbotic", "lecle", "luce", "axon"])
+        self.assertEqual(crawl.DEFAULT_BLOCKED.split(","), ["itviec", "topcv", "indeed", "startupjobs"])
+        for blocked in crawl.DEFAULT_BLOCKED.split(","):
             self.assertNotIn(blocked, crawl.DEFAULT_SOURCES)
+
+    def test_a_source_a_server_cannot_read_is_marked_blocked_and_never_read(self):
+        code, requests, calls, sleeps = self.crawl(
+            {"careerviet": [{"status": "ok", "jobs": [job("A")]}]}, CRAWL_BLOCKED="itviec, topcv")
+
+        self.assertEqual(code, 0)
+        self.assertEqual([call["source"] for call in calls], ["careerviet"], "the tool is not run for a blocked source")
+        self.assertEqual(sleeps, [])
+        self.assertEqual([request["body"]["runs"][0]["source"] for request in requests], ["careerviet", "itviec", "topcv"])
+        marked = requests[1]["body"]["runs"][0]
+        self.assertEqual((marked["status"], marked["jobs"], marked["pages"]), ("blocked", [], 0))
+        self.assertIn("blocked from servers", marked["message"])
+        self.assertEqual({request["authorization"] for request in requests}, {"Bearer " + KEY})
+
+    def test_a_source_that_is_asked_for_is_read_even_if_it_is_on_the_blocked_list(self):
+        code, requests, calls, _ = self.crawl(
+            {"itviec": [{"status": "ok", "jobs": [job("A")]}]}, CRAWL_BLOCKED="itviec,topcv")
+
+        self.assertEqual(code, 0)
+        self.assertEqual([call["source"] for call in calls], ["itviec"])
+        self.assertEqual(
+            [(request["body"]["runs"][0]["source"], request["body"]["runs"][0]["status"]) for request in requests],
+            [("itviec", "ok"), ("topcv", "blocked")])
+
+    def test_the_blocked_list_is_the_default_and_an_empty_one_marks_nothing(self):
+        (self.root / "plan.json").write_text(json.dumps({"careerviet": [{"status": "ok"}]}), encoding="utf-8")
+        api = FakeApi()
+        self.addCleanup(api.close)
+        environ = {"API_URL": api.url, "CRAWLER_KEY": KEY, "CRAWLER_TOOL": str(self.root / "tool.py"), "CRAWL_SOURCES": "careerviet"}
+        with mock.patch.dict("os.environ", {"FAKE_PLAN": str(self.root / "plan.json")}), \
+                contextlib.redirect_stdout(io.StringIO()):
+            crawl.main(environ, sleep=lambda _: None)
+
+        self.assertEqual(
+            [request["body"]["runs"][0]["source"] for request in api.requests],
+            ["careerviet", "itviec", "topcv", "indeed", "startupjobs"])
+        self.assertEqual(self.crawl({"careerviet": [{"status": "ok"}]})[1][0]["body"]["runs"][0]["source"], "careerviet")
+
+    def test_a_marker_the_api_refuses_fails_the_run(self):
+        code, requests, _, _ = self.crawl(
+            {"careerviet": [{"status": "ok", "jobs": [job("A")]}]}, statuses=(200, 403), CRAWL_BLOCKED="itviec")
+
+        self.assertEqual(code, 1)
+        self.assertEqual(len(requests), 2)
 
 
 if __name__ == "__main__":

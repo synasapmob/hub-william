@@ -7,3 +7,7 @@ The hourly job of the Jobs extension: it reads the job sources a server can read
 - `tests/` has the tests, which use a fake tool and a fake API: `python3 -m unittest discover -s apps/crawler/tests`.
 
 Settings are environment variables; the top of `crawl.py` lists them. `API_URL` and `CRAWLER_KEY` are required, and the key is the `crawler` entry of the API's `SHOP_KEYS`.
+
+The sources a server cannot read (ITviec, TopCV, Indeed, Startup.jobs) are not opened: each run sends them to the API as `blocked`, so the database records why they have no jobs, and the Jobs page shows only the sources that have jobs.
+
+Employment Hero is read by default but has only been run from a Mac so far, not from Railway: if its status there is `blocked` or `empty`, move it from `CRAWL_SOURCES` to `CRAWL_BLOCKED`.

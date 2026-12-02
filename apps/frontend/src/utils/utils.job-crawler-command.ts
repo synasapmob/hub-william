@@ -11,6 +11,7 @@ export const JOB_CRAWLER_BOARDS: readonly JobCrawlerOption[] = [
   { value: "indeed", label: "Indeed" },
   { value: "startupjobs", label: "Startup.jobs" },
   { value: "jobfound", label: "Jobfound" },
+  { value: "employmenthero", label: "Employment Hero" },
 ];
 
 /** Companies whose own career page the tool reads. */

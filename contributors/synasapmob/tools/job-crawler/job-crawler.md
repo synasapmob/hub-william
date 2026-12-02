@@ -1,7 +1,7 @@
 # JOB CRAWLER
 
-Collect IT job listings from the job boards ITviec, TopCV, CareerViet, Indeed, Startup.jobs and Jobfound and from
-the career pages of WorldQuant, Topicus Vietnam, Symbotic, Lecle Vietnam, Luce
+Collect IT job listings from the job boards ITviec, TopCV, CareerViet, Indeed, Startup.jobs, Jobfound and
+Employment Hero and from the career pages of WorldQuant, Topicus Vietnam, Symbotic, Lecle Vietnam, Luce
 and Axon into a spreadsheet on your computer. It opens a real Chrome window,
 reads the job cards each page renders and writes `jobs.xlsx`, `jobs.csv` and a
 `report.json` to a dated folder, with the jobs of the companies or places you ask
@@ -47,7 +47,7 @@ tags, name the folder, and copy the command it builds.
 | Option             | Default                  | What it does                                                                                                                                                                                 |
 | ------------------ | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `--output-dir`     | `~/Documents/jobs`       | Where the dated run folder is created                                                                                                                                                        |
-| `--sources`        | all                      | Comma-separated sites: `itviec`, `topcv`, `careerviet`, `indeed`, `startupjobs`, `jobfound`, `worldquant`, `topicus`, `symbotic`, `lecle`, `luce`, `axon`                                                |
+| `--sources`        | all                      | Comma-separated sites: `itviec`, `topcv`, `careerviet`, `indeed`, `startupjobs`, `jobfound`, `employmenthero`, `worldquant`, `topicus`, `symbotic`, `lecle`, `luce`, `axon`                                  |
 | `--keyword`        | none                     | Search a job board for a word such as `python`; on a company page, keep titles and tags that contain it                                                                                      |
 | `--role`           | none                     | Keep only jobs whose title has one of these roles (see Filters)                                                                                                                              |
 | `--date`           | `30`                     | Keep only jobs posted or edited in the last this many days, such as `60` or `90`; `0` keeps every date (see Filters)                                                                         |
@@ -195,6 +195,36 @@ engineer" and "developer"; `--keyword` replaces them) is one search.
   read 5 pages and 188 jobs, the number the site gave, and none of the server's own list;
   the default searches with `--max-pages=2` read 4 pages and 141 jobs.
 
+## Employment Hero
+
+`employmenthero` reads the job board of `employmenthero.com/jobs`, which lists jobs of every kind in
+Australia, grouped in categories at `/jobs/<category>/` (`it`, `software-developer`, `data-analyst`, ...).
+Its search box is not in the address (`?q=` and `?keyword=` leave the list as it was), so the tool cannot
+search it: it reads two categories, `it` and `software-developer`, and a job that is in both is counted once.
+`--role` and `--keyword` then keep the titles that match, as on a company's career page.
+
+- A page holds 14 jobs, and the page says how many there are ("328 jobs available"), so in your own Chrome the
+  tool reads the pages side by side, up to 3 windows at once (headless, one at a time). The site serves 10 pages of a category at most: the IT category says
+  328 jobs, but pages 1 to 26 held 139 different ones (2026-12-02), so the tool stops at page 10. A short category
+  such as `software-developer` (23 jobs, 2 pages) answers `404` after its last page.
+- A card gives the title, the company, the place with its postcode (`Canberra, Australian Capital Territory 2600`),
+  sometimes a salary, and tags: the work model (`Hybrid`, `On-site`, `Remote`) and the level (`Entry Level`,
+  `Associate`, `Mid-level Senior`, `Senior`, `Manager`, ...). It shows no date, so a job has no posted day and
+  `--date` keeps it.
+- A salary is kept only in the form `A$80k - A$100k`, a year. Another form, `A$100 - A$140`, has no period on the
+  card (an hour? a day?), so the tool leaves it out rather than read it as a year. A$ is read as a dollar like the US
+  salaries of Jobfound, which puts a yearly salary above A$55k in the top level ("Over 100 triệu"); the CSV keeps
+  the exact text.
+- The places are Australian, so they are the `Asia-Pacific` group (see Location groups), and a place the tool
+  cannot place on this board is `Asia-Pacific` too.
+- The board files some jobs that are not IT in its IT category (an account executive, a payroll officer, a
+  chief medical officer), and the tool does not tell them apart: use `--role` to keep the software jobs.
+- `robots.txt` allows `/jobs/` and disallows `/wp-json/`, the WordPress API the page uses for its own searches.
+  The tool never calls it: it opens the category pages in your Chrome, as you would, and reads the cards the page
+  draws. The job pages are not opened.
+- Tried on 2026-12-02, this source alone, in a headless Chrome inside a Linux container (`linux/amd64`) on a Mac:
+  `--max-pages=10` read 155 jobs in 69 seconds, and the API stored all 155.
+
 ## Company career pages
 
 Each is one list on one page, read in full. None names the company on every card
@@ -247,7 +277,7 @@ its filter list has a handful of entries and not one per city:
 | `HN`            | Hanoi                                                                                                                |
 | `HCM`           | Ho Chi Minh City                                                                                                     |
 | `Da Nang`       | Da Nang                                                                                                              |
-| `Asia-Pacific`  | China, Hong Kong, Taiwan, Japan, South Korea, India, Singapore, Australia and their cities                           |
+| `Asia-Pacific`  | China, Hong Kong, Taiwan, Japan, South Korea, India, Singapore, Australia (its cities and states), New Zealand       |
 | `Europe`        | The United Kingdom, France, Germany, Switzerland, Hungary and the rest of Europe, and their cities                   |
 | `Latin America` | Uruguay, Brazil, Argentina, Mexico and the rest of Latin America                                                     |
 | `Middle East`   | Israel, the United Arab Emirates, Saudi Arabia, Qatar, Egypt and their neighbours                                    |
@@ -263,9 +293,10 @@ its filter list has a handful of entries and not one per city:
   `United States`, one entry and not three. Excel's filter list has a search box:
   type `HN` and it lists every value with `HN` in it.
 - **A place the tool cannot place** goes to the group of the site it came from:
-  Jobfound lists only US jobs, so an unknown lone city there is `United States`, and
-  anywhere else it is `Other`. A place the tool does know is never sent there:
-  "Toronto" is `Other` even on Jobfound. The lists of places are in the tool
+  Jobfound lists only US jobs, so an unknown lone city there is `United States`,
+  Employment Hero lists only Australian jobs, so an unknown suburb there is
+  `Asia-Pacific`, and anywhere else it is `Other`. A place the tool does know is never
+  sent there: "Toronto" is `Other` even on Jobfound. The lists of places are in the tool
   (`_GROUP_PLACES`), so a city missing from them is the only way to a wrong group.
 - **Remote** is a work model and not a place, so it is not a group; `--location=Remote`
   still finds it.
@@ -639,7 +670,10 @@ no `Crawl-delay` for one, and allows the list pages, `?page=N` included. Jobfoun
 `robots.txt` allows `/us-jobs` and its `?page=` and `?q=` queries for a generic crawler,
 asks for a `Crawl-delay` of 1 second, disallows `/api/`, `/_next/` and the login and
 profile pages, and carries a content signal `ai-train=no` (this tool builds a
-spreadsheet for you and trains nothing).
+spreadsheet for you and trains nothing). Employment Hero's `robots.txt` (read on 2026-12-02)
+does not disallow `/jobs/` for a generic crawler, disallows `/wp-json/` and `/wp-admin/`
+(which the tool never opens), and sets no `Crawl-delay` for it (the only one, 10 seconds,
+is for Facebook's and Meta's bots).
 
 ## Exit status
 

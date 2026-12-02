@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  JOB_SOURCES_BLOCKED_ON_SERVER,
-  sourceLabel,
-  sourceTags,
-} from "./jobs-sources";
+import { sourceLabel, sourceTags } from "./jobs-sources";
 import type { JobSourceStatus } from "./jobs-types";
 
 const ago = (iso: string | null) => (iso ? "5 minutes ago" : "not yet");
@@ -21,56 +17,60 @@ function status(overrides: Partial<JobSourceStatus>): JobSourceStatus {
   };
 }
 
-const tagOf = (tags: ReturnType<typeof sourceTags>, value: string) =>
-  tags.find((tag) => tag.value === value)!;
-
 describe("sourceLabel", () => {
   it("uses the name a person knows, and the crawler's own word for a new source", () => {
     expect(sourceLabel("startupjobs")).toBe("Startup.jobs");
     expect(sourceLabel("careerviet")).toBe("CareerViet");
+    expect(sourceLabel("employmenthero")).toBe("Employment Hero");
     expect(sourceLabel("brandnew")).toBe("brandnew");
   });
 });
 
 describe("sourceTags", () => {
-  it("has a tag for every source the crawler knows, whether or not a run has read it", () => {
-    const tags = sourceTags([], ago);
-
-    expect(tags.map((tag) => tag.value)).toEqual(
-      expect.arrayContaining([
-        "itviec",
-        "topcv",
-        "careerviet",
-        "indeed",
-        "startupjobs",
-        "jobfound",
-        "axon",
-      ]),
-    );
-    expect(tags.every((tag) => tag.jobs === 0)).toBe(true);
-  });
-
-  it("labels the sites that block a server's browser as blocked before any run, and the others as waiting", () => {
-    const tags = sourceTags([], ago);
-
-    for (const value of JOB_SOURCES_BLOCKED_ON_SERVER) {
-      expect(tagOf(tags, value).state).toBe("blocked");
-    }
-    expect(tagOf(tags, "careerviet").state).toBe("waiting");
-    expect(tagOf(tags, "itviec").note).toContain("blocks the server's browser");
-  });
-
-  it("shows a source whose latest run was read without a problem as live, with its jobs", () => {
-    const tag = tagOf(
-      sourceTags([status({ jobs: 100, source: "careerviet" })], ago),
-      "careerviet",
+  it("has a tag for each source that has jobs, with its name and its count", () => {
+    const tags = sourceTags(
+      [status({ jobs: 100 }), status({ jobs: 45, source: "jobfound" })],
+      ago,
     );
 
-    expect(tag).toMatchObject({ jobs: 100, state: "live" });
-    expect(tag.note).toBe("Read 5 minutes ago.");
+    expect(tags).toEqual([
+      {
+        jobs: 100,
+        label: "CareerViet",
+        note: "Updated 5 minutes ago.",
+        value: "careerviet",
+      },
+      {
+        jobs: 45,
+        label: "Jobfound",
+        note: "Updated 5 minutes ago.",
+        value: "jobfound",
+      },
+    ]);
   });
 
-  it("shows a run that found a problem as a problem and a blocked or challenged one as blocked, keeping the jobs it still has", () => {
+  it("leaves out a source with no job, whether its site blocks the crawler or it was not read", () => {
+    const tags = sourceTags(
+      [
+        status({ jobs: 3 }),
+        status({
+          jobs: 0,
+          lastOkAt: null,
+          message: "blocked from servers",
+          source: "topcv",
+          status: "blocked",
+        }),
+        status({ jobs: 0, source: "itviec", status: "challenge" }),
+        status({ jobs: 0, source: "jobfound", status: "empty" }),
+        status({ jobs: 0, source: "axon" }),
+      ],
+      ago,
+    );
+
+    expect(tags.map((tag) => tag.value)).toEqual(["careerviet"]);
+  });
+
+  it("names no problem to a visitor: a source with jobs is listed the same whatever its latest run said", () => {
     const tags = sourceTags(
       [
         status({
@@ -79,46 +79,53 @@ describe("sourceTags", () => {
           source: "jobfound",
           status: "empty",
         }),
-        status({
-          jobs: 0,
-          lastOkAt: null,
-          message: "the site blocked this browser",
-          source: "topcv",
-          status: "blocked",
-        }),
-        status({ jobs: 3, source: "indeed", status: "challenge" }),
+        status({ jobs: 2, source: "topcv", status: "blocked" }),
       ],
       ago,
     );
 
-    expect(tagOf(tags, "jobfound")).toMatchObject({
-      jobs: 7,
-      state: "problem",
-    });
-    expect(tagOf(tags, "jobfound").note).toContain("no job cards appeared");
-    expect(tagOf(tags, "topcv")).toMatchObject({ jobs: 0, state: "blocked" });
-    expect(tagOf(tags, "topcv").note).toContain(
-      "Last read without a problem: not yet",
-    );
-    expect(tagOf(tags, "indeed")).toMatchObject({ jobs: 3, state: "blocked" });
+    expect(tags.map((tag) => tag.label)).toEqual(["TopCV", "Jobfound"]);
+    for (const tag of tags) {
+      expect(JSON.stringify(tag)).not.toMatch(/block|problem|empty|not read/i);
+    }
   });
 
-  it("lets a run override the static guess: a site that works from a server is live even if it was guessed blocked", () => {
-    const tag = tagOf(
-      sourceTags([status({ jobs: 12, source: "startupjobs" })], ago),
-      "startupjobs",
+  it("says when a source was last read, from the run that read it without a problem and else from its latest run", () => {
+    const [read, reRun] = sourceTags(
+      [
+        status({ jobs: 1, source: "itviec" }),
+        status({ jobs: 1, lastOkAt: null, source: "topcv" }),
+      ],
+      ago,
     );
 
-    expect(tag.state).toBe("live");
+    expect(read.note).toBe("Updated 5 minutes ago.");
+    expect(reRun.note).toBe("Updated 5 minutes ago.");
   });
 
-  it("adds a tag for a source the page has not heard of, after the known ones", () => {
-    const tags = sourceTags([status({ source: "brandnew" })], ago);
+  it("lists them in the order of the Tools page, and a source the page has not heard of last", () => {
+    const tags = sourceTags(
+      [
+        status({ source: "brandnew" }),
+        status({ source: "jobfound" }),
+        status({ source: "careerviet" }),
+        status({ source: "another" }),
+        status({ source: "itviec" }),
+      ],
+      ago,
+    );
 
-    expect(tags.at(-1)).toMatchObject({
-      label: "brandnew",
-      state: "live",
-      value: "brandnew",
-    });
+    expect(tags.map((tag) => tag.value)).toEqual([
+      "itviec",
+      "careerviet",
+      "jobfound",
+      "another",
+      "brandnew",
+    ]);
+    expect(tags.at(-1)?.label).toBe("brandnew");
+  });
+
+  it("is empty when nothing has been read", () => {
+    expect(sourceTags([], ago)).toEqual([]);
   });
 });

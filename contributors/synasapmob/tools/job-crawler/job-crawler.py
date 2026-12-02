@@ -2,8 +2,8 @@
 # job-crawler: collect IT job listings from job boards and company career pages into a spreadsheet on your computer
 #
 # Opens windows in your own Chrome (on a Mac; it finds the profile that has View > Developer > Allow JavaScript
-# from Apple Events turned on), loads the job lists of ITviec, TopCV, CareerViet, Indeed, Startup.jobs, Jobfound and the career
-# pages of WorldQuant, Topicus Vietnam, Symbotic, Lecle Vietnam, Luce and Axon and reads
+# from Apple Events turned on), loads the job lists of ITviec, TopCV, CareerViet, Indeed, Startup.jobs, Jobfound,
+# Employment Hero and the career pages of WorldQuant, Topicus Vietnam, Symbotic, Lecle Vietnam, Luce and Axon and reads
 # the job cards each page renders: title, company, location, salary, experience, work model, posted
 # age, skills and the link. It writes a dated folder with jobs.xlsx (click a job's title to open it),
 # jobs.csv (the same jobs as plain text, with a url column) and report.json, which says for each site
@@ -507,6 +507,59 @@ def jobfound_start(keyword):
     return "https://jobfound.org/us-jobs?" + urlencode({"page": 0, "q": str(keyword)})
 
 
+# Employment Hero Jobs (employmenthero.com/jobs) is a job board for Australia that lists jobs of every kind, in
+# categories at /jobs/<category>/ ("it", "software-developer", "data-analyst"); its search box is not in the address,
+# so the tool reads the categories. robots.txt allows /jobs/ and disallows /wp-json/, the WordPress API, which the tool
+# never calls: the page holds its jobs in its own HTML and draws them, so the cards are read from the page. A page
+# holds 14 jobs and the site serves 10 pages of a category at most: the IT category says 328 jobs, but pages 1 to 26
+# held 139 different ones and pages from 12 on only repeated them (2026-12-02), and a short category answers 404 after
+# its last page, so the reader stops at page 10 or at the end.
+EMPLOYMENTHERO_PAGE_SIZE = 14
+EMPLOYMENTHERO_MAX_PAGES = 10
+
+EMPLOYMENTHERO_EXTRACT = """() => {
+  const clean = (el) => (el ? el.textContent.replace(/\\s+/g, " ").trim() : "");
+  return [...document.querySelectorAll("a.eh-job-item")].map((card) => {
+    const tags = [...card.querySelectorAll(".eh-job-item__tag")].map(clean).filter(Boolean);
+    const spans = [...card.querySelectorAll(".eh-job-item__location-salary span")].map(clean);
+    // "A$80k - A$100k" is a year; "A$100 - A$140" has no period on the card (an hour? a day?), so it is left out
+    const range = (spans[1] || "").replace(/^[\\s\\u2022\\u00b7-]+/, "");
+    return {
+      title: clean(card.querySelector(".eh-job-item__title")),
+      url: card.href,
+      company: clean(card.querySelector(".eh-job-item__company")),
+      location: spans[0] || "",
+      salary: /\\dk\\b/i.test(range) ? range : "",
+      work_model: tags.find((tag) => /^(?:remote|hybrid|on-?site)$/i.test(tag)) || "",
+      experience: tags.find((tag) => /^(?:internship|graduate|entry level|associate|mid-level(?: senior)?|senior|team lead|manager|director|executive)$/i.test(tag)) || "",
+      tags,
+    };
+  });
+}"""
+
+EMPLOYMENTHERO_NEXT = """() => {
+  const page = Number(new URL(location.href).searchParams.get("page") || 1);
+  const cards = document.querySelectorAll("a.eh-job-item").length;
+  const found = document.body.innerText.match(/([\\d,]+)\\s+jobs?\\s+available/i);
+  const total = found ? Number(found[1].replace(/,/g, "")) : 0;
+  if (page >= %(max)d || cards < %(size)d || page * %(size)d >= total) return null;
+  const url = new URL(location.href);
+  url.searchParams.set("page", String(page + 1));
+  return url.href;
+}""" % {"max": EMPLOYMENTHERO_MAX_PAGES, "size": EMPLOYMENTHERO_PAGE_SIZE}
+
+EMPLOYMENTHERO_TOTAL_PAGES = """() => {
+  const found = document.body.innerText.match(/([\\d,]+)\\s+jobs?\\s+available/i);
+  if (!found) return null;
+  return Math.min(%(max)d, Math.max(1, Math.ceil(Number(found[1].replace(/,/g, "")) / %(size)d)));
+}""" % {"max": EMPLOYMENTHERO_MAX_PAGES, "size": EMPLOYMENTHERO_PAGE_SIZE}
+
+
+def employmenthero_start(keyword):
+    category = re.sub(r"[^a-z0-9]+", "-", fold(str(keyword))).strip("-") or "it"
+    return "https://employmenthero.com/jobs/%s/" % category
+
+
 def startup_start(keyword):
     place = getattr(keyword, "place", "")
     base = "https://startup.jobs/remote-jobs" if place == "remote" else "https://startup.jobs/locations/%s" % place if place else "https://startup.jobs/"
@@ -553,6 +606,16 @@ SOURCES = {
         total_pages=JOBFOUND_TOTAL_PAGES, default_terms=("software engineer", "developer"), max_windows=3,
         place_of=lambda term: "us-jobs", default_places=("us-jobs",), ready=JOBFOUND_READY,
         crash_text="Application error: a client-side exception has occurred", home_group="United States",
+    ),
+    # Employment Hero Jobs lists every kind of job in Australia, in categories: it reads the IT jobs and the software
+    # developer jobs (the two overlap a little, and a repeated job is counted once). --keyword and --role then keep the
+    # titles that match, as on a company's career page, because the board's own search is not in the address. The IT
+    # category also holds some jobs that are not IT (an account executive, a payroll officer), which the board files there.
+    "employmenthero": Source(
+        "employmenthero", "Employment Hero", "employmenthero.com", employmenthero_start, "a.eh-job-item", "",
+        EMPLOYMENTHERO_EXTRACT, EMPLOYMENTHERO_NEXT, False, total_pages=EMPLOYMENTHERO_TOTAL_PAGES,
+        searchable=False, default_terms=("it", "software-developer"), max_windows=3, home_group="Asia-Pacific",
+        place_of=lambda term: "au", default_places=("au",),
     ),
     # Companies' own career pages.
     "worldquant": Source(
@@ -913,7 +976,9 @@ _GROUP_PLACES = {
         bangalore, hyderabad, chennai, pune, kolkata, gurgaon, gurugram, noida, singapore, malaysia, kuala lumpur,
         thailand, bangkok, indonesia, jakarta, philippines, manila, cambodia, phnom penh, laos, vientiane,
         myanmar, yangon, bangladesh, dhaka, sri lanka, colombo, nepal, kathmandu, pakistan, karachi, lahore,
-        australia, sydney, melbourne, brisbane, perth, new zealand, auckland, wellington, mongolia, ulaanbaatar""",
+        australia, sydney, melbourne, brisbane, perth, canberra, adelaide, hobart, darwin, gold coast, cairns,
+        townsville, toowoomba, wollongong, geelong, australian capital territory, new south wales, queensland,
+        victoria, south australia, western australia, tasmania, northern territory, nsw, qld, vic, new zealand, auckland, wellington, christchurch, mongolia, ulaanbaatar""",
     "Europe": """europe, united kingdom, uk, great britain, england, scotland, wales, northern ireland, london,
         manchester, edinburgh, glasgow, birmingham, ireland, dublin, france, paris, lyon, germany, berlin, munich,
         hamburg, frankfurt, cologne, stuttgart, spain, madrid, barcelona, portugal, lisbon, porto, italy, rome,
@@ -1611,8 +1676,12 @@ def startup_place(text):
 def place_searches(source, options):
     """The searches of a site that lists nothing without one: --keyword, else a search for each --role, else
     the site's default terms, each made in every --location, as the site names the place (its default places
-    when there is no --location)."""
-    queries = [options.keyword] if options.keyword else [ROLE_QUERIES.get(squash(role), role) for role in options.role]
+    when there is no --location). A site with no search box (searchable=False, Employment Hero) always reads its
+    default terms, which are its categories."""
+    if not source.searchable:  # categories and not a search box: read them all, --keyword and --role keep the titles after
+        queries = []
+    else:
+        queries = [options.keyword] if options.keyword else [ROLE_QUERIES.get(squash(role), role) for role in options.role]
     places = []
     for term in options.location:
         place = source.place_of(term)

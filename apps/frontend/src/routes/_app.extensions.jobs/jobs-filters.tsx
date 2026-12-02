@@ -12,7 +12,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
-import { sourceTags, type JobSourceTag } from "@/services/jobs/jobs-sources";
+import { sourceTags } from "@/services/jobs/jobs-sources";
 import type {
   JobFilters,
   JobFilterValue,
@@ -35,10 +35,8 @@ const trigger = tv({
   },
 });
 
-const mark = tv({
-  base: "text-[10px] opacity-70",
-  variants: { quiet: { true: "italic" } },
-});
+/** The number beside a tag's name: how many jobs have it. */
+const count = tv({ base: "text-[10px] opacity-70" });
 
 interface FilterPopoverProps extends PropsWithChildren {
   label: string;
@@ -103,18 +101,11 @@ function ValuePopover({
         >
           <span className="max-w-56 truncate">{item.value}</span>
 
-          <span className={mark()}>{item.count}</span>
+          <span className={count()}>{item.count}</span>
         </TagButton>
       ))}
     </FilterPopover>
   );
-}
-
-/** What a source's tag says beside its name: how many jobs it has, or why it has none. */
-function sourceMark(tag: JobSourceTag) {
-  if (tag.state === "live") return tag.jobs;
-
-  return tag.state === "waiting" ? "not read yet" : tag.state;
 }
 
 interface FilterButtonsProps {
@@ -123,36 +114,40 @@ interface FilterButtonsProps {
   onChange: (query: JobQuery) => void;
 }
 
+/** The sources that have jobs. A source nobody has read, or that its site keeps the crawler out of, is not a choice. */
+function SourcePopover({ filters, query, onChange }: FilterButtonsProps) {
+  const tags = sourceTags(filters.sources, agoLabel);
+
+  if (tags.length === 0) return null;
+
+  return (
+    <FilterPopover label="Source" picked={query.sources.length}>
+      {tags.map((tag) => (
+        <TagButton
+          key={tag.value}
+          selected={query.sources.includes(tag.value)}
+          title={tag.note}
+          onClick={() =>
+            onChange(
+              withFilters(query, {
+                sources: toggledValue(query.sources, tag.value),
+              }),
+            )
+          }
+        >
+          {tag.label}
+
+          <span className={count()}>{tag.jobs}</span>
+        </TagButton>
+      ))}
+    </FilterPopover>
+  );
+}
+
 function FilterButtons({ filters, query, onChange }: FilterButtonsProps) {
   return (
     <>
-      <FilterPopover label="Source" picked={query.sources.length}>
-        {sourceTags(filters.sources, agoLabel).map((tag) => {
-          const picked = query.sources.includes(tag.value);
-
-          return (
-            <TagButton
-              key={tag.value}
-              selected={picked}
-              disabled={tag.jobs === 0 && !picked}
-              title={tag.note}
-              onClick={() =>
-                onChange(
-                  withFilters(query, {
-                    sources: toggledValue(query.sources, tag.value),
-                  }),
-                )
-              }
-            >
-              {tag.label}
-
-              <span className={mark({ quiet: tag.state !== "live" })}>
-                {sourceMark(tag)}
-              </span>
-            </TagButton>
-          );
-        })}
-      </FilterPopover>
+      <SourcePopover filters={filters} query={query} onChange={onChange} />
 
       <ValuePopover
         label="Role"

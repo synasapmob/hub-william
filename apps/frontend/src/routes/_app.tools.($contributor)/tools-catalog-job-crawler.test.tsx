@@ -44,6 +44,7 @@ describe("ToolsCatalogJobCrawler", () => {
       "Indeed",
       "Startup.jobs",
       "Jobfound",
+      "Employment Hero",
       "Symbotic",
       "Axon",
     ]) {
