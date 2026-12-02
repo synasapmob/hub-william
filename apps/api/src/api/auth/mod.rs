@@ -253,6 +253,16 @@ pub(crate) async fn authenticated_user_id(
     authenticated_user(state, jar).await.map(|user| user.id)
 }
 
+/// The username of the signed-in user (stored lower case, see `normalize_username`).
+pub(crate) async fn authenticated_username(
+    state: &AppState,
+    jar: &CookieJar,
+) -> Result<String, ApiError> {
+    authenticated_user(state, jar)
+        .await
+        .map(|user| user.username)
+}
+
 pub(crate) async fn optional_authenticated_user_id(
     state: &AppState,
     jar: &CookieJar,

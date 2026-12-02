@@ -1,15 +1,20 @@
 use axum::{
-    Router,
+    Json, Router,
     body::{Body, to_bytes},
+    extract::State,
     http::{Request, StatusCode},
 };
+use axum_extra::extract::CookieJar;
 use chrono::{Days, NaiveDate, Utc};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
 
 use crate::{
-    api::app,
+    api::{
+        app,
+        auth::{RegisterRequest, register},
+    },
     core::{AppConfig, AppState, ShopKey},
 };
 
@@ -615,5 +620,469 @@ async fn a_sort_that_is_not_listed_is_a_bad_request(pool: PgPool) {
 
     let (status, _) = read(&router, "/jobs?sort=url").await;
 
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+// ---- the owner's buttons: import and scan ----
+
+/// Register an account and return the `Cookie` header its session sends.
+async fn sign_up(state: &AppState, username: &str) -> String {
+    let (jar, _) = register(
+        State(state.clone()),
+        CookieJar::new(),
+        Json(RegisterRequest {
+            username: username.to_owned(),
+            password: "a long enough password".to_owned(),
+            recovery_email: None,
+        }),
+    )
+    .await
+    .unwrap();
+
+    jar.iter()
+        .map(|cookie| format!("{}={}", cookie.name(), cookie.value()))
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+/// A call with a session (`cookie`) or a key (`key`) or neither.
+async fn call(
+    router: &Router,
+    method: &str,
+    uri: &str,
+    who: (Option<&str>, Option<&str>),
+    body: Option<Value>,
+) -> (StatusCode, Value) {
+    let mut request = Request::builder().method(method).uri(uri);
+    if let Some(cookie) = who.0 {
+        request = request.header("cookie", cookie);
+    }
+    if let Some(key) = who.1 {
+        request = request.header("authorization", format!("Bearer {key}"));
+    }
+    let body = match body {
+        Some(body) => {
+            request = request.header("content-type", "application/json");
+            Body::from(body.to_string())
+        }
+        None => Body::empty(),
+    };
+
+    send(router, request.body(body).expect("request should build")).await
+}
+
+fn import_body(titles: &[&str]) -> Value {
+    json!({"jobs": titles.iter().map(|title| json!({
+        "source": "itviec", "title": title, "company": "Acme",
+        "url": format!("https://itviec.com/jobs/{}", title.replace(' ', "-")),
+        "location": "HN", "places": ["HN"],
+    })).collect::<Vec<_>>()})
+}
+
+/// Push every scan into the past, so that the cooldown between two presses and the hour
+/// already claimed do not get in the way of the next step of a test.
+async fn age_scans(pool: &PgPool) {
+    sqlx::query(
+        "UPDATE job_scans SET requested_at = requested_at - INTERVAL '2 hours', \
+             slot = slot - INTERVAL '2 hours'",
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+#[sqlx::test]
+async fn only_the_owner_may_import_or_scan_and_the_answer_says_which_way_it_failed(pool: PgPool) {
+    let state = state(pool.clone());
+    let router = app(state.clone());
+    let owner = sign_up(&state, "synasapmob").await;
+    let other = sign_up(&state, "ann").await;
+    let import = || Some(import_body(&["Rust Developer"]));
+
+    for (who, expected) in [
+        (None, StatusCode::UNAUTHORIZED),
+        (Some(other.as_str()), StatusCode::FORBIDDEN),
+    ] {
+        for (method, uri, body) in [
+            ("POST", "/jobs/import", import()),
+            ("GET", "/jobs/scan", None),
+            ("POST", "/jobs/scan", None),
+        ] {
+            let (status, _) = call(&router, method, uri, (who, None), body).await;
+            assert_eq!(status, expected, "{method} {uri} as {who:?}");
+        }
+    }
+    // a key is not a session: the crawler's key opens the crawler's routes and nothing here
+    let (status, _) = call(
+        &router,
+        "POST",
+        "/jobs/scan",
+        (None, Some(CRAWLER_KEY)),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert_eq!(count(&pool, "job_listings").await, 0);
+    assert_eq!(count(&pool, "job_scans").await, 0);
+
+    let owner = Some(owner.as_str());
+    let (status, _) = call(&router, "POST", "/jobs/import", (owner, None), import()).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = call(&router, "GET", "/jobs/scan", (owner, None), None).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = call(&router, "POST", "/jobs/scan", (owner, None), None).await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+}
+
+#[sqlx::test]
+async fn importing_a_file_again_refreshes_its_jobs_and_never_lists_them_twice(pool: PgPool) {
+    let state = state(pool.clone());
+    let router = app(state.clone());
+    let owner = sign_up(&state, "synasapmob").await;
+    let owner = Some(owner.as_str());
+
+    let (_, first) = call(
+        &router,
+        "POST",
+        "/jobs/import",
+        (owner, None),
+        Some(import_body(&["Rust Developer", "Go Developer"])),
+    )
+    .await;
+    // the second file repeats one job, adds one, and names one twice itself
+    let mut again = import_body(&["Rust Developer", "PHP Developer", "PHP Developer"]);
+    again["jobs"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"source": "itviec", "title": "No address", "url": "http://itviec.com/x"}));
+    let (status, second) = call(&router, "POST", "/jobs/import", (owner, None), Some(again)).await;
+    let (_, list) = read(&router, "/jobs?source=itviec").await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(first, json!({"added": 2, "updated": 0, "skipped": 0}));
+    assert_eq!(second, json!({"added": 1, "updated": 1, "skipped": 2}));
+    assert_eq!(count(&pool, "job_listings").await, 3);
+    assert_eq!(list["total"], 3);
+    // the source has a row of its own, so the page can list it
+    let (_, filters) = read(&router, "/jobs/filters").await;
+    assert_eq!(
+        (
+            filters["sources"][0]["source"].clone(),
+            filters["sources"][0]["status"].clone(),
+            filters["sources"][0]["jobs"].clone()
+        ),
+        (json!("itviec"), json!("imported"), json!(3))
+    );
+}
+
+#[sqlx::test]
+async fn an_import_never_blanks_what_a_crawler_run_already_knew_and_never_touches_the_runs_status(
+    pool: PgPool,
+) {
+    let state = state(pool.clone());
+    let router = app(state.clone());
+    let owner = sign_up(&state, "synasapmob").await;
+    // the crawler read this job in full and marked the source as blocked since
+    ingest(
+        &router,
+        Some(CRAWLER_KEY),
+        json!({"runs": [{"source": "itviec", "status": "ok", "jobs": [job(
+            "Rust Developer", "https://itviec.com/jobs/Rust-Developer",
+            json!({"places": ["HN", "HCM"], "salary": "30 - 40 triệu", "salary_level": "30 - 50 triệu",
+                   "salary_amount": 40.0, "experience_years": 4.5, "role": "Backend"}))]}]}),
+    )
+    .await;
+    ingest(
+        &router,
+        Some(CRAWLER_KEY),
+        json!({"runs": [{"source": "itviec", "status": "blocked", "message": "blocked from servers"}]}),
+    )
+    .await;
+
+    // a spreadsheet has the text of the salary and a new work model, and no numbers
+    let (_, summary) = call(
+        &router,
+        "POST",
+        "/jobs/import",
+        (Some(owner.as_str()), None),
+        Some(json!({"jobs": [{
+            "source": "itviec", "title": "Rust Developer", "url": "https://itviec.com/jobs/Rust-Developer",
+            "company": "Acme", "work_model": "Hybrid",
+        }]})),
+    )
+    .await;
+    let row: (
+        String,
+        String,
+        String,
+        Option<f64>,
+        Option<f64>,
+        Vec<String>,
+        String,
+    ) = sqlx::query_as(
+        "SELECT work_model, salary, salary_level, salary_amount, experience_years, places, role \
+         FROM job_listings",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let run: (String, String) =
+        sqlx::query_as("SELECT status, message FROM job_source_runs WHERE source = 'itviec'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+
+    assert_eq!(summary, json!({"added": 0, "updated": 1, "skipped": 0}));
+    assert_eq!(
+        row,
+        (
+            "Hybrid".to_owned(), // what the file had replaced the empty value
+            "30 - 40 triệu".to_owned(),
+            "30 - 50 triệu".to_owned(),
+            Some(40.0),
+            Some(4.5),
+            vec!["HN".to_owned(), "HCM".to_owned()],
+            "Backend".to_owned(),
+        )
+    );
+    assert_eq!(
+        run,
+        ("blocked".to_owned(), "blocked from servers".to_owned())
+    );
+}
+
+async fn claim(router: &Router) -> Value {
+    let (status, answer) = call(
+        router,
+        "POST",
+        "/internal/jobs/scans/claim",
+        (None, Some(CRAWLER_KEY)),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    answer
+}
+
+async fn finish(router: &Router, id: &Value, outcome: &str) -> StatusCode {
+    call(
+        router,
+        "POST",
+        &format!("/internal/jobs/scans/{}/finish", id.as_str().unwrap()),
+        (None, Some(CRAWLER_KEY)),
+        Some(json!({ "outcome": outcome })),
+    )
+    .await
+    .0
+}
+
+#[sqlx::test]
+async fn a_click_is_a_request_the_crawler_claims_and_finishes_and_the_status_follows_it(
+    pool: PgPool,
+) {
+    let state = state(pool.clone());
+    let router = app(state.clone());
+    let owner = sign_up(&state, "synasapmob").await;
+    let owner = Some(owner.as_str());
+    let status = || async {
+        call(&router, "GET", "/jobs/scan", (owner, None), None)
+            .await
+            .1
+    };
+
+    assert_eq!(status().await["state"], "idle");
+
+    let (code, requested) = call(&router, "POST", "/jobs/scan", (owner, None), None).await;
+    assert_eq!(code, StatusCode::ACCEPTED);
+    assert_eq!(
+        (requested["state"].clone(), requested["kind"].clone()),
+        (json!("requested"), json!("manual"))
+    );
+    // a second press while one waits is refused, not queued
+    let (code, again) = call(&router, "POST", "/jobs/scan", (owner, None), None).await;
+    assert_eq!(code, StatusCode::CONFLICT);
+    assert_eq!(again["code"], "already_exists");
+
+    let claimed = claim(&router).await;
+    assert_eq!(claimed["scan"]["kind"], "manual");
+    let id = claimed["scan"]["id"].clone();
+    let running = status().await;
+    assert_eq!(
+        (running["state"].clone(), running["started_at"].is_null()),
+        (json!("running"), false)
+    );
+    // the crawler asking again while it scans is told to wait, and no second scan starts
+    assert_eq!(
+        claim(&router).await,
+        json!({"scan": null, "reason": "running"})
+    );
+
+    assert_eq!(finish(&router, &id, "ok").await, StatusCode::NO_CONTENT);
+    // saying so twice is not an error
+    assert_eq!(finish(&router, &id, "ok").await, StatusCode::NO_CONTENT);
+    let done = status().await;
+    assert_eq!(
+        (done["state"].clone(), done["last_finished_at"].is_null()),
+        (json!("idle"), false)
+    );
+    // the button rests for a while, and the answer says until when
+    assert!(!done["next_manual_at"].is_null());
+    let (code, rest) = call(&router, "POST", "/jobs/scan", (owner, None), None).await;
+    assert_eq!(
+        (code, rest["code"].clone()),
+        (StatusCode::TOO_MANY_REQUESTS, json!("rate_limited"))
+    );
+
+    age_scans(&pool).await;
+    let (code, _) = call(&router, "POST", "/jobs/scan", (owner, None), None).await;
+    assert_eq!(code, StatusCode::ACCEPTED);
+}
+
+#[sqlx::test]
+async fn the_hour_is_scanned_once_on_its_own_and_a_click_neither_moves_it_nor_overlaps_it(
+    pool: PgPool,
+) {
+    let state = state(pool.clone());
+    let router = app(state.clone());
+    let owner = sign_up(&state, "synasapmob").await;
+    let owner = Some(owner.as_str());
+
+    // nothing asked: the crawler's look claims the hour
+    let hourly = claim(&router).await;
+    assert_eq!(hourly["scan"]["kind"], "hourly");
+    // a click while the hourly scan runs waits for the next press: it would only open a second browser
+    let (code, _) = call(&router, "POST", "/jobs/scan", (owner, None), None).await;
+    assert_eq!(code, StatusCode::CONFLICT);
+    assert_eq!(claim(&router).await["reason"], "running");
+    assert_eq!(
+        finish(&router, &hourly["scan"]["id"], "ok").await,
+        StatusCode::NO_CONTENT
+    );
+    // the hour was scanned: the next looks of the same hour have nothing to do
+    assert_eq!(
+        claim(&router).await,
+        json!({"scan": null, "reason": "nothing_due"})
+    );
+
+    // a click in that same hour is scanned at once, and does not make the hour wait
+    let (code, _) = call(&router, "POST", "/jobs/scan", (owner, None), None).await;
+    assert_eq!(code, StatusCode::ACCEPTED);
+    let manual = claim(&router).await;
+    assert_eq!(manual["scan"]["kind"], "manual");
+    assert_eq!(
+        finish(&router, &manual["scan"]["id"], "failed").await,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(claim(&router).await["reason"], "nothing_due");
+
+    // the next hour comes on its own, whatever was clicked before it
+    age_scans(&pool).await;
+    let (code, _) = call(&router, "POST", "/jobs/scan", (owner, None), None).await;
+    assert_eq!(code, StatusCode::ACCEPTED);
+    // a click that is waiting is claimed before the hour, and the hour is claimed after it
+    let waiting = claim(&router).await;
+    assert_eq!(waiting["scan"]["kind"], "manual");
+    assert_eq!(claim(&router).await["reason"], "running");
+    assert_eq!(
+        finish(&router, &waiting["scan"]["id"], "ok").await,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(claim(&router).await["scan"]["kind"], "hourly");
+}
+
+#[sqlx::test]
+async fn a_scan_nobody_finished_and_a_request_nobody_took_are_closed_and_do_not_block_the_next(
+    pool: PgPool,
+) {
+    let state = state(pool.clone());
+    let router = app(state.clone());
+    let owner = sign_up(&state, "synasapmob").await;
+    // a scan that started two hours ago and never ended, and a request an hour old that was never claimed
+    sqlx::query(
+        "INSERT INTO job_scans (kind, requested_at, started_at) VALUES \
+             ('manual', NOW() - INTERVAL '2 hours', NOW() - INTERVAL '2 hours'), \
+             ('manual', NOW() - INTERVAL '1 hour', NULL)",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // to the owner both are over already
+    let (_, status) = call(
+        &router,
+        "GET",
+        "/jobs/scan",
+        (Some(owner.as_str()), None),
+        None,
+    )
+    .await;
+    assert_eq!(status["state"], "idle");
+    // and to the crawler: the hour is claimed, and the two are closed with their reasons
+    assert_eq!(claim(&router).await["scan"]["kind"], "hourly");
+    let outcomes: Vec<(bool, String)> = sqlx::query_as(
+        "SELECT started_at IS NULL, outcome FROM job_scans WHERE kind = 'manual' ORDER BY requested_at",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        outcomes,
+        vec![
+            (false, "abandoned".to_owned()),
+            (true, "expired".to_owned())
+        ]
+    );
+}
+
+#[sqlx::test]
+async fn the_crawlers_scan_routes_are_the_crawlers_alone(pool: PgPool) {
+    let state = state(pool.clone());
+    let router = app(state.clone());
+    let owner = sign_up(&state, "synasapmob").await;
+    let id = "00000000-0000-0000-0000-000000000000";
+    let finish = format!("/internal/jobs/scans/{id}/finish");
+
+    for who in [
+        (None, None),
+        (None, Some(SHOP_KEY)),
+        (Some(owner.as_str()), None),
+    ] {
+        let (status, _) = call(&router, "POST", "/internal/jobs/scans/claim", who, None).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "claim as {who:?}");
+        let (status, _) = call(
+            &router,
+            "POST",
+            &finish,
+            who,
+            Some(json!({"outcome": "ok"})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "finish as {who:?}");
+    }
+    assert_eq!(count(&pool, "job_scans").await, 0);
+
+    let crawler = (None, Some(CRAWLER_KEY));
+    let (status, _) = call(
+        &router,
+        "POST",
+        &finish,
+        crawler,
+        Some(json!({"outcome": "ok"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let started = claim(&router).await;
+    let (status, _) = call(
+        &router,
+        "POST",
+        &format!(
+            "/internal/jobs/scans/{}/finish",
+            started["scan"]["id"].as_str().unwrap()
+        ),
+        crawler,
+        Some(json!({"outcome": "great"})),
+    )
+    .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
 }

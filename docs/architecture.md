@@ -55,19 +55,19 @@ projects, and `pnpm-workspace.yaml` lists `apps/frontend` and `apps/dashboard`.
 
 ## Documents
 
-| Document                                                   | Covers                                                                                          |
-| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| [Frontend](./architecture/frontend.md)                     | Routes, session client, query cache, prerendering, skeleton loading, the Agents page.           |
-| [Accounts and pools](./architecture/accounts-and-pools.md) | Sessions, provider connect flows, credential storage, pools, availability, refresh schedule.    |
-| [Organizations](./architecture/organizations.md)           | Membership, default organization, linked agents, usage reporting.                               |
-| [Gateway](./architecture/gateway.md)                       | Routes, Hub-key auth, account selection, failover, retries, provider specifics.                 |
-| [Provider catalogue](./provider-catalogue.md)              | The one JSON source for providers, models and call profiles, and its generated consumers.       |
-| [Playground](./architecture/playground.md)                 | Chat, Call Live and Call Whisper: eligibility, setup, limits.                                   |
-| [Speech](./architecture/speech.md)                         | Browser-local speech pipeline, recordings, Vosk, text to audio.                                 |
-| [Tools](./architecture/tools.md)                           | Tool catalogue, contribution policy, installers, reel, memory tool.                             |
-| [Extensions](./architecture/extensions.md)                 | The Extensions page and the Jobs extension: tables, endpoints, the hourly crawler job, sources. |
-| [Telegram](./architecture/telegram.md)                     | The shop adapter and its payment settlement.                                                    |
-| [Partner API](./architecture/partner.md)                   | Keys for callers, what each may do, and the read-only product list for shops.                   |
-| [Dashboard](./architecture/dashboard.md)                   | The sales dashboard: pages, roles, stock and the API it calls.                                  |
-| [Deployment](./architecture/deployment.md)                 | Environments, CI, nginx, configuration, local development.                                      |
-| [Decisions](./decisions/README.md)                         | The few records that explain a constraint the code cannot show.                                 |
+| Document                                                   | Covers                                                                                                                                            |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Frontend](./architecture/frontend.md)                     | Routes, session client, query cache, prerendering, skeleton loading, the Agents page.                                                             |
+| [Accounts and pools](./architecture/accounts-and-pools.md) | Sessions, provider connect flows, credential storage, pools, availability, refresh schedule.                                                      |
+| [Organizations](./architecture/organizations.md)           | Membership, default organization, linked agents, usage reporting.                                                                                 |
+| [Gateway](./architecture/gateway.md)                       | Routes, Hub-key auth, account selection, failover, retries, provider specifics.                                                                   |
+| [Provider catalogue](./provider-catalogue.md)              | The one JSON source for providers, models and call profiles, and its generated consumers.                                                         |
+| [Playground](./architecture/playground.md)                 | Chat, Call Live and Call Whisper: eligibility, setup, limits.                                                                                     |
+| [Speech](./architecture/speech.md)                         | Browser-local speech pipeline, recordings, Vosk, text to audio.                                                                                   |
+| [Tools](./architecture/tools.md)                           | Tool catalogue, contribution policy, installers, reel, memory tool.                                                                               |
+| [Extensions](./architecture/extensions.md)                 | The Extensions page and the Jobs extension: tables, endpoints, the crawler job (every hour and on the owner's request), sources, Import and Scan. |
+| [Telegram](./architecture/telegram.md)                     | The shop adapter and its payment settlement.                                                                                                      |
+| [Partner API](./architecture/partner.md)                   | Keys for callers, what each may do, and the read-only product list for shops.                                                                     |
+| [Dashboard](./architecture/dashboard.md)                   | The sales dashboard: pages, roles, stock and the API it calls.                                                                                    |
+| [Deployment](./architecture/deployment.md)                 | Environments, CI, nginx, configuration, local development.                                                                                        |
+| [Decisions](./decisions/README.md)                         | The few records that explain a constraint the code cannot show.                                                                                   |

@@ -75,3 +75,54 @@ export interface JobQuery {
   /** From 1. */
   page: number;
 }
+
+/**
+ * The one account that may import jobs and start a scan. The API checks the same name on
+ * every call; the page uses it only to say, in a tooltip, why a button does nothing.
+ */
+export const JOBS_OWNER_USERNAME = "synasapmob";
+
+export type JobScanState = "idle" | "requested" | "running";
+
+/** Whether a scan of every source is waiting for the crawler or running. */
+export interface JobScan {
+  state: JobScanState;
+  /** What asked for the scan that is waiting or running: the button (`manual`) or the hour (`hourly`). */
+  kind: "manual" | "hourly" | null;
+  requestedAt: string | null;
+  startedAt: string | null;
+  /** When the last scan that worked ended. */
+  lastFinishedAt: string | null;
+  /** When the button may be pressed again, while it may not be. */
+  nextManualAt: string | null;
+}
+
+/** One job of a `jobs.csv` or `jobs.json` of the job crawler tool, as the import takes it. */
+export interface JobImportRow {
+  /** The crawler's name for the site: `itviec`, `careerviet` and so on. */
+  source: string;
+  title: string;
+  url: string;
+  company: string;
+  location: string;
+  /** The location groups: `United States`, `HN`, `Europe`, ... */
+  places: string[];
+  role: string;
+  workModel: string;
+  salary: string;
+  salaryLevel: string;
+  salaryAmount: number | null;
+  experience: string;
+  experienceYears: number | null;
+  /** `YYYY-MM-DD`. */
+  postedOn: string | null;
+}
+
+export interface JobImportResult {
+  /** Jobs that were not listed and are now. */
+  added: number;
+  /** Jobs that were already listed and were refreshed, not added twice. */
+  updated: number;
+  /** Rows left out: no title or address, a site the page does not know, or a repeat in the file. */
+  skipped: number;
+}

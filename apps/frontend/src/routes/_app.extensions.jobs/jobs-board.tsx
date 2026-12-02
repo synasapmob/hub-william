@@ -25,6 +25,7 @@ import {
   withFilters,
 } from "@/utils/utils.jobs-query";
 
+import JobsActions from "./jobs-actions";
 import JobsFilters from "./jobs-filters";
 import JobsResults from "./jobs-results";
 
@@ -107,56 +108,62 @@ export default function JobsBoard() {
         </header>
 
         <div className="sticky top-0 z-10 border-y border-slate-200/80 bg-card/95 px-5 py-2.5 backdrop-blur-md sm:px-6">
-          <Flex className="flex-wrap items-center gap-2">
-            <JobsFilters
-              filters={filters}
-              query={query}
-              onChange={(next) => setParams(jobQueryToParams(next))}
-            />
+          <Flex className="justify-between">
+            <div className="space-y-4">
+              <Flex className="flex-wrap items-center gap-2">
+                <JobsFilters
+                  filters={filters}
+                  query={query}
+                  onChange={(next) => setParams(jobQueryToParams(next))}
+                />
 
-            {hasFilters(query) && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setSearchText("");
-                  setParams(jobQueryToParams(JOBS_INITIAL_QUERY));
-                }}
-              >
-                Clear filters
-              </Button>
-            )}
+                {hasFilters(query) && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setSearchText("");
+                      setParams(jobQueryToParams(JOBS_INITIAL_QUERY));
+                    }}
+                  >
+                    Clear filters
+                  </Button>
+                )}
+              </Flex>
+
+              <div className="relative max-w-xl">
+                <Search
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400"
+                />
+
+                <Input
+                  type="search"
+                  value={searchText}
+                  aria-label="Search jobs by title or company"
+                  placeholder="Search by title or company..."
+                  onChange={(event) => setSearchText(event.target.value)}
+                  className="h-10 w-full rounded-xl bg-card pr-8 pl-9 text-sm"
+                />
+
+                {searchText && (
+                  <button
+                    type="button"
+                    aria-label="Clear search"
+                    onClick={() => setSearchText("")}
+                    className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-0.5 text-slate-400 transition-colors hover:text-slate-600 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
+                  >
+                    <X aria-hidden="true" className="size-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <JobsActions />
           </Flex>
         </div>
 
         <div className="space-y-4 p-5 sm:px-6">
-          <div className="relative max-w-xl">
-            <Search
-              aria-hidden="true"
-              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400"
-            />
-
-            <Input
-              type="search"
-              value={searchText}
-              aria-label="Search jobs by title or company"
-              placeholder="Search by title or company..."
-              onChange={(event) => setSearchText(event.target.value)}
-              className="h-10 w-full rounded-xl bg-card pr-8 pl-9 text-sm"
-            />
-
-            {searchText && (
-              <button
-                type="button"
-                aria-label="Clear search"
-                onClick={() => setSearchText("")}
-                className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-0.5 text-slate-400 transition-colors hover:text-slate-600 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
-              >
-                <X aria-hidden="true" className="size-3.5" />
-              </button>
-            )}
-          </div>
-
           {jobs.data && (
             <p className="font-mono text-xs text-muted-foreground">
               <strong className="text-zinc-800">{jobs.data.total}</strong> jobs

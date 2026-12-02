@@ -11,7 +11,10 @@ use crate::{
     core::{AppState, rate_limit::limit_by_ip},
 };
 
-use super::{ingest, ingest_jobs, list_job_filters, list_jobs};
+use super::{
+    claim_scan, finish_scan, get_scan, import, import_jobs, ingest, ingest_jobs, list_job_filters,
+    list_jobs, request_scan, scans,
+};
 
 pub(crate) fn routes(state: &AppState) -> Router<AppState> {
     // One bucket per IP for both reads: a page load asks for the list and the filters.
@@ -26,24 +29,42 @@ pub(crate) fn routes(state: &AppState) -> Router<AppState> {
             "/jobs/filters",
             get(list_job_filters).layer(from_fn_with_state(limit, limit_by_ip)),
         )
-        // The crawler's own route: not in the published API, and the edge does not pass
-        // `/api/internal` on, so only the private network reaches it.
+        // The owner's two buttons. Each checks the session and the username itself.
+        .route("/jobs/scan", get(get_scan).post(request_scan))
+        .route(
+            "/jobs/import",
+            post(import_jobs).layer(DefaultBodyLimit::max(ingest::MAX_BODY_BYTES)),
+        )
+        // The crawler's own routes: not in the published API, and the edge does not pass
+        // `/api/internal` on, so only the private network reaches them.
         .route(
             "/internal/jobs/ingest",
             post(ingest_jobs).layer(DefaultBodyLimit::max(ingest::MAX_BODY_BYTES)),
         )
+        .route("/internal/jobs/scans/claim", post(claim_scan))
+        .route("/internal/jobs/scans/{id}/finish", post(finish_scan))
 }
 
 #[derive(OpenApi)]
 #[openapi(
-    paths(super::list_jobs, super::list_job_filters),
+    paths(
+        super::list_jobs,
+        super::list_job_filters,
+        scans::get_scan,
+        scans::request_scan,
+        import::import_jobs
+    ),
     components(schemas(
         super::JobList,
         super::JobListing,
         super::JobFilters,
         super::JobSourceStatus,
-        super::FilterValue
+        super::FilterValue,
+        scans::JobScanStatus,
+        import::ImportRequest,
+        import::ImportJob,
+        import::JobImportSummary
     )),
-    tags((name = "jobs", description = "IT jobs collected by the crawler, read-only, open to everyone"))
+    tags((name = "jobs", description = "IT jobs collected by the crawler: the list is read-only and open to everyone; importing a file and asking for a scan are the owner's"))
 )]
 pub(crate) struct JobsApi;

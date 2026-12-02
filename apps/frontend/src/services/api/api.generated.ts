@@ -746,6 +746,41 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/jobs/import": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Add the jobs of a file the owner collected on their own computer */
+    post: operations["import_jobs"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/jobs/scan": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Say whether a scan is waiting or running (the owner only) */
+    get: operations["get_scan"];
+    put?: never;
+    /** Ask for a scan of every source now (the owner only) */
+    post: operations["request_scan"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/organization-invitations": {
     parameters: {
       query?: never;
@@ -1746,6 +1781,37 @@ export interface components {
       /** @description The provider's slug. */
       provider: string;
     };
+    /**
+     * @description A job as the tool's `jobs.json` holds it, or as a row of its `jobs.csv` can be made into one.
+     *     Only `source`, `title` and `url` are needed.
+     */
+    ImportJob: {
+      company?: string;
+      experience?: string;
+      /** Format: double */
+      experience_years?: number | null;
+      /** @description The place as the file shows it. */
+      location?: string;
+      /** @description The location groups of that place (`United States`, `HN`, `Europe`, ...). */
+      places?: string[];
+      /** Format: date */
+      posted_on?: string | null;
+      role?: string;
+      salary?: string;
+      /** Format: double */
+      salary_amount?: number | null;
+      salary_level?: string;
+      /** @description The crawler's name for the site: `itviec`, `careerviet`, `employmenthero` and so on. */
+      source?: string;
+      title?: string;
+      /** @description The job's page on its own site; it must be `https`. */
+      url?: string;
+      work_model?: string;
+    };
+    ImportRequest: {
+      /** @description Between 1 and 10000 jobs. */
+      jobs: components["schemas"]["ImportJob"][];
+    };
     InviteAgentPoolMember: {
       username: string;
     };
@@ -1764,6 +1830,17 @@ export interface components {
        */
       updated_at?: string | null;
       work_models: components["schemas"]["FilterValue"][];
+    };
+    JobImportSummary: {
+      /** @description Jobs that were not listed and are now. */
+      added: number;
+      /** @description Rows left out: no title, no `https` address, no source, or the same job twice in the file. */
+      skipped: number;
+      /**
+       * @description Jobs that were already listed (same address and title) and were refreshed, so that
+       *     importing a file again does not add them twice.
+       */
+      updated: number;
     };
     JobList: {
       items: components["schemas"]["JobListing"][];
@@ -1805,6 +1882,26 @@ export interface components {
       url: string;
       /** @description `Remote` or `Hybrid` when the site says so, else empty. */
       work_model: string;
+    };
+    JobScanStatus: {
+      /** @description What asked for the scan that is waiting or running: `manual` (the button) or `hourly`. */
+      kind?: string | null;
+      /**
+       * Format: date-time
+       * @description When the last scan that worked ended.
+       */
+      last_finished_at?: string | null;
+      /**
+       * Format: date-time
+       * @description When the button may be pressed again, while it may not be.
+       */
+      next_manual_at?: string | null;
+      /** Format: date-time */
+      requested_at?: string | null;
+      /** Format: date-time */
+      started_at?: string | null;
+      /** @description `idle`, `requested` (waiting for the crawler, which looks every few minutes) or `running`. */
+      state: string;
     };
     JobSourceStatus: {
       /**
@@ -5130,6 +5227,151 @@ export interface operations {
         };
       };
       /** @description Too many requests; `Retry-After` says when to try again */
+      429: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  import_jobs: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ImportRequest"];
+      };
+    };
+    responses: {
+      /** @description How many jobs were added, refreshed and left out */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["JobImportSummary"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Signed in, but not the owner */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Nothing to import, or more than 10000 jobs */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  get_scan: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Whether a scan is waiting or running, and when the last one ended */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["JobScanStatus"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Signed in, but not the owner */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  request_scan: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The scan is requested; the crawler starts it the next time it looks */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["JobScanStatus"];
+        };
+      };
+      /** @description Not signed in */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description Signed in, but not the owner */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description A scan is already waiting or running */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+      /** @description The button was pressed a moment ago; `Retry-After` says when to try again */
       429: {
         headers: {
           [name: string]: unknown;

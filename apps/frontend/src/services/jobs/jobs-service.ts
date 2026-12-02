@@ -2,12 +2,28 @@ import createClient, { type Client } from "openapi-fetch";
 
 import type { components, paths } from "@/services/api/api.generated";
 
-import type { Job, JobFilters, JobList, JobQuery } from "./jobs-types";
+import type {
+  Job,
+  JobFilters,
+  JobImportResult,
+  JobImportRow,
+  JobList,
+  JobQuery,
+  JobScan,
+} from "./jobs-types";
 
 type ApiJob = components["schemas"]["JobListing"];
 type ApiJobFilters = components["schemas"]["JobFilters"];
 type ApiJobList = components["schemas"]["JobList"];
+type ApiJobScan = components["schemas"]["JobScanStatus"];
+type ApiImportJob = components["schemas"]["ImportJob"];
 type ErrorResponse = components["schemas"]["ErrorResponse"];
+
+/** Jobs sent in one request. The API takes 10 000 and 8 MB; a file is sent in pieces of this size. */
+export const JOBS_IMPORT_BATCH = 2000;
+
+const OWNER_UNAVAILABLE =
+  "The jobs service is unavailable. Try again in a moment.";
 
 /** Jobs on a page. The API takes up to 100; this is a screenful. */
 export const JOBS_PAGE_SIZE = 50;
@@ -65,6 +81,40 @@ function filtersFromApi(value: ApiJobFilters): JobFilters {
   };
 }
 
+function scanFromApi(value: ApiJobScan): JobScan {
+  return {
+    kind:
+      value.kind === "manual" || value.kind === "hourly" ? value.kind : null,
+    lastFinishedAt: value.last_finished_at ?? null,
+    nextManualAt: value.next_manual_at ?? null,
+    requestedAt: value.requested_at ?? null,
+    startedAt: value.started_at ?? null,
+    state:
+      value.state === "requested" || value.state === "running"
+        ? value.state
+        : "idle",
+  };
+}
+
+function importJobFromRow(row: JobImportRow): ApiImportJob {
+  return {
+    company: row.company,
+    experience: row.experience,
+    experience_years: row.experienceYears,
+    location: row.location,
+    places: row.places,
+    posted_on: row.postedOn,
+    role: row.role,
+    salary: row.salary,
+    salary_amount: row.salaryAmount,
+    salary_level: row.salaryLevel,
+    source: row.source,
+    title: row.title,
+    url: row.url,
+    work_model: row.workModel,
+  };
+}
+
 /** A filter with several values is one parameter joined with `|`, because a place may hold a comma. */
 function joined(values: string[]) {
   return values.length > 0 ? values.join("|") : undefined;
@@ -72,7 +122,8 @@ function joined(values: string[]) {
 
 /**
  * Reads the jobs the crawler collects. The reads are open to everyone, so no
- * session is involved.
+ * session is involved; importing a file and scanning are the owner's, and go
+ * with the session cookie.
  */
 class JobsService {
   readonly baseUrl: string;
@@ -80,6 +131,8 @@ class JobsService {
   readonly queryKey = ["jobs"] as const;
 
   private readonly client: Client<paths>;
+
+  private readonly ownerClient: Client<paths>;
 
   constructor() {
     this.baseUrl = (
@@ -90,6 +143,25 @@ class JobsService {
       baseUrl: this.baseUrl,
       fetch: (...args) => globalThis.fetch(...args),
     });
+    this.ownerClient = createClient<paths>({
+      baseUrl: this.baseUrl,
+      credentials: "include",
+      fetch: (...args) => globalThis.fetch(...args),
+    });
+  }
+
+  /**
+   * Let service errors through and replace any other failure, such as a
+   * network error, with the unavailable message.
+   */
+  private async guard<T>(run: () => Promise<T>): Promise<T> {
+    try {
+      return await run();
+    } catch (error) {
+      if (error instanceof JobsServiceError) throw error;
+
+      throw new JobsServiceError(OWNER_UNAVAILABLE);
+    }
   }
 
   /**
@@ -128,6 +200,62 @@ class JobsService {
     if (!result.data) throw jobsError(result.error);
 
     return filtersFromApi(result.data);
+  }
+
+  /**
+   * Say whether a scan is waiting for the crawler or running (the owner only)
+   */
+  async scan(): Promise<JobScan> {
+    return this.guard(async () => {
+      const result = await this.ownerClient.GET("/jobs/scan");
+
+      if (!result.data) throw jobsError(result.error);
+
+      return scanFromApi(result.data);
+    });
+  }
+
+  /**
+   * Ask for a scan of every source now (the owner only). The crawler looks
+   * every few minutes and starts it then.
+   */
+  async startScan(): Promise<JobScan> {
+    return this.guard(async () => {
+      const result = await this.ownerClient.POST("/jobs/scan");
+
+      if (!result.data) throw jobsError(result.error);
+
+      return scanFromApi(result.data);
+    });
+  }
+
+  /**
+   * Add the jobs of a file of the owner's own run. A big file goes in pieces;
+   * a piece that is sent again does no harm, because a job is told apart by
+   * its address and title.
+   */
+  async importJobs(rows: JobImportRow[]): Promise<JobImportResult> {
+    return this.guard(async () => {
+      const total: JobImportResult = { added: 0, skipped: 0, updated: 0 };
+
+      for (let from = 0; from < rows.length; from += JOBS_IMPORT_BATCH) {
+        const result = await this.ownerClient.POST("/jobs/import", {
+          body: {
+            jobs: rows
+              .slice(from, from + JOBS_IMPORT_BATCH)
+              .map(importJobFromRow),
+          },
+        });
+
+        if (!result.data) throw jobsError(result.error);
+
+        total.added += result.data.added;
+        total.skipped += result.data.skipped;
+        total.updated += result.data.updated;
+      }
+
+      return total;
+    });
   }
 }
 

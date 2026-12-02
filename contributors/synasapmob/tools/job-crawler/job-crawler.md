@@ -383,7 +383,10 @@ Each run creates `<output-dir>/YYYY-MM-DD-HHMMSS/` with:
   columns, the exact posting day as an ISO date (`posted_on`), and the two numbers the
   sheet sorts by, `salary_amount` (the salary's, in millions of dong a month, negative
   for a word such as "Cạnh tranh") and `experience_years`, each null when a job has
-  none. It is written even when no job was found, as an empty list.
+  none. It is written even when no job was found, as an empty list. The Jobs page's Import
+  button (the site owner's) reads this file or `jobs.csv`: the CSV holds the text of each
+  field and the location groups, but not these two numbers or the salary band, so a job
+  imported from a CSV has none of them, and `--json` is how to keep them.
 - `report.json`: for each site, a status (`ok`, `challenge`, `blocked`,
   `not_found`, `empty`, `crashed`, `unreadable`, `error`, `skipped` or `interrupted`), the
   pages and jobs read, repeats dropped, jobs filtered out, whether the site has

@@ -19,7 +19,7 @@ use super::{clean, database_error};
 /// The most a request may carry: a full run of every source is a few thousand jobs.
 pub(super) const MAX_BODY_BYTES: usize = 8 * 1024 * 1024;
 const MAX_RUNS: usize = 20;
-const MAX_JOBS: usize = 10_000;
+pub(super) const MAX_JOBS: usize = 10_000;
 const MAX_URL_CHARS: usize = 2048;
 /// A group is at most this long, so it is always a value the location filter accepts.
 pub(super) const MAX_PLACE_CHARS: usize = 80;
@@ -45,32 +45,32 @@ struct IngestRun {
 }
 
 #[derive(Debug, Default, Deserialize)]
-struct IngestJob {
+pub(super) struct IngestJob {
     #[serde(default)]
-    title: String,
+    pub title: String,
     #[serde(default)]
-    url: String,
+    pub url: String,
     #[serde(default)]
-    company: String,
+    pub company: String,
     /// The place as the page shows it (`HN`, `Austin or Chicago, United States`).
     #[serde(default)]
-    location: String,
+    pub location: String,
     /// The groups of that place the crawler worked out: `United States`, `HN`, `Europe`, `Other`...
     #[serde(default)]
-    places: Vec<String>,
+    pub places: Vec<String>,
     #[serde(default)]
-    work_model: String,
+    pub work_model: String,
     #[serde(default)]
-    salary: String,
+    pub salary: String,
     #[serde(default)]
-    salary_level: String,
-    salary_amount: Option<f64>,
+    pub salary_level: String,
+    pub salary_amount: Option<f64>,
     #[serde(default)]
-    experience: String,
-    experience_years: Option<f64>,
+    pub experience: String,
+    pub experience_years: Option<f64>,
     #[serde(default)]
-    role: String,
-    posted_on: Option<NaiveDate>,
+    pub role: String,
+    pub posted_on: Option<NaiveDate>,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -204,7 +204,7 @@ pub(super) fn normalize(
     Ok((runs, skipped))
 }
 
-fn normalize_job(job: IngestJob, today: NaiveDate) -> Option<NormalizedJob> {
+pub(super) fn normalize_job(job: IngestJob, today: NaiveDate) -> Option<NormalizedJob> {
     let title = clean(&job.title, 300);
     let url = job.url.trim().to_owned();
     if title.is_empty() || !is_https_address(&url) {
@@ -261,74 +261,22 @@ fn is_https_address(url: &str) -> bool {
             .any(|character| character.is_whitespace() || character.is_control())
 }
 
-fn is_word(text: &str, limit: usize, allowed: impl Fn(char) -> bool) -> bool {
+pub(super) fn is_word(text: &str, limit: usize, allowed: impl Fn(char) -> bool) -> bool {
     !text.is_empty() && text.len() <= limit && text.chars().all(allowed)
+}
+
+/// How many of the stored jobs were new and how many were already listed.
+#[derive(Debug, Default, PartialEq)]
+pub(super) struct Stored {
+    pub added: usize,
+    pub updated: usize,
 }
 
 async fn store_run(
     database: &mut Transaction<'_, Postgres>,
     run: &NormalizedRun,
 ) -> Result<(), sqlx::Error> {
-    if !run.jobs.is_empty() {
-        let text = |read: fn(&NormalizedJob) -> &str| -> Vec<String> {
-            run.jobs.iter().map(|job| read(job).to_owned()).collect()
-        };
-        sqlx::query(
-            "INSERT INTO job_listings \
-                 (url, title, source, role, company, location, work_model, salary, salary_level, \
-                  salary_amount, experience, experience_years, posted_on, places) \
-             SELECT t.url, t.title, t.source, t.role, t.company, t.location, t.work_model, t.salary, \
-                 t.salary_level, t.salary_amount, t.experience, t.experience_years, t.posted_on, \
-                 string_to_array(t.places, chr(31)) \
-             FROM UNNEST($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], \
-                 $6::text[], $7::text[], $8::text[], $9::text[], $10::float8[], $11::text[], \
-                 $12::float8[], $13::date[], $14::text[]) \
-                 AS t(url, title, source, role, company, location, work_model, salary, salary_level, \
-                      salary_amount, experience, experience_years, posted_on, places) \
-             ON CONFLICT (url, title) DO UPDATE SET \
-                 source = EXCLUDED.source, role = EXCLUDED.role, company = EXCLUDED.company, \
-                 location = EXCLUDED.location, work_model = EXCLUDED.work_model, \
-                 salary = EXCLUDED.salary, salary_level = EXCLUDED.salary_level, \
-                 salary_amount = EXCLUDED.salary_amount, experience = EXCLUDED.experience, \
-                 experience_years = EXCLUDED.experience_years, \
-                 posted_on = COALESCE(EXCLUDED.posted_on, job_listings.posted_on), \
-                 places = EXCLUDED.places, \
-                 last_seen_at = NOW()",
-        )
-        .bind(text(|job| &job.url))
-        .bind(text(|job| &job.title))
-        .bind(vec![run.source.clone(); run.jobs.len()])
-        .bind(text(|job| &job.role))
-        .bind(text(|job| &job.company))
-        .bind(text(|job| &job.location))
-        .bind(text(|job| &job.work_model))
-        .bind(text(|job| &job.salary))
-        .bind(text(|job| &job.salary_level))
-        .bind(
-            run.jobs
-                .iter()
-                .map(|job| job.salary_amount)
-                .collect::<Vec<_>>(),
-        )
-        .bind(text(|job| &job.experience))
-        .bind(
-            run.jobs
-                .iter()
-                .map(|job| job.experience_years)
-                .collect::<Vec<_>>(),
-        )
-        .bind(run.jobs.iter().map(|job| job.posted_on).collect::<Vec<_>>())
-        // Places go as one text each, joined by the unit separator that no place holds, and are
-        // split back into an array by the statement: an array of arrays cannot be unnested row by row.
-        .bind(
-            run.jobs
-                .iter()
-                .map(|job| job.places.join("\u{1f}"))
-                .collect::<Vec<_>>(),
-        )
-        .execute(&mut **database)
-        .await?;
-    }
+    store_jobs(database, &run.source, &run.jobs, false).await?;
 
     sqlx::query(
         "INSERT INTO job_source_runs (source, status, message, pages, jobs, ran_at, last_ok_at) \
@@ -347,4 +295,99 @@ async fn store_run(
     .await?;
 
     Ok(())
+}
+
+/// What a job already listed becomes when a run reads it again: what the run read, since it is
+/// the latest word of the site. A date it does not show is kept.
+const REPLACE_LISTED: &str = "source = EXCLUDED.source, role = EXCLUDED.role, company = EXCLUDED.company, \
+     location = EXCLUDED.location, work_model = EXCLUDED.work_model, \
+     salary = EXCLUDED.salary, salary_level = EXCLUDED.salary_level, \
+     salary_amount = EXCLUDED.salary_amount, experience = EXCLUDED.experience, \
+     experience_years = EXCLUDED.experience_years, \
+     posted_on = COALESCE(EXCLUDED.posted_on, job_listings.posted_on), \
+     places = EXCLUDED.places, \
+     last_seen_at = NOW()";
+
+/// What it becomes when a file the owner imports names it: a file can hold less than a run
+/// read (a spreadsheet has no salary number and no salary band), so a field the file leaves
+/// empty keeps what the row had, and only a field the file fills is changed.
+const KEEP_LISTED: &str = "source = EXCLUDED.source, \
+     role = COALESCE(NULLIF(EXCLUDED.role, ''), job_listings.role), \
+     company = COALESCE(NULLIF(EXCLUDED.company, ''), job_listings.company), \
+     location = COALESCE(NULLIF(EXCLUDED.location, ''), job_listings.location), \
+     work_model = COALESCE(NULLIF(EXCLUDED.work_model, ''), job_listings.work_model), \
+     salary = COALESCE(NULLIF(EXCLUDED.salary, ''), job_listings.salary), \
+     salary_level = COALESCE(NULLIF(EXCLUDED.salary_level, ''), job_listings.salary_level), \
+     salary_amount = COALESCE(EXCLUDED.salary_amount, job_listings.salary_amount), \
+     experience = COALESCE(NULLIF(EXCLUDED.experience, ''), job_listings.experience), \
+     experience_years = COALESCE(EXCLUDED.experience_years, job_listings.experience_years), \
+     posted_on = COALESCE(EXCLUDED.posted_on, job_listings.posted_on), \
+     places = CASE WHEN cardinality(EXCLUDED.places) = 0 THEN job_listings.places ELSE EXCLUDED.places END, \
+     last_seen_at = NOW()";
+
+/// Add the jobs of one source, or refresh the ones already listed (same address and title)
+/// and count them as seen now. `Stored` says which were which. `keep_listed` is for a file
+/// that may hold less than a run (see [`KEEP_LISTED`]); a run replaces ([`REPLACE_LISTED`]).
+pub(super) async fn store_jobs(
+    database: &mut Transaction<'_, Postgres>,
+    source: &str,
+    jobs: &[NormalizedJob],
+    keep_listed: bool,
+) -> Result<Stored, sqlx::Error> {
+    let mut stored = Stored::default();
+    if !jobs.is_empty() {
+        let text = |read: fn(&NormalizedJob) -> &str| -> Vec<String> {
+            jobs.iter().map(|job| read(job).to_owned()).collect()
+        };
+        let on_conflict = if keep_listed {
+            KEEP_LISTED
+        } else {
+            REPLACE_LISTED
+        };
+        let inserted = sqlx::query_scalar::<_, bool>(&format!(
+            "INSERT INTO job_listings \
+                 (url, title, source, role, company, location, work_model, salary, salary_level, \
+                  salary_amount, experience, experience_years, posted_on, places) \
+             SELECT t.url, t.title, t.source, t.role, t.company, t.location, t.work_model, t.salary, \
+                 t.salary_level, t.salary_amount, t.experience, t.experience_years, t.posted_on, \
+                 string_to_array(t.places, chr(31)) \
+             FROM UNNEST($1::text[], $2::text[], $3::text[], $4::text[], $5::text[], \
+                 $6::text[], $7::text[], $8::text[], $9::text[], $10::float8[], $11::text[], \
+                 $12::float8[], $13::date[], $14::text[]) \
+                 AS t(url, title, source, role, company, location, work_model, salary, salary_level, \
+                      salary_amount, experience, experience_years, posted_on, places) \
+             ON CONFLICT (url, title) DO UPDATE SET {on_conflict} \
+             RETURNING (xmax = 0)"
+        ))
+        .bind(text(|job| &job.url))
+        .bind(text(|job| &job.title))
+        .bind(vec![source.to_owned(); jobs.len()])
+        .bind(text(|job| &job.role))
+        .bind(text(|job| &job.company))
+        .bind(text(|job| &job.location))
+        .bind(text(|job| &job.work_model))
+        .bind(text(|job| &job.salary))
+        .bind(text(|job| &job.salary_level))
+        .bind(jobs.iter().map(|job| job.salary_amount).collect::<Vec<_>>())
+        .bind(text(|job| &job.experience))
+        .bind(
+            jobs.iter()
+                .map(|job| job.experience_years)
+                .collect::<Vec<_>>(),
+        )
+        .bind(jobs.iter().map(|job| job.posted_on).collect::<Vec<_>>())
+        // Places go as one text each, joined by the unit separator that no place holds, and are
+        // split back into an array by the statement: an array of arrays cannot be unnested row by row.
+        .bind(
+            jobs.iter()
+                .map(|job| job.places.join("\u{1f}"))
+                .collect::<Vec<_>>(),
+        )
+        .fetch_all(&mut **database)
+        .await?;
+        stored.added = inserted.iter().filter(|new| **new).count();
+        stored.updated = inserted.len() - stored.added;
+    }
+
+    Ok(stored)
 }

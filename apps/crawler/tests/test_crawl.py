@@ -55,21 +55,33 @@ def job(title):
     return {"title": title, "url": "https://example.test/" + title.lower().replace(" ", "-"), "company": "Acme"}
 
 
-class FakeApi:
-    """An API that answers with the given statuses in turn (the last one for ever) and keeps what it was sent."""
+CLAIMED = {"scan": {"id": "scan-1", "kind": "hourly"}, "reason": ""}
 
-    def __init__(self, statuses=(200,)):
+
+class FakeApi:
+    """An API that answers the crawler's ingest calls with the given statuses in turn (the last one for ever), tells it
+    whether a scan is due (`claim`, with `claim_status`), takes its word that a scan is over (`finish_status`), and keeps
+    everything it was sent."""
+
+    def __init__(self, statuses=(200,), claim=CLAIMED, claim_status=200, finish_status=204):
         self.statuses = list(statuses)
         self.requests = []
+        self.ingests = 0
         api = self
 
         class Handler(BaseHTTPRequestHandler):
             def do_POST(self):
                 body = json.loads(self.rfile.read(int(self.headers["content-length"])))
                 api.requests.append({"path": self.path, "authorization": self.headers.get("authorization"), "body": body})
-                status = api.statuses[min(len(api.requests) - 1, len(api.statuses) - 1)]
-                answer = {"sources": 1, "written": len(body["runs"][0]["jobs"]), "skipped": 0} if status == 200 else {"code": "x"}
-                payload = json.dumps(answer).encode()
+                if self.path == "/internal/jobs/scans/claim":
+                    status, answer = claim_status, claim
+                elif self.path.endswith("/finish"):
+                    status, answer = finish_status, None
+                else:
+                    status = api.statuses[min(api.ingests, len(api.statuses) - 1)]
+                    api.ingests += 1
+                    answer = {"sources": 1, "written": len(body["runs"][0]["jobs"]), "skipped": 0} if status == 200 else {"code": "x"}
+                payload = b"" if answer is None else json.dumps(answer).encode()
                 self.send_response(status)
                 self.send_header("content-type", "application/json")
                 self.send_header("content-length", str(len(payload)))
@@ -95,13 +107,15 @@ class CrawlTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         (self.root / "tool.py").write_text(FAKE_TOOL, encoding="utf-8")
 
-    def crawl(self, plan, statuses=(200,), **settings):
-        """Run main() with a fake tool following `plan`; return (exit code, the API's requests, the tool's calls, sleeps)."""
+    def crawl(self, plan, statuses=(200,), api_options=None, **settings):
+        """Run main() with a fake tool following `plan`; return (exit code, the API's requests, the tool's calls, sleeps).
+        A run scans at once (CRAWL_NOW) unless `settings` say otherwise, so that most tests are about reading and sending."""
         (self.root / "plan.json").write_text(json.dumps(plan), encoding="utf-8")
-        api = FakeApi(statuses)
+        api = FakeApi(statuses, **(api_options or {}))
         self.addCleanup(api.close)
         environ = {"API_URL": api.url, "CRAWLER_KEY": KEY, "CRAWLER_TOOL": str(self.root / "tool.py"),
-                   "CRAWL_SOURCES": ",".join(plan), "CRAWL_BLOCKED": "", "CRAWL_RETRY_PAUSE": "20", **settings}
+                   "CRAWL_SOURCES": ",".join(plan), "CRAWL_BLOCKED": "", "CRAWL_RETRY_PAUSE": "20", "CRAWL_NOW": "1",
+                   **settings}
         sleeps = []
         with mock.patch.dict("os.environ", {"FAKE_PLAN": str(self.root / "plan.json")}), \
                 contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
@@ -204,6 +218,62 @@ class CrawlTests(unittest.TestCase):
                 with contextlib.redirect_stderr(io.StringIO()):
                     self.assertEqual(crawl.main(environ), 2)
 
+    def test_a_run_asks_whether_a_scan_is_due_reads_every_source_and_says_it_is_over(self):
+        code, requests, calls, _ = self.crawl(
+            {"careerviet": [{"status": "ok", "jobs": [job("Dev A")]}], "jobfound": [{"status": "ok"}]}, CRAWL_NOW="")
+
+        self.assertEqual(code, 0)
+        self.assertEqual([call["source"] for call in calls], ["careerviet", "jobfound"])
+        self.assertEqual(
+            [request["path"] for request in requests],
+            ["/internal/jobs/scans/claim", "/internal/jobs/ingest", "/internal/jobs/ingest", "/internal/jobs/scans/scan-1/finish"])
+        self.assertEqual({request["authorization"] for request in requests}, {"Bearer " + KEY})
+        self.assertEqual(requests[-1]["body"], {"outcome": "ok"})
+
+    def test_a_run_with_no_scan_due_reads_nothing_and_opens_no_browser(self):
+        for reason in ("running", "nothing_due"):
+            with self.subTest(reason):
+                code, requests, calls, _ = self.crawl(
+                    {"careerviet": [{"status": "ok"}]}, CRAWL_NOW="",
+                    api_options={"claim": {"scan": None, "reason": reason}})
+
+                self.assertEqual(code, 0)
+                self.assertEqual(calls, [])
+                self.assertEqual([request["path"] for request in requests], ["/internal/jobs/scans/claim"])
+
+    def test_a_scan_that_could_not_be_sent_ends_as_failed_and_the_run_fails(self):
+        code, requests, _, _ = self.crawl({"careerviet": [{"status": "ok"}]}, statuses=(400,), CRAWL_NOW="")
+
+        self.assertEqual(code, 1)
+        self.assertEqual((requests[-1]["path"], requests[-1]["body"]), ("/internal/jobs/scans/scan-1/finish", {"outcome": "failed"}))
+
+    def test_a_source_that_was_blocked_or_empty_is_still_a_scan_that_worked(self):
+        code, requests, _, _ = self.crawl({"careerviet": [{"status": "blocked", "message": "no"}]}, CRAWL_NOW="")
+
+        self.assertEqual(code, 0)
+        self.assertEqual(requests[-1]["body"], {"outcome": "ok"})
+
+    def test_an_api_that_cannot_be_asked_fails_the_run_before_anything_is_read(self):
+        code, requests, calls, _ = self.crawl(
+            {"careerviet": [{"status": "ok"}]}, CRAWL_NOW="", api_options={"claim_status": 500})
+
+        self.assertEqual(code, 1)
+        self.assertEqual(calls, [])
+        self.assertEqual({request["path"] for request in requests}, {"/internal/jobs/scans/claim"})
+
+    def test_an_api_that_cannot_be_told_the_scan_is_over_does_not_fail_what_was_read(self):
+        code, requests, _, _ = self.crawl(
+            {"careerviet": [{"status": "ok", "jobs": [job("Dev A")]}]}, CRAWL_NOW="", api_options={"finish_status": 500})
+
+        self.assertEqual(code, 0)
+        self.assertEqual(requests[1]["path"], "/internal/jobs/ingest")
+
+    def test_crawl_now_scans_without_asking(self):
+        _, requests, calls, _ = self.crawl({"careerviet": [{"status": "ok"}]})
+
+        self.assertEqual(len(calls), 1)
+        self.assertEqual([request["path"] for request in requests], ["/internal/jobs/ingest"])
+
     def test_the_default_sources_are_the_ones_a_server_could_read_and_the_others_are_marked_blocked(self):
         self.assertEqual(
             crawl.DEFAULT_SOURCES.split(","),
@@ -239,7 +309,8 @@ class CrawlTests(unittest.TestCase):
         (self.root / "plan.json").write_text(json.dumps({"careerviet": [{"status": "ok"}]}), encoding="utf-8")
         api = FakeApi()
         self.addCleanup(api.close)
-        environ = {"API_URL": api.url, "CRAWLER_KEY": KEY, "CRAWLER_TOOL": str(self.root / "tool.py"), "CRAWL_SOURCES": "careerviet"}
+        environ = {"API_URL": api.url, "CRAWLER_KEY": KEY, "CRAWLER_TOOL": str(self.root / "tool.py"),
+                   "CRAWL_SOURCES": "careerviet", "CRAWL_NOW": "1"}
         with mock.patch.dict("os.environ", {"FAKE_PLAN": str(self.root / "plan.json")}), \
                 contextlib.redirect_stdout(io.StringIO()):
             crawl.main(environ, sleep=lambda _: None)

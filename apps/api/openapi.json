@@ -3364,6 +3364,161 @@
         }
       }
     },
+    "/jobs/import": {
+      "post": {
+        "tags": ["jobs"],
+        "summary": "Add the jobs of a file the owner collected on their own computer",
+        "operationId": "import_jobs",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "How many jobs were added, refreshed and left out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobImportSummary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in, but not the owner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Nothing to import, or more than 10000 jobs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/jobs/scan": {
+      "get": {
+        "tags": ["jobs"],
+        "summary": "Say whether a scan is waiting or running (the owner only)",
+        "operationId": "get_scan",
+        "responses": {
+          "200": {
+            "description": "Whether a scan is waiting or running, and when the last one ended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobScanStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in, but not the owner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": ["jobs"],
+        "summary": "Ask for a scan of every source now (the owner only)",
+        "operationId": "request_scan",
+        "responses": {
+          "202": {
+            "description": "The scan is requested; the crawler starts it the next time it looks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobScanStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Signed in, but not the owner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A scan is already waiting or running",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The button was pressed a moment ago; `Retry-After` says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/organization-invitations": {
       "get": {
         "tags": ["organizations"],
@@ -5920,6 +6075,77 @@
           }
         }
       },
+      "ImportJob": {
+        "type": "object",
+        "description": "A job as the tool's `jobs.json` holds it, or as a row of its `jobs.csv` can be made into one.\nOnly `source`, `title` and `url` are needed.",
+        "properties": {
+          "company": {
+            "type": "string"
+          },
+          "experience": {
+            "type": "string"
+          },
+          "experience_years": {
+            "type": ["number", "null"],
+            "format": "double"
+          },
+          "location": {
+            "type": "string",
+            "description": "The place as the file shows it."
+          },
+          "places": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The location groups of that place (`United States`, `HN`, `Europe`, ...)."
+          },
+          "posted_on": {
+            "type": ["string", "null"],
+            "format": "date"
+          },
+          "role": {
+            "type": "string"
+          },
+          "salary": {
+            "type": "string"
+          },
+          "salary_amount": {
+            "type": ["number", "null"],
+            "format": "double"
+          },
+          "salary_level": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "description": "The crawler's name for the site: `itviec`, `careerviet`, `employmenthero` and so on."
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "description": "The job's page on its own site; it must be `https`."
+          },
+          "work_model": {
+            "type": "string"
+          }
+        }
+      },
+      "ImportRequest": {
+        "type": "object",
+        "required": ["jobs"],
+        "properties": {
+          "jobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportJob"
+            },
+            "description": "Between 1 and 10000 jobs."
+          }
+        }
+      },
       "InviteAgentPoolMember": {
         "type": "object",
         "required": ["username"],
@@ -5983,6 +6209,27 @@
             "items": {
               "$ref": "#/components/schemas/FilterValue"
             }
+          }
+        }
+      },
+      "JobImportSummary": {
+        "type": "object",
+        "required": ["added", "updated", "skipped"],
+        "properties": {
+          "added": {
+            "type": "integer",
+            "description": "Jobs that were not listed and are now.",
+            "minimum": 0
+          },
+          "skipped": {
+            "type": "integer",
+            "description": "Rows left out: no title, no `https` address, no source, or the same job twice in the file.",
+            "minimum": 0
+          },
+          "updated": {
+            "type": "integer",
+            "description": "Jobs that were already listed (same address and title) and were refreshed, so that\nimporting a file again does not add them twice.",
+            "minimum": 0
           }
         }
       },
@@ -6078,6 +6325,38 @@
           "work_model": {
             "type": "string",
             "description": "`Remote` or `Hybrid` when the site says so, else empty."
+          }
+        }
+      },
+      "JobScanStatus": {
+        "type": "object",
+        "required": ["state"],
+        "properties": {
+          "kind": {
+            "type": ["string", "null"],
+            "description": "What asked for the scan that is waiting or running: `manual` (the button) or `hourly`."
+          },
+          "last_finished_at": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When the last scan that worked ended."
+          },
+          "next_manual_at": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When the button may be pressed again, while it may not be."
+          },
+          "requested_at": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "started_at": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "state": {
+            "type": "string",
+            "description": "`idle`, `requested` (waiting for the crawler, which looks every few minutes) or `running`."
           }
         }
       },
@@ -7393,7 +7672,7 @@
     },
     {
       "name": "jobs",
-      "description": "IT jobs collected by the crawler, read-only, open to everyone"
+      "description": "IT jobs collected by the crawler: the list is read-only and open to everyone; importing a file and asking for a scan are the owner's"
     },
     {
       "name": "gateway keys",

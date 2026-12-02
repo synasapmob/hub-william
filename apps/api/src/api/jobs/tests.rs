@@ -1,9 +1,12 @@
+use std::collections::BTreeMap;
+
 use chrono::NaiveDate;
 use serde_json::{Value, json};
 
 use super::{
     DEFAULT_DAYS, JobFilter, JobListQuery, JobSort, MAX_FILTER_VALUE_CHARS, clean, escape_like,
-    ingest::{IngestRequest, MAX_PLACE_CHARS, NormalizedRun, normalize},
+    import::{ImportRequest, normalize_import},
+    ingest::{IngestRequest, MAX_PLACE_CHARS, NormalizedJob, NormalizedRun, normalize},
 };
 use crate::core::ApiError;
 
@@ -330,4 +333,83 @@ fn a_group_is_cut_to_what_a_filter_accepts_and_a_job_is_in_at_most_twelve() {
     assert_eq!(runs[0].jobs[1].places.len(), 12);
     // picking a group the API keeps can never be refused by the filter as too long
     const { assert!(MAX_PLACE_CHARS <= MAX_FILTER_VALUE_CHARS) };
+}
+
+fn import(body: Value) -> Result<(BTreeMap<String, Vec<NormalizedJob>>, usize), ApiError> {
+    normalize_import(
+        serde_json::from_value::<ImportRequest>(body).unwrap(),
+        day(2026, 12, 2),
+    )
+}
+
+#[test]
+fn an_import_is_grouped_by_source_and_a_row_that_cannot_be_used_is_counted_and_left_out() {
+    let (sources, skipped) = import(json!({"jobs": [
+        {"source": "itviec", "title": "  Rust   Developer ", "url": "https://itviec.com/a", "company": "Acme"},
+        {"source": "itviec", "title": "Go Developer", "url": "https://itviec.com/b"},
+        {"source": "topcv", "title": "PHP Developer", "url": "https://topcv.vn/c"},
+        // no source, a source that is not a word, no title, no https address
+        {"title": "No source", "url": "https://itviec.com/d"},
+        {"source": "ITviec", "title": "Upper case source", "url": "https://itviec.com/e"},
+        {"source": "itviec", "title": "", "url": "https://itviec.com/f"},
+        {"source": "itviec", "title": "Plain http", "url": "http://itviec.com/g"},
+    ]}))
+    .unwrap();
+
+    assert_eq!(skipped, 4);
+    assert_eq!(sources.keys().collect::<Vec<_>>(), ["itviec", "topcv"]);
+    assert_eq!(sources["itviec"][0].title, "Rust Developer");
+    assert_eq!(sources["itviec"].len(), 2);
+    assert_eq!(sources["topcv"].len(), 1);
+}
+
+#[test]
+fn the_same_job_twice_in_a_file_is_one_job_and_one_skipped_row() {
+    let (sources, skipped) = import(json!({"jobs": [
+        {"source": "itviec", "title": "Rust Developer", "url": "https://itviec.com/a"},
+        {"source": "itviec", "title": "Rust Developer", "url": "https://itviec.com/a"},
+        // the same address with another title is another job, as Topicus needs
+        {"source": "itviec", "title": "Go Developer", "url": "https://itviec.com/a"},
+    ]}))
+    .unwrap();
+
+    assert_eq!((sources["itviec"].len(), skipped), (2, 1));
+}
+
+#[test]
+fn a_jobs_json_of_the_tool_is_accepted_with_the_fields_the_api_does_not_keep() {
+    let (sources, skipped) = import(json!({"jobs": [{
+        "source": "careerviet", "role": "Backend", "title": "Senior Rust Developer", "company": "Acme",
+        "location": "Hà Nội", "places": ["HN"], "work_model": "", "salary": "30 - 40 triệu",
+        "salary_level": "30 - 50 triệu", "salary_amount": 40.0, "experience": "4-5 years",
+        "experience_years": 4.5, "posted_on": "2026-11-29", "tags": ["Rust", "Axum"],
+        "url": "https://careerviet.vn/job/1", "scraped_at": "2026-12-02T10:00:00",
+    }]}))
+    .unwrap();
+
+    let job = &sources["careerviet"][0];
+    assert_eq!(skipped, 0);
+    assert_eq!(
+        (
+            job.role.as_str(),
+            job.places.clone(),
+            job.salary_amount,
+            job.posted_on
+        ),
+        (
+            "Backend",
+            vec!["HN".to_owned()],
+            Some(40.0),
+            Some(day(2026, 11, 29))
+        )
+    );
+}
+
+#[test]
+fn an_import_of_nothing_or_of_too_many_jobs_is_refused() {
+    assert!(is_invalid(&import(json!({"jobs": []}))));
+
+    let many =
+        vec![json!({"source": "itviec", "title": "A", "url": "https://itviec.com/a"}); 10_001];
+    assert!(is_invalid(&import(json!({ "jobs": many }))));
 }

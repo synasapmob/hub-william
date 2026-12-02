@@ -6,11 +6,11 @@ Shops that sell on our behalf read the catalogue through `GET /partner/products`
 
 `SHOP_KEYS` holds `name:key` pairs separated by commas, for example `telegram:<key>,shopwatcher.org:<key>`. The environment says who a key belongs to; the table `GRANTS` in `api/access/mod.rs` says what that name may do, so a permission is reviewed in a pull request. Handlers ask for a `Permission`, never for a name.
 
-| Permission     | Opens                              | Held by    |
-| -------------- | ---------------------------------- | ---------- |
-| `Internal`     | every `/internal/telegram/*` route | `telegram` |
-| `ProductsRead` | `GET /partner/products`            | shops      |
-| `JobsWrite`    | `POST /internal/jobs/ingest`       | `crawler`  |
+| Permission     | Opens                                                                                                    | Held by    |
+| -------------- | -------------------------------------------------------------------------------------------------------- | ---------- |
+| `Internal`     | every `/internal/telegram/*` route                                                                       | `telegram` |
+| `ProductsRead` | `GET /partner/products`                                                                                  | shops      |
+| `JobsWrite`    | `POST /internal/jobs/ingest`, `POST /internal/jobs/scans/claim`, `POST /internal/jobs/scans/{id}/finish` | `crawler`  |
 
 - **A name with no line in the table may do nothing.** A key added to `SHOP_KEYS` before its line reaches the table opens nothing. A test pins that only `telegram` holds `Internal`, so a shop key never opens the bot's routes.
 - **Parsing.** A name is lowercase letters, digits, `.`, `_` or `-`, so a partner can be named by its domain. A key is at least 32 visible characters and unique. An entry that breaks a rule is skipped and named in the log without its key; it does not stop the API, because the gateway runs in the same process. `openssl rand -hex 32` makes a key.

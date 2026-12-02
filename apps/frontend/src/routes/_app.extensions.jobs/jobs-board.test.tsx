@@ -4,6 +4,8 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { TooltipProvider } from "@/components/ui/tooltip";
+import WorkspaceShellSessionContext from "@/components/workspace-shell/workspace-shell-session-context";
 import { jobsService } from "@/services/jobs/jobs-service";
 import type {
   Job,
@@ -15,7 +17,14 @@ import type {
 import JobsBoard from "./jobs-board";
 
 vi.mock("@/services/jobs/jobs-service", () => ({
-  jobsService: { filters: vi.fn(), list: vi.fn(), queryKey: ["jobs"] },
+  jobsService: {
+    filters: vi.fn(),
+    importJobs: vi.fn(),
+    list: vi.fn(),
+    queryKey: ["jobs"],
+    scan: vi.fn(),
+    startScan: vi.fn(),
+  },
 }));
 
 const list = vi.mocked(jobsService.list);
@@ -106,13 +115,25 @@ function renderBoard(url = "/extensions/jobs") {
     defaultOptions: { queries: { retry: false } },
   });
 
+  // A visitor who is not signed in: the page is for everyone, the two buttons are the owner's.
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={[url]}>
-        <JobsBoard />
+      <WorkspaceShellSessionContext.Provider
+        value={{
+          openAuth: vi.fn(),
+          signOut: vi.fn(),
+          status: "guest",
+          user: null,
+        }}
+      >
+        <TooltipProvider>
+          <MemoryRouter initialEntries={[url]}>
+            <JobsBoard />
 
-        <Where />
-      </MemoryRouter>
+            <Where />
+          </MemoryRouter>
+        </TooltipProvider>
+      </WorkspaceShellSessionContext.Provider>
     </QueryClientProvider>,
   );
 }

@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { JOBS_PAGE_SIZE, jobsService, JobsServiceError } from "./jobs-service";
-import type { JobQuery } from "./jobs-types";
+import {
+  JOBS_IMPORT_BATCH,
+  JOBS_PAGE_SIZE,
+  jobsService,
+  JobsServiceError,
+} from "./jobs-service";
+import type { JobImportRow, JobQuery } from "./jobs-types";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -185,5 +190,161 @@ describe("jobsService.filters", () => {
     stubFetch({ code: "internal", message: "Something went wrong." }, 500);
 
     await expect(jobsService.filters()).rejects.toThrow(JobsServiceError);
+  });
+});
+
+const row: JobImportRow = {
+  company: "Acme",
+  experience: "",
+  experienceYears: null,
+  location: "HN",
+  places: ["HN"],
+  postedOn: "2026-11-29",
+  role: "Backend",
+  salary: "",
+  salaryAmount: null,
+  salaryLevel: "",
+  source: "itviec",
+  title: "Rust Developer",
+  url: "https://itviec.com/jobs/1",
+  workModel: "",
+};
+
+describe("jobsService.scan and startScan", () => {
+  it("asks with the session cookie and reads the answer", async () => {
+    const requests = stubFetch({
+      kind: "manual",
+      last_finished_at: "2026-12-02T09:00:00Z",
+      next_manual_at: "2026-12-02T10:10:00Z",
+      requested_at: "2026-12-02T10:00:00Z",
+      started_at: "2026-12-02T10:01:00Z",
+      state: "running",
+    });
+
+    const scan = await jobsService.scan();
+
+    expect(requests[0].method).toBe("GET");
+    expect(new URL(requests[0].url).pathname).toBe("/jobs/scan");
+    expect(requests[0].credentials).toBe("include");
+    expect(scan).toEqual({
+      kind: "manual",
+      lastFinishedAt: "2026-12-02T09:00:00Z",
+      nextManualAt: "2026-12-02T10:10:00Z",
+      requestedAt: "2026-12-02T10:00:00Z",
+      startedAt: "2026-12-02T10:01:00Z",
+      state: "running",
+    });
+  });
+
+  it("takes a state or a kind it does not know as idle and none", async () => {
+    stubFetch({ kind: "robot", state: "paused" });
+
+    expect(await jobsService.scan()).toMatchObject({
+      kind: null,
+      state: "idle",
+    });
+  });
+
+  it("asks for a scan with a POST and the session cookie", async () => {
+    const requests = stubFetch({ kind: "manual", state: "requested" }, 202);
+
+    const scan = await jobsService.startScan();
+
+    expect(requests[0].method).toBe("POST");
+    expect(new URL(requests[0].url).pathname).toBe("/jobs/scan");
+    expect(requests[0].credentials).toBe("include");
+    expect(scan.state).toBe("requested");
+  });
+
+  it("says what the API said when it refuses, and one thing when it cannot be reached", async () => {
+    stubFetch(
+      {
+        code: "forbidden",
+        message: "You do not have permission to perform this action.",
+      },
+      403,
+    );
+
+    await expect(jobsService.startScan()).rejects.toThrow(
+      new JobsServiceError(
+        "You do not have permission to perform this action.",
+      ),
+    );
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Promise.reject(new TypeError("Failed to fetch"))),
+    );
+
+    await expect(jobsService.scan()).rejects.toThrow(
+      new JobsServiceError(
+        "The jobs service is unavailable. Try again in a moment.",
+      ),
+    );
+  });
+});
+
+describe("jobsService.importJobs", () => {
+  it("sends the rows in the API's own words, with the session cookie", async () => {
+    const requests = stubFetch({ added: 1, skipped: 0, updated: 0 });
+
+    const result = await jobsService.importJobs([row]);
+
+    expect(requests[0].method).toBe("POST");
+    expect(new URL(requests[0].url).pathname).toBe("/jobs/import");
+    expect(requests[0].credentials).toBe("include");
+    expect(await requests[0].json()).toEqual({
+      jobs: [
+        {
+          company: "Acme",
+          experience: "",
+          experience_years: null,
+          location: "HN",
+          places: ["HN"],
+          posted_on: "2026-11-29",
+          role: "Backend",
+          salary: "",
+          salary_amount: null,
+          salary_level: "",
+          source: "itviec",
+          title: "Rust Developer",
+          url: "https://itviec.com/jobs/1",
+          work_model: "",
+        },
+      ],
+    });
+    expect(result).toEqual({ added: 1, skipped: 0, updated: 0 });
+  });
+
+  it("sends a big file in pieces and adds up what each piece did", async () => {
+    const requests = stubFetch({ added: 1, skipped: 2, updated: 3 });
+    const rows = Array.from({ length: JOBS_IMPORT_BATCH * 2 + 5 }, (_, at) => ({
+      ...row,
+      url: `https://itviec.com/jobs/${at}`,
+    }));
+
+    const result = await jobsService.importJobs(rows);
+
+    expect(requests).toHaveLength(3);
+    expect(
+      (await Promise.all(requests.map((request) => request.json()))).map(
+        (body) => body.jobs.length,
+      ),
+    ).toEqual([JOBS_IMPORT_BATCH, JOBS_IMPORT_BATCH, 5]);
+    expect(result).toEqual({ added: 3, skipped: 6, updated: 9 });
+  });
+
+  it("stops at the first piece the API refuses and says why", async () => {
+    stubFetch(
+      {
+        code: "validation_error",
+        message: "An import carries between 1 and 10000 jobs.",
+      },
+      422,
+    );
+
+    await expect(jobsService.importJobs([row])).rejects.toThrow(
+      "An import carries between 1 and 10000 jobs.",
+    );
   });
 });

@@ -1,10 +1,13 @@
 //! The IT jobs the crawler collects, and the list the Extensions page shows.
 //!
-//! Two sides. The crawler, a caller with the key named `crawler` in `SHOP_KEYS`, sends
-//! what a run read to `POST /internal/jobs/ingest` ([`ingest`]); that route is private
-//! like the bot's and is not part of the published API. Anyone may read `GET /jobs` and
+//! Three sides. The crawler, a caller with the key named `crawler` in `SHOP_KEYS`, sends
+//! what a run read to `POST /internal/jobs/ingest` ([`ingest`]) and asks whether a scan is
+//! due at `POST /internal/jobs/scans/claim` ([`scans`]); those routes are private like the
+//! bot's and are not part of the published API. Anyone may read `GET /jobs` and
 //! `GET /jobs/filters`, as anyone may browse the Tools page: they list public job posts,
-//! each with a link to the original and nothing of its description.
+//! each with a link to the original and nothing of its description. The owner (the account
+//! named in [`scans::OWNER_USERNAME`], signed in) may also import a file of jobs
+//! ([`import`]) and ask for a scan ([`scans`]).
 
 use axum::{
     Json,
@@ -18,10 +21,14 @@ use uuid::Uuid;
 
 use crate::core::{ApiError, AppState};
 
+mod import;
 mod ingest;
 mod routes;
+mod scans;
+pub(crate) use import::import_jobs;
 pub(crate) use ingest::ingest_jobs;
 pub(crate) use routes::{JobsApi, routes};
+pub(crate) use scans::{claim_scan, finish_scan, get_scan, request_scan};
 
 #[cfg(test)]
 mod tests;
