@@ -50,11 +50,25 @@ function whyNot(
   return isOwner ? null : `Only the owner can ${doing}.`;
 }
 
+/**
+ * A request that has waited longer than the crawler's look every 5 minutes, with some slack, was
+ * not picked up: the crawler is not running (on your own computer nothing starts it for you).
+ */
+const WAITING_TOO_LONG_MINUTES = 7;
+
+function minutesSince(iso: string | null) {
+  return iso ? (Date.now() - new Date(iso).getTime()) / 60_000 : 0;
+}
+
 function scanHint(scan: JobScan | undefined, starting: boolean) {
   if (starting) return "Asking for a scan…";
 
   if (scan?.state === "requested") {
-    return "Scan requested. The crawler looks for requests every 5 minutes, then reads every source.";
+    const asked = agoLabel(scan.requestedAt);
+
+    return minutesSince(scan.requestedAt) > WAITING_TOO_LONG_MINUTES
+      ? `Requested ${asked}, and no crawler has picked it up. It looks every 5 minutes, so check that it is running; after 30 minutes the request is dropped.`
+      : `Scan requested ${asked}. The crawler looks for requests every 5 minutes, then reads every source.`;
   }
 
   if (scan?.state === "running") {
@@ -88,7 +102,10 @@ export default function JobsActions() {
   const session = useWorkspaceSession();
   const queryClient = useQueryClient();
   const fileInput = useRef<HTMLInputElement>(null);
-  const wasScanning = useRef(false);
+  const previousScan = useRef<{
+    lastFinishedAt: string | null;
+    scanning: boolean;
+  } | null>(null);
   const isOwner = session.user?.username === JOBS_OWNER_USERNAME;
   const scanKey = [...jobsService.queryKey, "scan"] as const;
 
@@ -136,22 +153,34 @@ export default function JobsActions() {
     },
   });
 
-  // When the scan that was waiting or running is over, the list is new: say so and load it.
+  // When the scan that was waiting or running is over, load the list again, and say how it ended:
+  // a scan that worked moves "when the last one worked ended", and one that did not (nobody picked
+  // the request up, or the crawler stopped half way) leaves it where it was.
   const scanState = scan.data?.state;
+  const lastFinishedAt = scan.data?.lastFinishedAt ?? null;
   useEffect(() => {
     if (scanState === undefined) return;
 
     const scanning = scanState !== "idle";
+    const before = previousScan.current;
 
-    if (wasScanning.current && !scanning) {
-      toast.success("Scan finished", {
-        description: "The list shows what it read.",
-      });
+    if (before?.scanning && !scanning) {
+      if (lastFinishedAt !== before.lastFinishedAt) {
+        toast.success("Scan finished", {
+          description: "The list shows what it read.",
+        });
+      } else {
+        toast.error("The scan did not finish", {
+          description:
+            "The crawler did not pick the request up, or stopped before it was over. Is the crawler running?",
+        });
+      }
+
       void queryClient.invalidateQueries({ queryKey: jobsService.queryKey });
     }
 
-    wasScanning.current = scanning;
-  }, [queryClient, scanState]);
+    previousScan.current = { lastFinishedAt, scanning };
+  }, [lastFinishedAt, queryClient, scanState]);
 
   const importWhy = whyNot(session.status, isOwner, "import jobs");
   const scanWhy = whyNot(session.status, isOwner, "scan jobs");

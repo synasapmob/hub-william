@@ -210,8 +210,59 @@ describe("JobsActions: Scan", () => {
 
     expect(startScan).toHaveBeenCalledTimes(1);
     expect(await hint(user, /^Requested/)).toMatch(
-      /^Scan requested\. The crawler looks for requests every 5 minutes/,
+      /^Scan requested just now\. The crawler looks for requests every 5 minutes/,
     );
+  });
+
+  it("says when a request has waited longer than the crawler's look, so nobody is picking it up", async () => {
+    const user = userEvent.setup();
+    scan.mockResolvedValue({
+      ...IDLE,
+      kind: "manual",
+      requestedAt: new Date(Date.now() - 12 * 60_000).toISOString(),
+      state: "requested",
+    });
+    renderActions(OWNER);
+
+    expect(await hint(user, /^Requested/)).toMatch(
+      /^Requested 12 minutes ago, and no crawler has picked it up\./,
+    );
+  });
+
+  it("does not say a scan finished when the request was dropped, and says the crawler may not be running", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const reloaded = vi.fn();
+
+    try {
+      scan
+        .mockResolvedValueOnce({
+          ...IDLE,
+          kind: "manual",
+          requestedAt: new Date().toISOString(),
+          state: "requested",
+        })
+        .mockResolvedValue(IDLE); // nothing finished: "the last one that worked" did not move
+      const { client } = renderActions(OWNER);
+      vi.spyOn(client, "invalidateQueries").mockImplementation(reloaded);
+
+      await screen.findByRole("button", { name: /^Requested/ });
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5_100);
+      });
+
+      expect(
+        await screen.findByRole("button", { name: /^Scan$/ }),
+      ).toHaveAttribute("aria-disabled", "false");
+      expect(toast.error).toHaveBeenCalledWith("The scan did not finish", {
+        description:
+          "The crawler did not pick the request up, or stopped before it was over. Is the crawler running?",
+      });
+      expect(toast.success).not.toHaveBeenCalled();
+      expect(reloaded).toHaveBeenCalledWith({ queryKey: ["jobs"] });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("shows a scan that is running, whoever started it, and does not start another", async () => {
