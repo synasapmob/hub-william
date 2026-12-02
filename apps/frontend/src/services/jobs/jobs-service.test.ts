@@ -281,6 +281,23 @@ describe("jobsService.importJobs", () => {
     expect(requests).toHaveLength(3);
   });
 
+  it("names the status when the answer has no message of the API's, as when the proxy refuses a body that is too big", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(
+            "<html><body>413 Request Entity Too Large</body></html>",
+            { headers: { "content-type": "text/html" }, status: 413 },
+          ),
+      ),
+    );
+
+    await expect(jobsService.importJobs([row])).rejects.toThrow(
+      "The import failed (HTTP 413). Try again in a moment.",
+    );
+  });
+
   it("stops at the first piece the API refuses and says why", async () => {
     stubFetch(
       {
