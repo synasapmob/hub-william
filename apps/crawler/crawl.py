@@ -19,6 +19,8 @@ Settings come from the environment:
   CRAWL_BLOCKED         comma-separated names of sources to mark blocked and not read (default: the four a server could
                         not read in that test); a source in CRAWL_SOURCES is read, whatever this says; empty marks none
   CRAWL_MAX_PAGES       pages per source, 0 for all of them (default 0)
+  CRAWL_ROLES           comma-separated role groups to keep (default: the eight the Tools page offers); a source is read
+                        in full and only the jobs of these roles are sent; empty keeps every job
   CRAWL_SOURCE_TIMEOUT  seconds one source may take before it is given up (default 1500)
   CRAWL_RETRY_PAUSE     seconds before a source that came back empty is read once more (default 20)
   CRAWLER_TOOL          the tool's file (default /app/job-crawler.py)
@@ -44,6 +46,12 @@ DEFAULT_SOURCES = "careerviet,jobfound,employmenthero,worldquant,topicus,symboti
 # Tested from a Railway container on 2026-12-01: their sites asked the browser for a human check or blocked it, in
 # headless Chrome and with a window under Xvfb. They are read by the tool on a person's Mac, not by this job.
 DEFAULT_BLOCKED = "itviec,topcv,indeed,startupjobs"
+# The role groups of the job crawler tool (ROLE_GROUPS) and of the Tools page: the jobs the page is for. A career page
+# lists every department, sales and legal included, so the tool is given these and keeps only the jobs of them.
+DEFAULT_ROLES = "Software Engineer,Fullstack,Frontend,Backend,Mobile,Product Owner,Product Manager,Solution Engineer"
+# The tool turns each --role into a search of its own on these sites (Jobfound would run eight searches in place of its
+# two, and a full headless run of it has not been timed), so they are not given the roles and keep their own searches.
+ROLE_SEARCHED = {"jobfound", "indeed", "startupjobs"}
 BLOCKED_MESSAGE = "blocked from servers: the site checks the browser, so it is read on a Mac and not here"
 # A source that came back with these may be a hiccup of the page (Jobfound's own script sometimes crashes on
 # load), so it is read once more. A source that was blocked or asked for a human check is left alone: reading
@@ -62,10 +70,12 @@ def newest(folder, name):
     return found[-1] if found else None
 
 
-def read_once(tool, source, folder, max_pages, timeout):
+def read_once(tool, source, folder, max_pages, timeout, roles=()):
     """Run the tool for one source; return its run as the API takes it."""
     command = [sys.executable, str(tool), "--sources=" + source, "--headless", "--json",
                "--output-dir=" + str(folder), "--max-pages=%d" % max_pages]
+    if roles and source not in ROLE_SEARCHED:
+        command.append("--role=" + ",".join(roles))
     try:
         done = subprocess.run(command, capture_output=True, text=True, timeout=timeout)
     except subprocess.TimeoutExpired:
@@ -86,12 +96,12 @@ def read_once(tool, source, folder, max_pages, timeout):
     }
 
 
-def read_source(tool, source, work, max_pages, timeout, retry_pause, sleep=time.sleep):
-    run = read_once(tool, source, Path(work) / (source + "-1"), max_pages, timeout)
+def read_source(tool, source, work, max_pages, timeout, retry_pause, sleep=time.sleep, roles=()):
+    run = read_once(tool, source, Path(work) / (source + "-1"), max_pages, timeout, roles)
     if run["status"] in RETRY_STATUSES:
         log("%s: %s (%s); reading it once more in %d s" % (source, run["status"], run["message"] or "no message", retry_pause))
         sleep(retry_pause)
-        again = read_once(tool, source, Path(work) / (source + "-2"), max_pages, timeout)
+        again = read_once(tool, source, Path(work) / (source + "-2"), max_pages, timeout, roles)
         if again["status"] == "ok" or again["jobs"]:
             run = again
     return run
@@ -140,6 +150,7 @@ def main(environ=None, sleep=time.sleep):
     blocked = [name for name in names(environ.get("CRAWL_BLOCKED", DEFAULT_BLOCKED)) if name not in sources]
     tool = Path(environ.get("CRAWLER_TOOL", "/app/job-crawler.py"))
     max_pages = int(environ.get("CRAWL_MAX_PAGES", "0"))
+    roles = names(environ.get("CRAWL_ROLES", DEFAULT_ROLES))
     timeout = int(environ.get("CRAWL_SOURCE_TIMEOUT", "1500"))
     retry_pause = int(environ.get("CRAWL_RETRY_PAUSE", "20"))
 
@@ -147,7 +158,7 @@ def main(environ=None, sleep=time.sleep):
     with tempfile.TemporaryDirectory(prefix="crawl-") as work:
         for source in sources:
             started = time.monotonic()
-            run = read_source(tool, source, work, max_pages, timeout, retry_pause, sleep)
+            run = read_source(tool, source, work, max_pages, timeout, retry_pause, sleep, roles)
             try:
                 summary = send(api_url, key, run, sleep)
             except SendError as error:

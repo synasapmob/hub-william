@@ -187,6 +187,33 @@ describe("jobsService.filters", () => {
     });
   });
 
+  it("asks for the values of the sources picked, joined with a bar, and for every source when none is", async () => {
+    const empty = {
+      locations: [],
+      roles: [],
+      salary_levels: [],
+      sources: [],
+      updated_at: null,
+      work_models: [],
+    };
+    const requests = stubFetch(empty);
+
+    await jobsService.filters(["topicus", "axon"]);
+    await jobsService.filters([]);
+    await jobsService.filters();
+
+    expect(requests.map((request) => new URL(request.url).pathname)).toEqual([
+      "/jobs/filters",
+      "/jobs/filters",
+      "/jobs/filters",
+    ]);
+    expect(
+      requests.map((request) =>
+        new URL(request.url).searchParams.get("source"),
+      ),
+    ).toEqual(["topicus|axon", null, null]);
+  });
+
   it("raises an error when the API has no answer", async () => {
     stubFetch({ code: "internal", message: "Something went wrong." }, 500);
 

@@ -615,6 +615,84 @@ async fn the_filter_lists_count_the_listed_jobs_most_common_first(pool: PgPool) 
 }
 
 #[sqlx::test]
+async fn the_filter_lists_can_count_the_jobs_of_some_sources_only(pool: PgPool) {
+    let router = app(state(pool));
+    ingest(
+        &router,
+        Some(CRAWLER_KEY),
+        json!({"runs": [
+            {"source": "topicus", "status": "ok", "jobs": [
+                job("Owner", "https://topicus.test/1", json!({"role": "Product Owner", "location": "HCM", "places": ["HCM"]}))]},
+            {"source": "axon", "status": "ok", "jobs": [
+                job("Backend A", "https://axon.test/1", json!({"role": "Backend", "location": "HCM", "places": ["HCM"], "work_model": "Remote"})),
+                job("Backend B", "https://axon.test/2", json!({"role": "Backend", "location": "Boston", "places": ["United States"]})),
+                job("Mobile", "https://axon.test/3", json!({"role": "Mobile", "location": "London", "places": ["Europe"]}))]},
+            {"source": "luce", "status": "ok", "jobs": [
+                job("Frontend", "https://luce.test/1", json!({"role": "Frontend", "location": "HN", "places": ["HN"]}))]}
+        ]}),
+    )
+    .await;
+
+    // one source: only the roles and the places it has, and the list of sources is still the whole list
+    let (status, filters) = read(&router, "/jobs/filters?source=topicus").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        filters["roles"],
+        json!([{"value": "Product Owner", "count": 1}])
+    );
+    assert_eq!(filters["locations"], json!([{"value": "HCM", "count": 1}]));
+    assert_eq!(filters["work_models"], json!([]));
+    assert_eq!(filters["sources"].as_array().unwrap().len(), 3);
+
+    // several: what any of them has, counted over their jobs
+    let (_, filters) = read(&router, "/jobs/filters?source=topicus%7Caxon").await;
+    assert_eq!(
+        filters["roles"],
+        json!([
+            {"value": "Backend", "count": 2},
+            {"value": "Mobile", "count": 1},
+            {"value": "Product Owner", "count": 1}
+        ])
+    );
+    assert_eq!(
+        filters["locations"],
+        json!([
+            {"value": "HCM", "count": 2},
+            {"value": "Europe", "count": 1},
+            {"value": "United States", "count": 1}
+        ])
+    );
+    assert_eq!(
+        filters["work_models"],
+        json!([{"value": "Remote", "count": 1}])
+    );
+
+    // none, an empty one and a source that no run has read: every source, and nothing for the unknown one
+    let (_, all) = read(&router, "/jobs/filters").await;
+    let (_, blank) = read(&router, "/jobs/filters?source=").await;
+    assert_eq!(all, blank);
+    assert_eq!(all["roles"].as_array().unwrap().len(), 4);
+    let (status, unknown) = read(&router, "/jobs/filters?source=nowhere").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(unknown["roles"], json!([]));
+    assert_eq!(unknown["locations"], json!([]));
+    assert_eq!(unknown["sources"].as_array().unwrap().len(), 3);
+}
+
+#[sqlx::test]
+async fn a_source_filter_value_that_is_too_long_is_a_refusal_and_not_an_empty_list(pool: PgPool) {
+    let router = app(state(pool));
+
+    let (status, _) = read(
+        &router,
+        &format!("/jobs/filters?source={}", "x".repeat(101)),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[sqlx::test]
 async fn a_sort_that_is_not_listed_is_a_bad_request(pool: PgPool) {
     let router = app(state(pool));
 

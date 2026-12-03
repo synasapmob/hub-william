@@ -736,7 +736,11 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** List what the jobs can be filtered by */
+    /**
+     * List what the jobs can be filtered by
+     * @description With `source`, the values and counts are those of the jobs of the sources named, so a page that
+     *     has picked a source offers only what that source has. `sources` is always the whole list.
+     */
     get: operations["list_job_filters"];
     put?: never;
     post?: never;
@@ -5172,7 +5176,14 @@ export interface operations {
   };
   list_job_filters: {
     parameters: {
-      query?: never;
+      query?: {
+        /**
+         * @description Count the roles, places, work models and salary bands among the jobs of these sources only, as
+         *     `topicus|axon`; every source when left out. The `sources` list is never narrowed, so that another
+         *     source can still be picked.
+         */
+        source?: string;
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -5186,6 +5197,15 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["JobFilters"];
+        };
+      };
+      /** @description A `source` with more than 20 values or a value longer than 100 characters */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
       /** @description Too many requests; `Retry-After` says when to try again */

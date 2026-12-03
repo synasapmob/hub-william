@@ -1,4 +1,9 @@
-import type { JobQuery, JobSort } from "@/services/jobs/jobs-types";
+import type {
+  JobFilters,
+  JobFilterValue,
+  JobQuery,
+  JobSort,
+} from "@/services/jobs/jobs-types";
 
 /** Posted in the last this many days when the address says nothing, as the crawler tool does. */
 export const JOBS_DEFAULT_DAYS = 30;
@@ -119,6 +124,34 @@ export function toggledValue(list: readonly string[], value: string) {
 /** Change what is shown. The list starts again from its first page, because the old page may not exist any more. */
 export function withFilters(query: JobQuery, change: Partial<JobQuery>) {
   return { ...query, ...change, page: 1 };
+}
+
+function offered(picked: string[], values: JobFilterValue[]) {
+  const names = new Set(values.map((item) => item.value));
+  const kept = picked.filter((value) => names.has(value));
+
+  return kept.length === picked.length ? picked : kept;
+}
+
+/**
+ * The query without the roles, places, work models and salary bands that the
+ * filters no longer offer, because no job of the sources picked has them and
+ * they can only match nothing. It is the same query, not a copy, when nothing
+ * is left out.
+ */
+export function offeredOnly(query: JobQuery, filters: JobFilters) {
+  const change = {
+    locations: offered(query.locations, filters.locations),
+    roles: offered(query.roles, filters.roles),
+    salaryLevels: offered(query.salaryLevels, filters.salaryLevels),
+    workModels: offered(query.workModels, filters.workModels),
+  };
+
+  return (Object.keys(change) as (keyof typeof change)[]).every(
+    (name) => change[name] === query[name],
+  )
+    ? query
+    : withFilters(query, change);
 }
 
 /**

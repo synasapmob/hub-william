@@ -149,6 +149,16 @@ pub struct JobListQuery {
     pub page_size: Option<i64>,
 }
 
+/// The query string of `GET /jobs/filters`.
+#[derive(Debug, Default, Deserialize, ToSchema, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct JobFiltersQuery {
+    /// Count the roles, places, work models and salary bands among the jobs of these sources only, as
+    /// `topicus|axon`; every source when left out. The `sources` list is never narrowed, so that another
+    /// source can still be picked.
+    pub source: Option<String>,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum JobSort {
     Posted,
@@ -402,16 +412,23 @@ pub(crate) async fn list_jobs(
 #[utoipa::path(
     get,
     path = "/jobs/filters",
+    params(JobFiltersQuery),
     responses(
         (status = 200, description = "What each filter can offer, with how many jobs each value has, and how the latest run of every source went", body = JobFilters),
+        (status = 422, description = "A `source` with more than 20 values or a value longer than 100 characters", body = crate::core::ErrorResponse),
         (status = 429, description = "Too many requests; `Retry-After` says when to try again", body = crate::core::ErrorResponse)
     ),
     tag = "jobs"
 )]
 /// List what the jobs can be filtered by
+///
+/// With `source`, the values and counts are those of the jobs of the sources named, so a page that
+/// has picked a source offers only what that source has. `sources` is always the whole list.
 pub(crate) async fn list_job_filters(
     State(state): State<AppState>,
+    Query(query): Query<JobFiltersQuery>,
 ) -> Result<Json<JobFilters>, ApiError> {
+    let picked = values(query.source)?;
     let sources = sqlx::query_as::<_, JobSourceStatus>(
         "SELECT run.source, run.status, run.message, COALESCE(listed.jobs, 0) AS jobs, \
                 run.ran_at, run.last_ok_at \
@@ -435,44 +452,70 @@ pub(crate) async fn list_job_filters(
 
     Ok(Json(JobFilters {
         sources,
-        roles: counted(&state, "role").await?,
-        locations: counted_places(&state).await?,
-        work_models: counted(&state, "work_model").await?,
-        salary_levels: counted(&state, "salary_level").await?,
+        roles: counted(&state, "role", &picked).await?,
+        locations: counted_places(&state, &picked).await?,
+        work_models: counted(&state, "work_model", &picked).await?,
+        salary_levels: counted(&state, "salary_level", &picked).await?,
         updated_at,
     }))
 }
 
 /// The location groups of the listed jobs (United States, HN, Europe, ...), most common first: a job in two groups
-/// counts in each.
-async fn counted_places(state: &AppState) -> Result<Vec<FilterValue>, ApiError> {
-    sqlx::query_as::<_, FilterValue>(
+/// counts in each. Only the jobs of `sources` when any are named.
+async fn counted_places(
+    state: &AppState,
+    sources: &[String],
+) -> Result<Vec<FilterValue>, ApiError> {
+    let mut query = QueryBuilder::<Postgres>::new(
         "SELECT place AS value, COUNT(*) AS count \
          FROM job_listings, unnest(places) AS place \
-         WHERE last_seen_at >= NOW() - ($1::int * INTERVAL '1 hour') \
-         GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT $2",
-    )
-    .bind(LISTED_FOR_HOURS)
-    .bind(MAX_FILTER_LOCATIONS)
-    .fetch_all(&state.pool)
-    .await
-    .map_err(database_error)
-}
-
-/// The values of one column among the listed jobs, most common first. The column is
-/// one of this file's literals, never a caller's word.
-async fn counted(state: &AppState, column: &'static str) -> Result<Vec<FilterValue>, ApiError> {
-    let mut query = QueryBuilder::<Postgres>::new(format!(
-        "SELECT {column} AS value, COUNT(*) AS count FROM job_listings \
-         WHERE {column} <> '' AND last_seen_at >= NOW() - ("
-    ));
+         WHERE last_seen_at >= NOW() - (",
+    );
     query
         .push_bind(LISTED_FOR_HOURS)
-        .push("::int * INTERVAL '1 hour') GROUP BY 1 ORDER BY 2 DESC, 1");
+        .push("::int * INTERVAL '1 hour')");
+    push_sources(&mut query, sources);
+    query
+        .push(" GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT ")
+        .push_bind(MAX_FILTER_LOCATIONS);
 
     query
         .build_query_as::<FilterValue>()
         .fetch_all(&state.pool)
         .await
         .map_err(database_error)
+}
+
+/// The values of one column among the listed jobs, most common first. The column is
+/// one of this file's literals, never a caller's word. Only the jobs of `sources` when any are named.
+async fn counted(
+    state: &AppState,
+    column: &'static str,
+    sources: &[String],
+) -> Result<Vec<FilterValue>, ApiError> {
+    let mut query = QueryBuilder::<Postgres>::new(format!(
+        "SELECT {column} AS value, COUNT(*) AS count FROM job_listings \
+         WHERE {column} <> '' AND last_seen_at >= NOW() - ("
+    ));
+    query
+        .push_bind(LISTED_FOR_HOURS)
+        .push("::int * INTERVAL '1 hour')");
+    push_sources(&mut query, sources);
+    query.push(" GROUP BY 1 ORDER BY 2 DESC, 1");
+
+    query
+        .build_query_as::<FilterValue>()
+        .fetch_all(&state.pool)
+        .await
+        .map_err(database_error)
+}
+
+/// `AND source = ANY(...)` for the sources named, nothing for none.
+fn push_sources(query: &mut QueryBuilder<'_, Postgres>, sources: &[String]) {
+    if !sources.is_empty() {
+        query
+            .push(" AND source = ANY(")
+            .push_bind(sources.to_vec())
+            .push(")");
+    }
 }
