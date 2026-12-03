@@ -21,6 +21,7 @@ import {
   hasFilters,
   jobQueryFromParams,
   jobQueryToParams,
+  offeredOnly,
   sortedBy,
   withFilters,
 } from "@/utils/utils.jobs-query";
@@ -41,9 +42,11 @@ export default function JobsBoard() {
   const query = useMemo(() => jobQueryFromParams(params), [params]);
   const [searchText, setSearchText] = useState(query.search);
 
+  // What the filters offer follows the sources picked: a source that has only Ho Chi Minh jobs offers only HCM.
   const filters = useQuery({
-    queryFn: () => jobsService.filters(),
-    queryKey: [...jobsService.queryKey, "filters"],
+    placeholderData: keepPreviousData,
+    queryFn: () => jobsService.filters(query.sources),
+    queryKey: [...jobsService.queryKey, "filters", query.sources],
     staleTime: 60_000,
   });
   const jobs = useQuery({
@@ -51,6 +54,17 @@ export default function JobsBoard() {
     queryFn: () => jobsService.list(query),
     queryKey: [...jobsService.queryKey, "list", query],
   });
+
+  // A role or a place the sources picked do not have would match nothing, so it leaves the address once the
+  // filters of those sources are known (not while the filters of the sources before them are still shown).
+  useEffect(() => {
+    if (!filters.data || filters.isPlaceholderData) return;
+
+    const offered = offeredOnly(query, filters.data);
+
+    if (offered !== query)
+      setParams(jobQueryToParams(offered), { replace: true });
+  }, [filters.data, filters.isPlaceholderData, query, setParams]);
 
   // The search box is the person's own text; the address follows once they pause.
   useEffect(() => {

@@ -372,6 +372,59 @@ describe("JobsBoard", () => {
     expect(lastQuery().sources).toEqual(["careerviet"]);
   });
 
+  it("offers what the sources picked have, and drops a pick they do not have", async () => {
+    const user = userEvent.setup();
+    // CareerViet has jobs in HN and every role; Jobfound's only job is a Frontend one in the United States
+    filters.mockImplementation(async (sources = []) =>
+      sources.includes("jobfound")
+        ? {
+            ...FILTERS,
+            locations: [{ count: 1, value: "United States" }],
+            roles: [{ count: 1, value: "Frontend" }],
+            workModels: [],
+          }
+        : FILTERS,
+    );
+    renderBoard("/extensions/jobs?role=Backend&location=HN");
+
+    await screen.findByRole("link", { name: "Senior Rust Developer" });
+    expect(filters).toHaveBeenLastCalledWith([]);
+
+    await openFilter(user, /^Source/);
+    await user.click(await screen.findByRole("button", { name: /Jobfound/ }));
+
+    // the filters are asked again for that source, and what it has not is dropped from the address
+    await waitFor(() => expect(filters).toHaveBeenLastCalledWith(["jobfound"]));
+    await waitFor(() =>
+      expect(screen.getByTestId("where")).toHaveTextContent(
+        /^\?source=jobfound$/,
+      ),
+    );
+    expect(lastQuery()).toMatchObject({
+      locations: [],
+      roles: [],
+      sources: ["jobfound"],
+    });
+    expect(screen.queryByRole("button", { name: /^Work model/ })).toBeNull();
+
+    await openFilter(user, /^Role/);
+    expect(
+      await screen.findByRole("button", { name: /Frontend/ }),
+    ).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Backend/ })).toBeNull();
+  });
+
+  it("keeps the picks the sources have", async () => {
+    filters.mockResolvedValue(FILTERS);
+    renderBoard("/extensions/jobs?source=careerviet&role=Frontend&page=2");
+
+    await screen.findByRole("link", { name: "Senior Rust Developer" });
+
+    expect(screen.getByTestId("where")).toHaveTextContent(
+      "?source=careerviet&role=Frontend&page=2",
+    );
+  });
+
   it("opens from an address that already holds filters", async () => {
     renderBoard(
       "/extensions/jobs?source=jobfound&role=Frontend&days=7&sort=salary&order=asc",
