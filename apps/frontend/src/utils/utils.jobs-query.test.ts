@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 
+import type { JobFilters } from "@/services/jobs/jobs-types";
+
 import {
   JOBS_INITIAL_QUERY,
   defaultDescending,
   hasFilters,
   jobQueryFromParams,
   jobQueryToParams,
+  offeredOnly,
   sortedBy,
   toggledValue,
   withFilters,
@@ -157,5 +160,46 @@ describe("changing the query", () => {
     expect(hasFilters({ ...JOBS_INITIAL_QUERY, sort: "salary", page: 2 })).toBe(
       false,
     );
+  });
+});
+
+describe("offeredOnly", () => {
+  const filters: JobFilters = {
+    locations: [{ count: 1, value: "HCM" }],
+    roles: [{ count: 1, value: "Product Owner" }],
+    salaryLevels: [],
+    sources: [],
+    updatedAt: null,
+    workModels: [],
+  };
+
+  it("drops the picks the filters do not offer, because they could only match nothing, and starts from the first page", () => {
+    const query = {
+      ...JOBS_INITIAL_QUERY,
+      locations: ["HN", "HCM"],
+      page: 3,
+      roles: ["Frontend"],
+      workModels: ["Remote"],
+    };
+
+    expect(offeredOnly(query, filters)).toEqual({
+      ...query,
+      locations: ["HCM"],
+      page: 1,
+      roles: [],
+      workModels: [],
+    });
+  });
+
+  it("is the same query, not a copy, when everything picked is offered", () => {
+    const query = {
+      ...JOBS_INITIAL_QUERY,
+      locations: ["HCM"],
+      page: 3,
+      roles: ["Product Owner"],
+    };
+
+    expect(offeredOnly(query, filters)).toBe(query);
+    expect(offeredOnly(JOBS_INITIAL_QUERY, filters)).toBe(JOBS_INITIAL_QUERY);
   });
 });

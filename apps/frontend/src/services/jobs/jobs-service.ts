@@ -183,10 +183,14 @@ class JobsService {
   }
 
   /**
-   * List what each filter can offer, and how the latest run of every source went
+   * List what each filter can offer, and how the latest run of every source
+   * went. With sources, the values are those of the jobs of those sources
+   * only; the list of sources is always whole.
    */
-  async filters(): Promise<JobFilters> {
-    const result = await this.client.GET("/jobs/filters");
+  async filters(sources: readonly string[] = []): Promise<JobFilters> {
+    const result = await this.client.GET("/jobs/filters", {
+      params: { query: { source: joined([...sources]) } },
+    });
 
     if (!result.data) throw jobsError(result.error);
 
