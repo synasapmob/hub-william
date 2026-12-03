@@ -3339,7 +3339,19 @@
       "get": {
         "tags": ["jobs"],
         "summary": "List what the jobs can be filtered by",
+        "description": "With `source`, the values and counts are those of the jobs of the sources named, so a page that\nhas picked a source offers only what that source has. `sources` is always the whole list.",
         "operationId": "list_job_filters",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "query",
+            "description": "Count the roles, places, work models and salary bands among the jobs of these sources only, as\n`topicus|axon`; every source when left out. The `sources` list is never narrowed, so that another\nsource can still be picked.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "What each filter can offer, with how many jobs each value has, and how the latest run of every source went",
@@ -3347,6 +3359,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/JobFilters"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A `source` with more than 20 values or a value longer than 100 characters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }

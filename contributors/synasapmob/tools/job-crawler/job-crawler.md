@@ -229,7 +229,7 @@ search it: it reads two categories, `it` and `software-developer`, and a job tha
 
 Each is one list on one page, read in full. None names the company on every card
 or can be searched, so the tool says the company itself and `--keyword` only
-filters the titles it reads. Counts are from 2026-11-27.
+filters the titles it reads. Counts are from 2026-11-27 (Axon's from 2026-12-03).
 
 | Source       | Page                            | Jobs | What to know                                                                                                                                              |
 | ------------ | ------------------------------- | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -238,7 +238,7 @@ filters the titles it reads. Counts are from 2026-11-27.
 | `symbotic`   | `symbotic.com/careers/jobs`     | 138  | 12 are in "VNM Ho Chi Minh"; 26 are "Remote & Travel" in the USA, Mexico or Canada. Own link per job.                                                     |
 | `lecle`      | `lecle.vn/careers`              | 10   | The page gives no place per job; "Ho Chi Minh" is its only Vietnam office, so that is the place used. No link per job.                                    |
 | `luce`       | `luce.sg/jobs`                  | 17   | 3 are in Vietnam, but the page gives only the country, not the city. Own link per job; has a salary.                                                      |
-| `axon`       | `axon.com/careers/all`          | 458  | Only Axon's own "Work in Vietnam" list is read (Ho Chi Minh City, Vietnam and Vietnam-Remote), because the full list has another pager. It had 0 results. |
+| `axon`       | `axon.com/careers/all`          | 479  | The whole list is read, 20 pages of 25, and `--location` keeps a place. Axon's own "Work in Vietnam" link filters by "Ho Chi Minh City, Vietnam", which no job has (they say "Ho Chi Minh City, Ho Chi Minh City, Vietnam"), so it lists none. The list is sorted by department: the first 5 pages hold no software job. Counted on 2026-12-03. |
 
 VinSmart Future has no career page of its own that the tool knows: its jobs are
 listed on ITviec (`itviec.com/companies/vinsmart-future`), so `--company="VinSmart

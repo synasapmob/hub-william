@@ -1262,10 +1262,64 @@ class JobCrawlerTests(unittest.TestCase):
 
     def test_a_page_that_says_it_has_no_jobs_is_not_a_failure(self):
         axon = tool.SOURCES["axon"]
-        page = FakePage({tool.AXON_VIETNAM: {"cards": [], "none": True}})
+        page = FakePage({tool.AXON_CAREERS: {"cards": [], "none": True}})
         jobs, result = self.crawl(page, axon)
         self.assertEqual((jobs, result["status"], result["message"]), ([], "ok", ""))
         self.assertEqual(result["no_jobs_for"], [])
+
+    def test_axon_is_read_in_full_and_only_the_roles_asked_for_are_kept(self):
+        # Axon's own "Work in Vietnam" filter says "Ho Chi Minh City, Vietnam", but its jobs say "Ho Chi Minh City, Ho Chi
+        # Minh City, Vietnam", so that filter lists none; the whole list is read and --location keeps the place.
+        axon = tool.SOURCES["axon"]
+        second = tool.AXON_CAREERS + "?greenhouse-jobs-index%5Bpage%5D=2"
+
+        def job(title, place):
+            return card(title, url="https://www.axon.com/careers/job/%s" % title.lower().replace(" ", "-"),
+                        company="Axon", location=place)
+
+        site = {
+            tool.AXON_CAREERS: {"cards": [
+                job("Senior Backend Software Engineer", "Ho Chi Minh City, Ho Chi Minh City, Vietnam"),
+                job("Account Executive", "Scottsdale, Arizona, United States")], "next": second},
+            second: {"cards": [
+                job("Android Engineer", "Ho Chi Minh City, Ho Chi Minh City, Vietnam"),
+                job("Staff Software Engineer", "Bucharest, Bucharest, Romania")], "next": None},
+        }
+        jobs, result = self.crawl(FakePage(site), axon, "--role=Software Engineer,Backend,Mobile")
+        self.assertEqual(
+            [item["title"] for item in jobs],
+            ["Senior Backend Software Engineer", "Android Engineer", "Staff Software Engineer"])
+        self.assertEqual((result["status"], result["pages"], result["filtered_out"]), ("ok", 2, 1))
+
+        jobs, _ = self.crawl(FakePage(site), axon, "--location=HCM")
+        self.assertEqual([item["title"] for item in jobs], ["Senior Backend Software Engineer", "Android Engineer"])
+
+    def test_axon_goes_to_the_next_page_while_the_pager_shows_a_higher_number(self):
+        script = tool.SOURCES["axon"].next_page
+        self.assertIn("greenhouse-jobs-index[page]", script)
+        self.assertIn("button[disabled]", script)  # the pager marks the current page by disabling its button
+
+    def test_a_no_jobs_message_that_is_followed_by_the_jobs_is_not_believed(self):
+        # Axon's list showed "We cannot find any career" for a moment before the jobs came, and the read stopped there
+        axon = tool.SOURCES["axon"]
+        page = FakePage({tool.AXON_CAREERS: {"cards": [], "none": True}})
+        page.goto(tool.AXON_CAREERS)
+
+        def jobs_arrive(_):
+            page.state = {"cards": [card("Backend Engineer", url="https://www.axon.com/careers/job/1")]}
+
+        with mock.patch.object(tool.time, "sleep", jobs_arrive):
+            state, _ = tool.wait_for_cards(page, axon, options(output_dir=self.root))
+        self.assertEqual(state, "ok")
+
+    def test_a_no_jobs_message_that_stays_is_believed(self):
+        axon = tool.SOURCES["axon"]
+        page = FakePage({tool.AXON_CAREERS: {"cards": [], "none": True}})
+        page.goto(tool.AXON_CAREERS)
+        with mock.patch.object(tool.time, "sleep") as slept:
+            state, _ = tool.wait_for_cards(page, axon, options(output_dir=self.root))
+        self.assertEqual(state, "none")
+        slept.assert_called_once_with(tool.NONE_SETTLE)
 
     def test_a_keyword_filters_the_titles_on_a_company_page_that_has_no_search(self):
         topicus = tool.SOURCES["topicus"]
@@ -1297,7 +1351,7 @@ class JobCrawlerTests(unittest.TestCase):
                 self.assertTrue(tool.same_site(source.start_url(""), source.host))
                 self.assertFalse(source.searchable)
                 self.assertTrue(source.extract.lstrip().startswith("() =>"))
-        self.assertTrue(tool.SOURCES["axon"].start_url("").startswith("https://www.axon.com/careers/all?"))
+        self.assertEqual(tool.SOURCES["axon"].start_url(""), "https://www.axon.com/careers/all")
 
     def test_a_page_the_browser_did_not_leave_is_an_error_that_says_so(self):
         # what the Luce and Axon screenshots showed: the Lecle page, because the browser never moved on

@@ -78,6 +78,7 @@ XML_INVALID = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f￾￿]")
 DEFAULT_OUTPUT_DIR = "~/Documents/jobs"
 DEFAULT_CACHE_DIR = "~/.cache/hub-william/job-crawler"
 RENDER_WAIT = 20  # seconds a page gets to draw its job cards
+NONE_SETTLE = 4  # seconds a page's own "no jobs" message must stay, with no card, before it is believed
 MAX_PAGES = 200  # the most list pages read per site, whatever --max-pages says
 CHALLENGE_MARKERS = (
     "just a moment",
@@ -290,8 +291,9 @@ LUCE_EXTRACT = """() => {
   });
 }"""
 
-# Axon's full list is 458 jobs behind a different pager, so the tool opens the list Axon's own
-# "Work in Vietnam" link opens: Ho Chi Minh City, Vietnam and Vietnam-Remote.
+# Axon's whole list, 25 jobs to a page. Its own "Work in Vietnam" link filters by "Ho Chi Minh City, Vietnam",
+# but the place of those jobs reads "Ho Chi Minh City, Ho Chi Minh City, Vietnam", so that filter lists none; the
+# tool reads the whole list and --location keeps the jobs of the place.
 AXON_EXTRACT = """() => {
   const clean = (el) => (el ? el.textContent.replace(/\\s+/g, " ").trim() : "");
   return [...document.querySelectorAll("#careers-all ul > li")].map((item) => {
@@ -301,11 +303,23 @@ AXON_EXTRACT = """() => {
   }).filter((row) => row.url);
 }"""
 
-AXON_VIETNAM = (
-    "https://www.axon.com/careers/all?greenhouse-jobs-index%5BrefinementList%5D%5Blocation.name%5D%5B0%5D="
-    "Ho%20Chi%20Minh%20City%2C%20Vietnam&greenhouse-jobs-index%5BrefinementList%5D%5Blocation.name%5D%5B1%5D="
-    "Vietnam-Remote#careers-all"
-)
+AXON_CAREERS = "https://www.axon.com/careers/all"
+
+# The page number is `greenhouse-jobs-index[page]` in the address (page 1 has none). The pager shows the current
+# page as a disabled button between its neighbours, so a page has a next one when a number above it is shown; the
+# buttons of the page size (10, 25, 50, 100) are not in the same row and do not count.
+AXON_NEXT = """() => {
+  const key = "greenhouse-jobs-index[page]";
+  const url = new URL(location.href);
+  const page = Number(url.searchParams.get(key) || 1);
+  const current = [...document.querySelectorAll("#careers-all button[disabled]")].find((button) =>
+    button.textContent.trim() === String(page) &&
+    [...button.parentElement.children].some((sibling) => [page - 1, page + 1].includes(Number(sibling.textContent.trim()))));
+  if (!current) return null;
+  if (![...current.parentElement.children].some((sibling) => Number(sibling.textContent.trim()) > page)) return null;
+  url.searchParams.set(key, String(page + 1));
+  return url.href;
+}"""
 
 
 @dataclass(frozen=True)
@@ -639,8 +653,8 @@ SOURCES = {
         "#Job-Opening .is-jobs-card", "", LUCE_EXTRACT, NO_NEXT, False, searchable=False,
     ),
     "axon": Source(
-        "axon", "Axon", "www.axon.com", lambda keyword: AXON_VIETNAM,
-        '#careers-all ul > li:has(a[href^="/careers/job/"])', "", AXON_EXTRACT, NO_NEXT, False,
+        "axon", "Axon", "www.axon.com", lambda keyword: AXON_CAREERS,
+        '#careers-all ul > li:has(a[href^="/careers/job/"])', "", AXON_EXTRACT, AXON_NEXT, False,
         no_results='#careers-all p:has-text("We cannot find any career")', searchable=False,
     ),
 }
@@ -1536,8 +1550,16 @@ def _wait_for_cards(page, source, options, status, brought_forward):
     human_deadline = started + options.challenge_wait
     render_deadline = started + RENDER_WAIT
     announced = False
+    settled = False
     while True:
         state = read_state(page, source, status)
+        if state == "none" and not settled:
+            # Axon's list shows "We cannot find any career" for a moment before its jobs arrive (one page of four or
+            # five read as empty, and the read ended there with the rest of the list unread), so the message is
+            # believed when it is still there after a pause, with no card.
+            settled = True
+            time.sleep(NONE_SETTLE)
+            continue
         if state in ("ok", "none"):
             return state, ""
         if state == "closed":

@@ -2,6 +2,7 @@
 a browser or leaves the machine. Run with: python3 -m unittest discover -s apps/crawler/tests"""
 
 import contextlib
+import importlib.util
 import io
 import json
 import sys
@@ -16,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import crawl  # noqa: E402
 
 KEY = "crawler-key-crawler-key-crawler-key"
+TOOL_PATH = Path(__file__).resolve().parents[3] / "contributors" / "synasapmob" / "tools" / "job-crawler" / "job-crawler.py"
 
 # The tool's side of the bargain: it takes the options crawl.py gives it and writes a dated folder with report.json
 # and jobs.json. What it writes for a source comes from a plan, one step per call: a dict (status, jobs, ...), "crash"
@@ -131,6 +133,42 @@ class CrawlTests(unittest.TestCase):
         _, _, calls, _ = self.crawl({"careerviet": [{"status": "ok"}]}, CRAWL_MAX_PAGES="2")
 
         self.assertIn("--max-pages=2", calls[0]["arguments"])
+
+    def test_the_defined_roles_are_passed_to_the_tool_so_that_only_their_jobs_are_sent(self):
+        _, _, calls, _ = self.crawl({"axon": [{"status": "ok"}], "careerviet": [{"status": "ok"}]})
+
+        for call in calls:
+            self.assertIn("--role=" + crawl.DEFAULT_ROLES, call["arguments"])
+
+    def test_the_sites_that_search_by_role_are_not_given_the_roles(self):
+        _, _, calls, _ = self.crawl({"jobfound": [{"status": "ok"}], "axon": [{"status": "ok"}]})
+
+        by_source = {call["source"]: call["arguments"] for call in calls}
+        self.assertFalse([argument for argument in by_source["jobfound"] if argument.startswith("--role")])
+        self.assertIn("--role=" + crawl.DEFAULT_ROLES, by_source["axon"])
+
+    def test_the_roles_can_be_changed_and_an_empty_list_keeps_every_job(self):
+        _, _, calls, _ = self.crawl({"axon": [{"status": "ok"}]}, CRAWL_ROLES="Backend, Frontend")
+        self.assertIn("--role=Backend,Frontend", calls[0]["arguments"])
+
+        _, _, calls, _ = self.crawl({"axon": [{"status": "ok"}]}, CRAWL_ROLES="")
+        self.assertFalse([argument for argument in calls[-1]["arguments"] if argument.startswith("--role")])
+
+    def test_a_source_read_again_is_read_with_the_same_roles(self):
+        _, _, calls, _ = self.crawl({"axon": [{"status": "empty"}, {"status": "ok"}]})
+
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(
+            [argument for call in calls for argument in call["arguments"] if argument.startswith("--role")],
+            ["--role=" + crawl.DEFAULT_ROLES] * 2)
+
+    def test_the_default_roles_are_the_role_groups_of_the_tool(self):
+        tool = TOOL_PATH
+        spec = importlib.util.spec_from_file_location("job_crawler_tool", tool)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+
+        self.assertEqual(crawl.DEFAULT_ROLES.split(","), list(module.ROLE_GROUPS))
 
     def test_a_blocked_source_is_sent_with_its_status_and_is_not_read_again(self):
         code, requests, calls, sleeps = self.crawl(
