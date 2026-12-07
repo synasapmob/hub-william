@@ -1,0 +1,122 @@
+import { ChevronLeft } from "lucide-react";
+import { Link } from "react-router";
+import { tv } from "tailwind-variants";
+
+import CopyCommand from "@/components/copy-command";
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@/components/ui/breadcrumb";
+import { catalogService } from "@/services/catalog/catalog-service";
+import useSiteOrigin from "@/utils/utils.site-origin";
+
+const page = tv({
+  slots: {
+    section: "space-y-2",
+    label: "text-sm font-medium",
+    text: "text-sm text-muted-foreground",
+  },
+});
+
+/**
+ * The Auto GPLX Mac app: what it does, how it looks and the command that
+ * builds it on the visitor's own Mac.
+ */
+export default function ExtensionsAutoGplxRoute() {
+  const siteOrigin = useSiteOrigin();
+  const { section, label, text } = page();
+
+  return (
+    <section
+      aria-labelledby="auto-gplx-title"
+      className="canvas-grid-dots flex min-h-0 flex-1 flex-col overflow-hidden bg-slate-50"
+    >
+      <h2 id="auto-gplx-title" className="sr-only">
+        Auto GPLX
+      </h2>
+
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <header className="space-y-2 px-5 pt-5 pb-4 sm:px-6">
+          <Breadcrumb>
+            <BreadcrumbList className="font-mono text-xs">
+              <BreadcrumbSeparator>
+                <ChevronLeft />
+              </BreadcrumbSeparator>
+
+              <BreadcrumbItem>
+                <BreadcrumbLink asChild>
+                  <Link to="/extensions">Extensions</Link>
+                </BreadcrumbLink>
+              </BreadcrumbItem>
+
+              <BreadcrumbSeparator>
+                <ChevronLeft />
+              </BreadcrumbSeparator>
+
+              <BreadcrumbItem>
+                <BreadcrumbPage className="font-medium">
+                  Auto GPLX
+                </BreadcrumbPage>
+              </BreadcrumbItem>
+            </BreadcrumbList>
+          </Breadcrumb>
+
+          <p className="max-w-xl text-sm text-muted-foreground">
+            A Mac app that moves the mouse to a spot you save on your screen and
+            clicks it, on a timer or non-stop, with optional sounds.
+          </p>
+        </header>
+
+        <div className="max-w-xl space-y-6 px-5 pb-8 sm:px-6">
+          <img
+            alt="The Auto GPLX window: a Click tab, the Click every and Click type settings, the extensions, and the Save position and Start click buttons."
+            className="w-full rounded-xl border border-slate-200 shadow-sm"
+            height={832}
+            src={`${import.meta.env.BASE_URL}assets/auto-gplx-overview.png`}
+            width={880}
+          />
+
+          <div className={section()}>
+            <p className={label()}>Install</p>
+
+            <p className={text()}>
+              Builds the app on your Mac, which takes a few minutes the first
+              time, and puts it in <code>~/Applications</code>. It needs the
+              Xcode Command Line Tools (<code>xcode-select --install</code>).
+            </p>
+
+            <CopyCommand
+              command={`curl -fsSL ${catalogService.autoGplxInstallerUrl(siteOrigin)} | bash -s -- --url=${siteOrigin}`}
+            />
+          </div>
+
+          <div className={section()}>
+            <p className={label()}>Use it</p>
+
+            <ol className={text({ className: "list-decimal space-y-1 pl-5" })}>
+              <li>
+                Open Auto GPLX. The first time, macOS asks for the Accessibility
+                permission: allow it under System Settings, Privacy &amp;
+                Security, Accessibility.
+              </li>
+
+              <li>
+                Press Save position and click the spot on your screen. The
+                window steps aside and comes back with the position.
+              </li>
+
+              <li>
+                Pick Timer (hh:mm:ss) or Always (milliseconds between clicks),
+                then press Start click. Press Esc to stop.
+              </li>
+            </ol>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}

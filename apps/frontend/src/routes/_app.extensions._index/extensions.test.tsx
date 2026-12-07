@@ -26,5 +26,10 @@ describe("ExtensionsRoute", () => {
       "href",
       "/extensions/jobs",
     );
+
+    expect(screen.getByRole("link", { name: /Auto GPLX/ })).toHaveAttribute(
+      "href",
+      "/extensions/auto-gplx",
+    );
   });
 });

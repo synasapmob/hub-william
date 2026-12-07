@@ -20,4 +20,11 @@ export const EXTENSIONS: readonly Extension[] = [
       "IT jobs collected every hour from job boards and company career pages, with filters for source, role, location and salary.",
     title: "Jobs",
   },
+  {
+    href: "/extensions/auto-gplx",
+    id: "auto-gplx",
+    summary:
+      "A Mac app that clicks a spot you save on your screen, on a timer or non-stop. One command installs it.",
+    title: "Auto GPLX",
+  },
 ];
