@@ -1,6 +1,6 @@
 # Extensions and the Jobs extension
 
-Extensions are small apps with a page of their own under `/extensions`, beside the Tools page. The first is **Jobs**: IT jobs collected every hour from job boards and company career pages, listed with filters. This document covers the data flow, the tables and endpoints, the crawler job, the pages, which sources a server can read, and how to run all of it locally.
+Extensions are small apps with a page of their own under `/extensions`, beside the Tools page. The first is **Jobs**: IT jobs collected every hour from job boards and company career pages, listed with filters. The second is **Auto GPLX**, a Mac app with an install page and nothing on the server (see Auto GPLX at the end). This document covers the Jobs data flow, the tables and endpoints, the crawler job, the pages, which sources a server can read, and how to run all of it locally.
 
 ## Data flow
 
@@ -95,6 +95,28 @@ Verified locally (2026-12-02), the Import button: the API tests for the owner ch
 
 - The four blocked sources are only added by the owner's Import button, from a run on their own computer; nothing sends them automatically. A Mac running the tool on a schedule and sending to `POST /internal/jobs/ingest` with the same key would (and `CRAWL_BLOCKED` would then drop them).
 - Closing a job when its source is read in full and it is not there; the 48 hour fade stands in for it.
+
+## Auto GPLX
+
+A small macOS app, written in Python with AppKit through pyobjc, that moves the mouse to a spot the person saves and clicks it, on a timer or non-stop, and stops on `Esc`. It can play a sound on each click and when a camera turns on. It has no API and no database: the extension is a static page at `/extensions/auto-gplx` that shows the app and gives one command to install it.
+
+| Path                                                                 | What it holds                                                                                  |
+| -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `apps/frontend/src/routes/_app.extensions.auto-gplx/`                | The page: a picture of the app, the install command (`CopyCommand`) and the three steps of use |
+| `apps/frontend/public/auto-gplx.sh`                                  | The installer, served from the site root like the other scripts                                |
+| `apps/frontend/public/auto-gplx/`                                    | `autogplx.py`, `setup.py` and `requirements.txt`: the source the installer downloads           |
+| `apps/frontend/public/assets/auto-gplx-overview.png`                 | The picture on the page, a capture of the app with a sample position                           |
+| `apps/frontend/scripts/installers/tests/test_auto_gplx_installer.py` | The installer tests, which run with stand-ins for the system commands                          |
+
+**The command.** `curl -fsSL <origin>/auto-gplx.sh | bash -s -- --url=<origin>`, built from the site origin like the other install commands (`catalogService.autoGplxInstallerUrl`). `--no-open` skips opening the app; `AUTO_GPLX_HOME`, `AUTO_GPLX_APPS` and `AUTO_GPLX_PYTHON` move the work folder (`~/.auto-gplx`), the install folder (`~/Applications`) and the Python (`/usr/bin/python3`).
+
+**What the installer does.** It refuses anything but macOS, needs `curl`, the Xcode Command Line Tools and Python 3.9 or newer, downloads the three source files, makes a virtual environment under the work folder, upgrades pip (the pip that macOS ships cannot find the wheels of a recent macOS), installs the requirements and py2app, builds `Auto GPLX.app`, signs it, copies it to `~/Applications` and opens it. Each step writes to `install.log` in the work folder, and a failure shows its last lines. Running it again rebuilds from the published source and replaces the installed copy.
+
+**Why it builds on the visitor's Mac.** No binary is kept in the repository, and an app built on the Mac it runs on carries no download flag, so macOS does not block it as an app from the internet (the installed copy had no `com.apple.quarantine` attribute). An app downloaded from here would be blocked until the person opened it by hand, because it is not notarised.
+
+**Why the signature names the identifier.** macOS keeps the Accessibility permission against the app's code identity. An ad hoc signature ties that identity to the exact build, so every rebuild looked like a new app and asked again (two builds of the same code had different code directory hashes). The installer signs with the requirement `designated => identifier "dev.personal.autoclick"`, so the permission follows the identifier. That is a looser requirement than a certificate: another program signed ad hoc with the same identifier would satisfy it. The identifier must not change, or everyone has to allow the app again; `setup.py`, the installer and the installer test pin it together.
+
+Verified locally (2026-12-07): the installer run end to end against the dev server into a temporary folder, with the command the page shows (exit 0 in 9 seconds with pip's cache warm): the app is named `Auto GPLX`, has that identifier and requirement, passes `codesign --verify --deep --strict`, has no download flag, holds code for both Apple silicon and Intel in all of its 66 compiled files (it was not run on an Intel Mac), and its code is identical to the published source. The installer tests (8), the route and URL tests, the format, lint and type checks and the build, which prerenders the page. The page seen in a browser. Not verified: a Mac other than the author's, a Mac with only the Command Line Tools (the build used the Python of Xcode), a first run with nothing cached (the download of pyobjc and the build are expected to take a few minutes), and whether macOS keeps the permission across a reinstall made with this script.
 
 ```
 

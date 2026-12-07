@@ -1,0 +1,44 @@
+import { render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { describe, expect, it } from "vitest";
+
+import ExtensionsAutoGplxRoute from "./route";
+
+describe("ExtensionsAutoGplxRoute", () => {
+  it("shows the app, the command that installs it and how to use it", () => {
+    const { origin } = window.location;
+
+    render(
+      <MemoryRouter initialEntries={["/extensions/auto-gplx"]}>
+        <ExtensionsAutoGplxRoute />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByRole("heading", { name: "Auto GPLX" })).toBeVisible();
+
+    expect(
+      screen.getByRole("img", { name: /The Auto GPLX window/ }),
+    ).toHaveAttribute("src", "/assets/auto-gplx-overview.png");
+
+    expect(
+      screen.getByText(
+        `curl -fsSL ${origin}/auto-gplx.sh | bash -s -- --url=${origin}`,
+      ),
+    ).toBeVisible();
+
+    expect(screen.getByText(/Press Esc to stop/)).toBeVisible();
+  });
+
+  it("leads back to the list of extensions", () => {
+    render(
+      <MemoryRouter initialEntries={["/extensions/auto-gplx"]}>
+        <ExtensionsAutoGplxRoute />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByRole("link", { name: "Extensions" })).toHaveAttribute(
+      "href",
+      "/extensions",
+    );
+  });
+});
