@@ -75,7 +75,7 @@ export default function ExtensionsAutoGplxRoute() {
           <img
             alt="The Auto GPLX window: a Click tab, the Click every and Click type settings, the extensions, and the Save position and Start click buttons."
             className="w-full rounded-xl border border-slate-200 shadow-sm"
-            height={818}
+            height={832}
             src={`${import.meta.env.BASE_URL}assets/auto-gplx-overview.png`}
             width={880}
           />

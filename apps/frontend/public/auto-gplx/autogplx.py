@@ -75,15 +75,18 @@ HINT_TEXT = {TIMER: "hh:mm:ss", ALWAYS: "ms"}
 EXTENSIONS = {  # key: (icon, word, what it means for VoiceOver)
     "click_sound": ("speaker.wave.2", "Click", "Sound on click"),
     "camera_sound": ("speaker.wave.2", "Camera", "Sound when the camera turns on"),
-    "first_click": ("hand.tap", "Click", "First click"),
 }
 APP_TITLE = "Auto GPLX"
 START_TEXT = "Start click"
-CANCEL_TEXT = "Cancel"
+CANCEL_TEXT = "Cancel (ESC)"
 ESCAPE_KEY = 53  # kVK_Escape
 PERMISSION_WAIT_SECONDS = 120  # how long to wait for the Accessibility permission before quitting
 MIN_TIMER = 1.0  # shorter would yank the mouse away before the Cancel button can be pressed
 MIN_ALWAYS = 0.02
+FIRST_CLICKS_ICON = "hand.tap"
+FIRST_CLICKS_GAP = 0.5  # seconds between the clicks made as Start is pressed; the system sets it, nobody edits it
+MAX_FIRST_CLICKS = 99
+DEFAULT_FIRST_CLICKS = "1"
 SOUND_CLICK = "Tink"
 SOUND_CAMERA = "/System/Library/Components/CoreAudio.component/Contents/SharedSupport/SystemSounds/system/Screen Capture.aif"
 SOUND_CAMERA_FALLBACK = "Glass"
@@ -214,6 +217,19 @@ def parse_interval(text, mode):
     return parse_always(text) if mode == ALWAYS else parse_timer(text)
 
 
+def parse_first_clicks(text):
+    """How many clicks to make as soon as Start is pressed (0 makes none)."""
+    try:
+        count = int(text.strip())
+    except ValueError:
+        raise ValueError("First clicks must be a whole number")
+
+    if not 0 <= count <= MAX_FIRST_CLICKS:
+        raise ValueError(f"First clicks go from 0 to {MAX_FIRST_CLICKS}")
+
+    return count
+
+
 def next_deadline(deadline, interval, now):
     """The next click time: a steady cadence, but never a burst of catch-up clicks after the Mac slept."""
     following = deadline + interval
@@ -286,9 +302,22 @@ def make_extension(key, target=None, action=None):
     return button
 
 
-def set_extension_enabled(button, key, enabled):
-    button.setEnabled_(enabled)
-    button.setAttributedTitle_(extension_title(key, NSColor.labelColor() if enabled else NSColor.disabledControlTextColor()))
+def make_first_clicks(delegate):
+    """The first-clicks setting: an icon, a number and the word Click. Returns the row and its three parts."""
+    icon = NSImageView.imageViewWithImage_(NSImage.imageWithSystemSymbolName_accessibilityDescription_(FIRST_CLICKS_ICON, None))
+    field = NSTextField.textFieldWithString_(DEFAULT_FIRST_CLICKS)
+    label = make_label("Click")
+
+    icon.setContentTintColor_(NSColor.labelColor())
+    icon.setImageScaling_(NSImageScaleProportionallyUpOrDown)
+    field.setAlignment_(NSTextAlignmentCenter)
+    field.setDelegate_(delegate)
+    field.setAccessibilityLabel_("Clicks made as soon as Start is pressed")
+    fix_width(icon, 16)
+    icon.heightAnchor().constraintEqualToConstant_(16).setActive_(True)
+    fix_width(field, 34)
+
+    return make_row([icon, field, label], 6), icon, field, label
 
 
 def make_row(views, spacing):
@@ -320,6 +349,7 @@ class AutoGPLX(NSObject):
         self.interval = 0
         self.deadline = 0
         self.clicks = 1
+        self.first_clicks = 1
         self.click_sound_on = False
         self.click_sound = NSSound.soundNamed_(SOUND_CLICK)
         self.camera_sound = NSSound.alloc().initWithContentsOfFile_byReference_(SOUND_CAMERA, True)
@@ -364,15 +394,14 @@ class AutoGPLX(NSObject):
         self.click_control = make_segmented(["One-Click", "Double-Click"])
         self.click_check = make_extension("click_sound", self, b"extensionToggled:")
         self.camera_check = make_extension("camera_sound", self, b"extensionToggled:")
-        self.first_click_check = make_extension("first_click")
+        first_clicks, self.first_clicks_icon, self.first_clicks_field, self.first_clicks_label = make_first_clicks(self)
 
         self.camera_check.setState_(NSControlStateValueOn)
-        self.first_click_check.setState_(NSControlStateValueOn)
 
         form = NSGridView.gridViewWithViews_([
             [make_label("Click every"), make_row([self.mode_control, self.time_field, self.hint_label], 8)],
             [make_label("Click type"), self.click_control],
-            [make_label("Extensions"), make_row([self.click_check, self.camera_check, self.first_click_check], 12)],
+            [make_label("Extensions"), make_row([self.click_check, self.camera_check, first_clicks], 12)],
         ])
 
         form.setColumnSpacing_(16)
@@ -490,6 +519,7 @@ class AutoGPLX(NSObject):
 
         try:
             parse_interval(self.time_field.stringValue(), self.mode_control.indexOfSelectedItem())
+            parse_first_clicks(self.first_clicks_field.stringValue())
         except ValueError as error:
             return str(error)
 
@@ -612,13 +642,13 @@ class AutoGPLX(NSObject):
         self.always = mode == ALWAYS
         self.interval = parse_interval(self.time_field.stringValue(), mode)
         self.clicks = self.click_control.selectedSegment() + 1
+        self.first_clicks = parse_first_clicks(self.first_clicks_field.stringValue())
         self.set_inputs_enabled(False)
 
         self.begin_run()
 
     @objc.python_method
     def begin_run(self):
-        self.deadline = time.time() + (0 if self.first_click_check.state() == NSControlStateValueOn else self.interval)
         self.cancel = threading.Event()
         self.keep_awake("Auto clicking")
         self.sync_camera_watch()
@@ -626,19 +656,31 @@ class AutoGPLX(NSObject):
         self.start_button.setBezelColor_(NSColor.systemRedColor())
         self.start_button.setEnabled_(True)
         self.start_button.setToolTip_(None)
-        threading.Thread(target=self.run, args=(self.interval, self.position, self.clicks, self.cancel), daemon=True).start()
+        threading.Thread(target=self.run, args=(self.interval, self.position, self.clicks, self.first_clicks, self.cancel), daemon=True).start()
         threading.Thread(target=self.watch_escape, args=(self.cancel,), daemon=True).start()
 
     @objc.python_method
-    def run(self, interval, position, clicks, cancel):
+    def click(self, position, clicks, gap):
+        force_click(*position, clicks, gap)
+
+        if self.click_sound_on:
+            self.performSelectorOnMainThread_withObject_waitUntilDone_("playClick:", None, False)
+
+    @objc.python_method
+    def run(self, interval, position, clicks, first_clicks, cancel):
         gap = min(0.02, interval / 4)
 
+        # The first clicks come as Start is pressed, FIRST_CLICKS_GAP apart; the timer counts on from the last one.
+        for number in range(first_clicks):
+            if cancel.wait(FIRST_CLICKS_GAP) if number else cancel.is_set():
+                return
+
+            self.click(position, clicks, gap)
+
+        self.deadline = time.time() + interval
+
         while wait_until(self.deadline, cancel):
-            force_click(*position, clicks, gap)
-
-            if self.click_sound_on:
-                self.performSelectorOnMainThread_withObject_waitUntilDone_("playClick:", None, False)
-
+            self.click(position, clicks, gap)
             self.deadline = next_deadline(self.deadline, interval, time.time())
 
     @objc.python_method
@@ -675,10 +717,11 @@ class AutoGPLX(NSObject):
 
     @objc.python_method
     def set_inputs_enabled(self, enabled):
-        for control in (self.mode_control, self.time_field, self.click_control, self.save_button):
+        for control in (self.mode_control, self.time_field, self.click_control, self.first_clicks_field, self.save_button):
             control.setEnabled_(enabled)
 
-        set_extension_enabled(self.first_click_check, "first_click", enabled)  # only matters when Start is pressed
+        for part in (self.first_clicks_icon, self.first_clicks_label):  # only the field can be disabled; dim the rest with it
+            part.setAlphaValue_(1.0 if enabled else 0.4)
 
 
 def build_menu(app):
