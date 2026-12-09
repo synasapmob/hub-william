@@ -27,6 +27,11 @@ describe("ExtensionsAutoGplxRoute", () => {
     ).toBeVisible();
 
     expect(screen.getByText(/Press Esc to stop/)).toBeVisible();
+    expect(screen.getByText(/Count says how many times/)).toBeVisible();
+    expect(
+      screen.getByText(/It rings when the text in that region/),
+    ).toBeVisible();
+    expect(screen.getByText(/Screen Recording/)).toBeVisible();
   });
 
   it("leads back to the list of extensions", () => {

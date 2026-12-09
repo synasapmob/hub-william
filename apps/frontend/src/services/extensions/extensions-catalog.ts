@@ -24,7 +24,7 @@ export const EXTENSIONS: readonly Extension[] = [
     href: "/extensions/auto-gplx",
     id: "auto-gplx",
     summary:
-      "A Mac app that clicks a spot you save on your screen, on a timer or non-stop. One command installs it.",
+      "A Mac app that clicks spots you save, presses keys on a schedule you set, and rings when the text on your screen changes. One command installs it.",
     title: "Auto GPLX",
   },
 ];

@@ -67,15 +67,16 @@ export default function ExtensionsAutoGplxRoute() {
 
           <p className="max-w-xl text-sm text-muted-foreground">
             A Mac app that moves the mouse to a spot you save on your screen and
-            clicks it, on a timer or non-stop, with optional sounds.
+            clicks it, on a timer or non-stop; presses keys on a schedule you
+            set; and rings when the text in a part of your screen changes.
           </p>
         </header>
 
         <div className="max-w-xl space-y-6 px-5 pb-8 sm:px-6">
           <img
-            alt="The Auto GPLX window: a Click tab, the Click every and Click type settings, the extensions, and the Save position and Start click buttons."
+            alt="The Auto GPLX window on its Keyboard tab: the number and the key it presses with their delays, the three shortcuts with the spot each clicks, the time of each number, the Count and Camera extensions, and the Start keys and Refresh buttons."
             className="w-full rounded-xl border border-slate-200 shadow-sm"
-            height={832}
+            height={1212}
             src={`${import.meta.env.BASE_URL}assets/auto-gplx-overview.png`}
             width={880}
           />
@@ -101,7 +102,8 @@ export default function ExtensionsAutoGplxRoute() {
               <li>
                 Open Auto GPLX. The first time, macOS asks for the Accessibility
                 permission: allow it under System Settings, Privacy &amp;
-                Security, Accessibility.
+                Security, Accessibility. OCR asks for the Screen Recording
+                permission the same way.
               </li>
 
               <li>
@@ -114,6 +116,42 @@ export default function ExtensionsAutoGplxRoute() {
                 then press Start click. Press Esc to stop.
               </li>
             </ol>
+          </div>
+
+          <div className={section()}>
+            <p className={label()}>Keyboard</p>
+
+            <p className={text()}>
+              The Keyboard tab presses a number from 1 to 4 and then another key
+              (the right arrow), round and round, each after a random delay from
+              the list you type. While the keys run, Opt+/, Opt+. and Opt+,
+              click the spots you save for them, and Opt+/ also moves to the
+              next number. Give each number a time and they run by themselves.
+              Count says how many times the second key was pressed, now and
+              then; Refresh starts over. Esc stops.
+            </p>
+          </div>
+
+          <div className={section()}>
+            <p className={label()}>OCR</p>
+
+            <p className={text()}>
+              Tick OCR on the Click tab, drag a region of the screen, adjust it
+              and press Confirm. It rings when the text in that region changes,
+              or when the picture does if you pick Screen. The reading is done
+              on your Mac.
+            </p>
+          </div>
+
+          <div className={section()}>
+            <p className={label()}>Your settings</p>
+
+            <p className={text()}>
+              The app keeps them in{" "}
+              <code>~/Library/Application Support/Auto GPLX/state.json</code>{" "}
+              and puts them back when it opens. Delete the file to start from
+              scratch.
+            </p>
           </div>
         </div>
       </div>
