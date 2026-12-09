@@ -74,23 +74,35 @@ class FakeSystem:
     def say(self, words):
         self.note("say", words)
 
-    def show_number(self, number):
-        self.note("number", number)
+    def show_step(self, index):
+        self.note("number", index + 1)  # the tests speak of the first step as 1, the way the old numbers went
+
+
+OLD_ENTRIES = (2, 1, 1, 1)  # Opt+, for the first step and Opt+. for the rest: what the four numbers used to fire
+
+
+def steps_for(timers, entries=None):
+    """Steps with the keys 1, 2, 3...: with no entries given, the old ones when some time is set, and none when every time is 0."""
+    if entries is None:
+        entries = OLD_ENTRIES if any(timers) else (None,) * len(timers)
+
+    return [keys.Step(18 + number, entry, wait) for number, (wait, entry) in enumerate(zip(timers, entries))]
 
 
 def run(stop_at, number=1, press=(0.3,), then=(0.6,), timers=(0, 0, 0, 0), positions=(A, B, C), count=False,
-        say_every=(1,), spoken=None, start_delay=0.0, **options):
+        say_every=(1,), spoken=None, start_delay=0.0, entries=None, **options):
     """Run the loop until `stop_at` seconds. Returns (what the system saw, the Press number at the end)."""
     refresh = threading.Event()
     system = FakeSystem(stop_at, refresh=refresh, **options)
-    cycle = keys.KeyCycle(number, list(press), keys.KEY_CODES["right"], list(then))
+    steps = steps_for(timers, entries)
+    cycle = keys.KeyCycle(steps, list(press), keys.KEY_CODES["right"], list(then), number - 1)
     spoken = spoken or keys.SpokenCount(say_every)
-    the_engine = engine.KeysEngine(system, cycle, list(positions), keys.Phases(list(timers)), spoken, refresh,
+    the_engine = engine.KeysEngine(system, cycle, list(positions), keys.Phases(steps), spoken, refresh,
                                    lambda: count, start_delay)
 
     the_engine.run(threading.Event())
 
-    return system.log, cycle.number
+    return system.log, cycle.index + 1
 
 
 def of(log, kind):
@@ -134,9 +146,10 @@ class KeyLoopTest(unittest.TestCase):
     def test_a_key_that_is_not_a_digit_is_pressed_by_its_name(self):
         refresh = threading.Event()
         system = FakeSystem(1.5, refresh=refresh)
-        cycle = keys.KeyCycle(3, [0.3], keys.parse_key("space"), [0.3])
+        steps = steps_for((0, 0, 0, 0))
+        cycle = keys.KeyCycle(steps, [0.3], keys.parse_key("space"), [0.3], 2)
 
-        engine.KeysEngine(system, cycle, [A, B, C], keys.Phases([0] * 4), keys.SpokenCount([1]), refresh, lambda: False, 0.0).run(threading.Event())
+        engine.KeysEngine(system, cycle, [A, B, C], keys.Phases(steps), keys.SpokenCount([1]), refresh, lambda: False, 0.0).run(threading.Event())
 
         self.assertEqual(of(system.log, "key")[:2], [(0.3, "3"), (0.6, "space")])
 
@@ -356,10 +369,105 @@ class RefreshTest(unittest.TestCase):
         refresh.set()
 
         system = FakeSystem(2.0, refresh=refresh)
-        cycle = keys.KeyCycle(4, [0.3], keys.KEY_CODES["right"], [0.3])
-        engine.KeysEngine(system, cycle, [A, B, C], keys.Phases([0] * 4), keys.SpokenCount([1]), refresh, lambda: False, 0.0).run(threading.Event())
+        steps = steps_for((0, 0, 0, 0))
+        cycle = keys.KeyCycle(steps, [0.3], keys.KEY_CODES["right"], [0.3], 3)
+        engine.KeysEngine(system, cycle, [A, B, C], keys.Phases(steps), keys.SpokenCount([1]), refresh, lambda: False, 0.0).run(threading.Event())
 
-        self.assertEqual(cycle.number, 1)
+        self.assertEqual(cycle.index, 0)
+
+
+def run_steps(stop_at, rows, start=0, press=(0.3,), then=(0.6,), count=False, say_every=(1,), **options):
+    """Run a list of steps given as rows (key, entry, seconds) until `stop_at`. Returns (what the system saw, the index at the end)."""
+    refresh = threading.Event()
+    system = FakeSystem(stop_at, refresh=refresh, **options)
+    steps = [keys.parse_step(key, entry, clock) for key, entry, clock in rows]
+    cycle = keys.KeyCycle(steps, list(press), keys.KEY_CODES["right"], list(then), start)
+    the_engine = engine.KeysEngine(system, cycle, [A, B, C], keys.Phases(steps), keys.SpokenCount(say_every), refresh, lambda: count, 0.0)
+
+    the_engine.run(threading.Event())
+
+    return system.log, cycle.index
+
+
+def pressed(log):
+    return [what for _time, kind, what in log if kind == "key" and what != "right"]
+
+
+def whole(log, kind):
+    """(second, what) of each event of a kind: the first look is a hundredth after the start, so the times are rounded."""
+    return [(round(time), what) for time, what in of(log, kind)]
+
+
+class StepsTest(unittest.TestCase):
+    def test_the_list_runs_from_the_top_down_and_the_first_follows_the_last(self):
+        rows = [("1", "none", "00:02"), ("2", "none", "00:02"), ("3", "none", "00:02")]
+        log, _index = run_steps(8.5, rows)
+
+        self.assertEqual([what for _t, what in of(log, "number")], [2, 3, 1, 2])  # shown as 1, 2, 3, 1, 2
+        self.assertEqual(pressed(log)[0], "1")
+        self.assertEqual(whole(log, "click"), [(2, A), (4, A), (6, A), (8, A)])
+
+    def test_a_list_of_two_is_all_it_takes_to_have_only_two(self):
+        log, index = run_steps(9.5, [("1", "none", "00:03"), ("2", "none", "00:03")])
+
+        self.assertEqual([what for _t, what in of(log, "number")], [2, 1, 2])
+        self.assertEqual(index, 1)
+        self.assertEqual(sorted(set(pressed(log))), ["1", "2"])  # no 3 and no 4
+
+    def test_the_key_of_a_step_can_be_any_key_the_engine_knows_a_letter_for_example(self):
+        log, _index = run_steps(3.0, [("a", "none", "00:00")], press=(0.3,), then=(0.6,))
+
+        self.assertEqual(pressed(log)[:3], ["a", "a", "a"])  # the key, the other key, the key ...
+
+    def test_each_step_fires_the_entry_it_has_and_none_fires_what_it_does_not(self):
+        rows = [("1", "Alt+,", "00:03"), ("2", "none", "00:03"), ("3", "Alt+.", "00:03")]
+        log, _index = run_steps(10.0, rows)
+
+        # step 1 at 0: its entry a second later (Alt+, = C) and Opt+/ at 3; step 2 has no entry, and Opt+/ at 6;
+        # step 3 at 6: its entry (Alt+. = B) a second later and Opt+/ at 9
+        self.assertEqual(whole(log, "click"), [(1, C), (3, A), (6, A), (7, B), (9, A)])
+
+    def test_an_entry_fires_even_when_the_step_has_no_time(self):
+        log, _index = run_steps(6.0, [("1", "Alt+.", "00:00")])
+
+        self.assertEqual(whole(log, "click"), [(1, B)])  # once: the step stays
+
+    def test_a_step_with_no_time_and_no_entry_does_nothing_by_itself(self):
+        log, _index = run_steps(6.0, [("1", "none", "00:00"), ("2", "Alt+.", "00:00")])
+
+        self.assertEqual(of(log, "click"), [])
+        self.assertEqual(of(log, "ping"), [])
+
+    def test_a_list_of_one_begins_again_each_time_its_time_is_up_with_its_entry(self):
+        log, _index = run_steps(9.5, [("1", "Alt+,", "00:03")])
+
+        self.assertEqual(whole(log, "click"), [(1, C), (3, A), (4, C), (6, A), (7, C), (9, A)])
+
+    def test_the_count_starts_again_when_a_list_of_one_comes_round(self):
+        log, _index = run_steps(9.0, [("1", "none", "00:03")], count=True)
+
+        # the other key is pressed 3 times a round (at .9, 1.8 and 2.7 s), and each round counts from one
+        self.assertEqual([what for _t, what in of(log, "say")][:6], ["one", "two", "three", "one", "two", "three"])
+
+    def test_it_starts_at_the_step_it_is_given(self):
+        log, _index = run_steps(2.0, [("1", "none", "00:00"), ("2", "none", "00:00"), ("3", "none", "00:00")], start=2)
+
+        self.assertEqual(pressed(log)[0], "3")
+
+    def test_refresh_goes_back_to_the_first_step_of_the_list(self):
+        rows = [("1", "none", "00:00"), ("2", "none", "00:00"), ("3", "none", "00:00")]
+        log, index = run_steps(3.0, rows, start=2, refresh_at=1.0)
+
+        self.assertEqual(index, 0)
+        self.assertEqual(of(log, "number")[0], (1.0, 1))  # step 1 is shown
+        self.assertEqual([what for time, kind, what in log if kind == "key" and time > 1.0][:2], ["1", "right"])  # the round begins again with its key
+
+    def test_opt_slash_by_hand_goes_to_the_next_step_of_the_list_and_the_count_starts_again(self):
+        rows = [("1", "none", "00:00"), ("2", "none", "00:00")]
+        log, index = run_steps(4.0, rows, count=True, held=[(0, 1.6, 1.65)])
+
+        self.assertEqual(index, 1)
+        self.assertEqual([what for _t, what in of(log, "say")], ["one", "one", "two"])  # the other key pressed once, then twice, since the step began
 
 
 class DefaultsTest(unittest.TestCase):

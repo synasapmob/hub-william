@@ -19,6 +19,7 @@ from click_sound import click_wave  # noqa: F401
 KEY_GAP = 0.02  # between a key going down and coming up
 KEYSYMS = {  # the name of a key (see KEY_NAMES) in the names X11 knows
     **{digit: digit for digit in "0123456789"},
+    **{letter: letter for letter in "abcdefghijklmnopqrstuvwxyz"},
     "up": "Up", "down": "Down", "left": "Left", "right": "Right", "space": "space", "tab": "Tab", "return": "Return",
 }
 ALT = ("Alt_L", "Alt_R")
@@ -86,11 +87,11 @@ def modifier_codes(keycode):
 class X11System:
     """The system of the engine on X11. The engine's thread is the only one that calls the keys and clicks."""
 
-    def __init__(self, sounds=None, show_number=None, display_name=None):
+    def __init__(self, sounds=None, show_step=None, display_name=None):
         self.display = display.Display(display_name)
         self.lock = threading.Lock()  # python-xlib's connection is for one thread at a time
         self.sounds = sounds
-        self.shown = show_number
+        self.shown = show_step
         self.codes = {name: self.keycode(keysym) for name, keysym in KEYSYMS.items()}
         self.shortcut_codes = [self.keycode(name) for name in key_sequence.SHORTCUT_KEYS]
         self.alt_codes, self.other_codes = modifier_codes(self.keycode)
@@ -187,7 +188,7 @@ class X11System:
         if self.sounds:
             self.sounds.say(words)
 
-    def show_number(self, number):
+    def show_step(self, number):
         if self.shown:
             self.shown(number)
 

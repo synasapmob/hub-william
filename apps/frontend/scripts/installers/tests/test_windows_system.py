@@ -87,6 +87,10 @@ class TablesTest(unittest.TestCase):
         self.assertEqual((win.VKEYS["left"], win.VKEYS["up"], win.VKEYS["right"], win.VKEYS["down"]), (0x25, 0x26, 0x27, 0x28))
         self.assertEqual((win.VKEYS["space"], win.VKEYS["tab"], win.VKEYS["return"]), (0x20, 0x09, 0x0D))
 
+    def test_the_letters_are_the_capital_letters_of_ascii(self):
+        self.assertEqual((win.VKEYS["a"], win.VKEYS["m"], win.VKEYS["z"]), (0x41, 0x4D, 0x5A))
+        self.assertEqual([win.VKEYS[letter] for letter in "abcdefghijklmnopqrstuvwxyz"], list(range(0x41, 0x5B)))
+
     def test_the_arrows_are_the_only_extended_keys(self):
         self.assertEqual(set(win.EXTENDED), {"left", "up", "right", "down"})
 
@@ -251,10 +255,11 @@ class EngineTest(unittest.TestCase):
     def test_the_engine_runs_on_it(self):
         shown = []
         user32 = FakeUser32()
-        system = win.WindowsSystem(show_number=shown.append, user32=user32)
-        cycle = keys.KeyCycle(2, [0.2], keys.parse_key("arrow-right"), [0.2])
+        system = win.WindowsSystem(show_step=shown.append, user32=user32)
+        steps = [keys.Step(18 + number, None, 0) for number in range(4)]  # the keys 1 to 4
+        cycle = keys.KeyCycle(steps, [0.2], keys.parse_key("arrow-right"), [0.2], 1)
         positions = [(100, 100), (200, 200), (300, 300)]
-        run = engine.KeysEngine(system, cycle, positions, keys.Phases([0, 0, 0, 0]), keys.SpokenCount([1]), threading.Event(), lambda: False, 0.1)
+        run = engine.KeysEngine(system, cycle, positions, keys.Phases(steps), keys.SpokenCount([1]), threading.Event(), lambda: False, 0.1)
         cancel = threading.Event()
 
         user32.start = time.monotonic()
@@ -270,7 +275,7 @@ class EngineTest(unittest.TestCase):
         pressed = [event[1] for event in user32.sent if event[0] == "key" and not event[3] & win.KEYEVENTF_KEYUP]
         clicks = [event for event in user32.sent if event[0] == "mouse" and event[1] == win.MOUSEEVENTF_LEFTDOWN]
 
-        self.assertEqual(shown, [3])
+        self.assertEqual(shown, [2])  # the third step, as an index
         self.assertEqual(pressed[:3], [win.VKEYS["2"], win.VKEYS["right"], win.VKEYS["3"]])  # the round began again, now with 3
         self.assertEqual(len(clicks), 1)  # the click of Alt+/
 

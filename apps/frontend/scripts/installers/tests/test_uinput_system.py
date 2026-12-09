@@ -37,6 +37,11 @@ class TablesTest(unittest.TestCase):
         self.assertEqual((uinput.KEYCODES["right"], uinput.KEYCODES["left"], uinput.KEYCODES["up"], uinput.KEYCODES["down"]), (106, 105, 103, 108))
         self.assertEqual((uinput.KEYCODES["space"], uinput.KEYCODES["tab"], uinput.KEYCODES["return"]), (57, 15, 28))
 
+    def test_the_letters_are_the_keys_of_linux(self):
+        # KEY_Q..KEY_P, KEY_A..KEY_L and KEY_Z..KEY_M are the three rows of a keyboard, in the order of their codes
+        for row, first in (("qwertyuiop", 16), ("asdfghjkl", 30), ("zxcvbnm", 44)):
+            self.assertEqual([uinput.KEYCODES[letter] for letter in row], list(range(first, first + len(row))), row)
+
     def test_the_shortcut_keys_are_slash_period_and_comma_in_the_order_of_the_shortcuts(self):
         self.assertEqual(uinput.SHORTCUT_CODES, (SLASH, PERIOD, COMMA))
         self.assertEqual(keys.SHORTCUT_KEYS, ("slash", "period", "comma"))
@@ -178,8 +183,15 @@ class DeviceTest(unittest.TestCase):
         make_nodes(cls.directory)
         cls.system.keyboards.scan()
 
-        cls.keyboard_reader = Reader(node_of(cls.directory, "Auto GPLX virtual keyboard"))
-        cls.pointer_reader = Reader(node_of(cls.directory, "Auto GPLX virtual pointer"))
+        try:
+            cls.keyboard_reader = Reader(node_of(cls.directory, "Auto GPLX virtual keyboard"))
+            cls.pointer_reader = Reader(node_of(cls.directory, "Auto GPLX virtual pointer"))
+        except PermissionError as error:  # some containers let only the first nodes of /dev/input be opened (seen on OrbStack 2.2.3)
+            cls.system.close()
+            cls.hand.close()
+            shutil.rmtree(cls.directory, ignore_errors=True)
+
+            raise unittest.SkipTest(f"this container does not let the third device node of /dev/input be opened ({error})")
 
     @classmethod
     def tearDownClass(cls):
@@ -327,7 +339,7 @@ class DeviceTest(unittest.TestCase):
         import engine
 
         shown = []
-        system = uinput.InputSystem(lambda: DESKTOP, show_number=shown.append, input_directory=self.directory)
+        system = uinput.InputSystem(lambda: DESKTOP, show_step=shown.append, input_directory=self.directory)
 
         try:
             make_nodes(self.directory)
@@ -336,9 +348,10 @@ class DeviceTest(unittest.TestCase):
             reader = Reader(node_of(self.directory, "Auto GPLX virtual keyboard"))
 
             try:
-                cycle = keys.KeyCycle(2, [0.2], keys.parse_key("arrow-right"), [0.2])
+                steps = [keys.Step(18 + number, None, 0) for number in range(4)]  # the keys 1 to 4
+                cycle = keys.KeyCycle(steps, [0.2], keys.parse_key("arrow-right"), [0.2], 1)
                 positions = [(100, 100), (200, 200), (300, 300)]
-                run = engine.KeysEngine(system, cycle, positions, keys.Phases([0, 0, 0, 0]), keys.SpokenCount([1]), threading.Event(), lambda: False, 0.1)
+                run = engine.KeysEngine(system, cycle, positions, keys.Phases(steps), keys.SpokenCount([1]), threading.Event(), lambda: False, 0.1)
                 cancel = threading.Event()
                 thread = threading.Thread(target=run.run, args=(cancel,))
 
@@ -353,7 +366,7 @@ class DeviceTest(unittest.TestCase):
 
                 pressed = [code for kind, code, value in reader.events() if kind == uinput.EV_KEY and value == 1]
 
-                self.assertEqual(shown, [3])
+                self.assertEqual(shown, [2])  # the third step, as an index
                 self.assertEqual(pressed[:2], [uinput.KEYCODES["2"], uinput.KEYCODES["right"]])
                 self.assertIn(uinput.KEYCODES["3"], pressed)  # the round began again with the number key, now 3
             finally:

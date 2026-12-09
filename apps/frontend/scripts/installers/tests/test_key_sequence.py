@@ -35,8 +35,14 @@ class ParseKeyTest(unittest.TestCase):
         self.assertEqual(keys.parse_key("Enter"), 36)
         self.assertEqual(keys.parse_key("tab"), 48)
 
+    def test_the_letters_are_keys_too_in_any_case(self):
+        self.assertEqual([keys.parse_key(letter) for letter in "asdz"], [0, 1, 2, 6])
+        self.assertEqual(keys.parse_key("A"), 0)
+        self.assertEqual(keys.parse_key("  m "), 46)
+        self.assertEqual(sorted(name for name in keys.KEY_CODES if name.isalpha() and len(name) == 1), list("abcdefghijklmnopqrstuvwxyz"))
+
     def test_anything_else_is_refused_with_what_to_use(self):
-        for text in ("", "  ", "a", "12", "10", "ctrl", "arrow", "-1"):
+        for text in ("", "  ", "12", "10", "ab", "ctrl", "arrow", "-1", "\u00e9"):
             with self.assertRaises(ValueError, msg=repr(text)) as raised:
                 keys.parse_key(text)
 
@@ -96,28 +102,70 @@ class PickDelayTest(unittest.TestCase):
         self.assertEqual({keys.pick_delay([2.0]) for _ in range(20)}, {2.0})
 
 
-class ParseNumberTest(unittest.TestCase):
-    def test_one_to_four_are_the_numbers(self):
-        self.assertEqual([keys.parse_number(text) for text in ("1", "2", "3", "4")], [1, 2, 3, 4])
-        self.assertEqual(keys.parse_number("  3  "), 3)
+class ParseEntryTest(unittest.TestCase):
+    def test_none_is_no_entry(self):
+        for text in ("", "  ", "none", "None", "NONE", "-"):
+            self.assertIsNone(keys.parse_entry(text), repr(text))
 
-    def test_every_number_has_its_key_code(self):
-        self.assertEqual(keys.NUMBER_CODES, {1: 18, 2: 19, 3: 20, 4: 21})
+    def test_the_two_entries_go_by_their_shortcuts_with_opt_or_alt_or_option(self):
+        for text in ("Opt+.", "opt+.", "Alt+.", "alt+.", "Option+.", " Opt+. "):
+            self.assertEqual(keys.parse_entry(text), 1, text)
 
-    def test_anything_else_is_refused(self):
-        for text in ("", "0", "5", "9", "-1", "1.5", "a", "12", "arrow-right"):
-            with self.assertRaises(ValueError, msg=repr(text)) as raised:
-                keys.parse_number(text)
+        for text in ("Opt+,", "Alt+,", "option+,"):
+            self.assertEqual(keys.parse_entry(text), 2, text)
 
-            self.assertIn("1 to 4", str(raised.exception))
+    def test_the_shortcut_that_goes_on_to_the_next_step_is_not_an_entry(self):
+        with self.assertRaises(ValueError):
+            keys.parse_entry("Opt+/")
+
+    def test_anything_else_is_refused_with_what_to_use(self):
+        for text in ("x", "1", "Opt", "Opt+x", "Ctrl+."):
+            with self.assertRaises(ValueError, msg=text) as raised:
+                keys.parse_entry(text)
+
+            self.assertIn("none", str(raised.exception))
+
+    def test_the_choices_are_the_shortcuts_that_stay_where_they_are(self):
+        self.assertEqual(keys.ENTRY_CHOICES, (None, 1, 2))
+        self.assertTrue(all(not keys.SHORTCUTS[index][2] for index in keys.ENTRY_CHOICES if index is not None))  # none of them moves on
+
+
+class ParseStepTest(unittest.TestCase):
+    def test_a_row_becomes_a_step(self):
+        self.assertEqual(keys.parse_step("1", "Alt+.", "00:10"), keys.Step(18, 1, 10))
+        self.assertEqual(keys.parse_step("a", "none", "1:30"), keys.Step(0, None, 90))
+        self.assertEqual(keys.parse_step("arrow-right", "Opt+,", ""), keys.Step(124, 2, 0))
+
+    def test_a_step_has_its_three_parts_by_name(self):
+        step = keys.parse_step("2", "Opt+.", "00:05")
+
+        self.assertEqual((step.code, step.entry, step.seconds), (19, 1, 5))
+
+    def test_each_part_says_what_is_wrong_with_it(self):
+        with self.assertRaises(ValueError) as key:
+            keys.parse_step("ab", "none", "00:05")
+
+        with self.assertRaises(ValueError) as entry:
+            keys.parse_step("1", "Ctrl+.", "00:05")
+
+        with self.assertRaises(ValueError) as clock:
+            keys.parse_step("1", "none", "00:75")
+
+        self.assertIn("arrow", str(key.exception))
+        self.assertIn("none", str(entry.exception))
+        self.assertIn("minutes and seconds", str(clock.exception))
+
+
+def three_steps():
+    return [keys.Step(18, None, 0), keys.Step(19, 1, 0), keys.Step(20, 2, 0)]  # the keys 1, 2 and 3
 
 
 class KeyCycleTest(unittest.TestCase):
-    def cycle(self, number=1, rng=None):
-        return keys.KeyCycle(number, [1.2, 1.5, 1.7], 124, [0.5, 0.8, 1.0], rng or random.Random(3))
+    def cycle(self, index=0, steps=None, rng=None):
+        return keys.KeyCycle(steps or three_steps(), [1.2, 1.5, 1.7], 124, [0.5, 0.8, 1.0], index, rng or random.Random(3))
 
-    def test_the_number_comes_first_and_then_the_other_key_and_round_again(self):
-        cycle = self.cycle(2)
+    def test_the_key_of_the_step_comes_first_and_then_the_other_key_and_round_again(self):
+        cycle = self.cycle(1)
         codes = []
 
         for _ in range(5):
@@ -138,36 +186,78 @@ class KeyCycleTest(unittest.TestCase):
             cycle.pressed()
 
     def test_the_delay_of_one_key_is_not_part_of_the_next(self):
-        cycle = keys.KeyCycle(1, [1.0], 124, [2.0])
+        cycle = keys.KeyCycle(three_steps(), [1.0], 124, [2.0])
 
         self.assertEqual(cycle.upcoming(), (18, 1.0))
 
         cycle.pressed()
 
-        self.assertEqual(cycle.upcoming(), (124, 2.0))  # 2 seconds after the number, not 3
+        self.assertEqual(cycle.upcoming(), (124, 2.0))  # 2 seconds after the key of the step, not 3
 
-    def test_advance_goes_to_the_next_number_and_one_follows_four(self):
-        cycle = self.cycle(1)
+    def test_advance_goes_down_the_list_and_the_first_follows_the_last(self):
+        cycle = self.cycle(0)
 
-        self.assertEqual([cycle.advance() for _ in range(6)], [2, 3, 4, 1, 2, 3])
+        self.assertEqual([cycle.advance() for _ in range(7)], [1, 2, 0, 1, 2, 0, 1])
 
-    def test_advance_starts_the_round_again_with_the_number_key(self):
-        cycle = self.cycle(1)
+    def test_advance_starts_the_round_again_with_the_key_of_the_step(self):
+        cycle = self.cycle(0)
 
         cycle.pressed()  # the other key is next ...
 
         self.assertEqual(cycle.upcoming()[0], 124)
 
-        cycle.advance()  # ... until Command+.
+        cycle.advance()  # ... until Opt+/
 
         self.assertEqual(cycle.upcoming()[0], 19)
 
+    def test_the_list_may_be_of_any_length_from_one_to_the_limit(self):
+        for length in (1, 2, 5, keys.MAX_STEPS):
+            steps = [keys.Step(18, None, 0)] * length
+            cycle = keys.KeyCycle(steps, [1.0], 124, [1.0])
+
+            self.assertEqual([cycle.advance() for _ in range(length + 1)], [(n + 1) % length for n in range(length + 1)])
+
+    def test_every_move_is_counted_so_a_step_that_follows_itself_is_told_from_the_one_before(self):
+        cycle = keys.KeyCycle([keys.Step(18, None, 5)], [1.0], 124, [1.0])
+        seen = [cycle.generation]
+
+        for _ in range(3):
+            cycle.advance()
+            seen.append(cycle.generation)
+
+        self.assertEqual(seen, [0, 1, 2, 3])
+        self.assertEqual(cycle.index, 0)  # the same step each time
+
+    def test_reset_goes_back_to_the_first_step_and_starts_the_round_again(self):
+        cycle = self.cycle(2)
+
+        cycle.pressed()
+
+        self.assertEqual(cycle.reset(), 0)
+        self.assertEqual(cycle.index, 0)
+        self.assertFalse(cycle.then_next)
+        self.assertEqual(cycle.generation, 1)
+
+    def test_it_starts_where_it_is_told_and_at_the_first_step_when_that_is_not_in_the_list(self):
+        self.assertEqual(self.cycle(2).index, 2)
+        self.assertEqual(self.cycle(7).index, 0)
+        self.assertEqual(self.cycle(-1).index, 0)
+
+    def test_a_list_with_no_step_is_refused(self):
+        with self.assertRaises(ValueError):
+            keys.KeyCycle([], [1.0], 124, [1.0])
+
     def test_the_other_key_can_be_any_key(self):
-        cycle = keys.KeyCycle(4, [1.0], keys.parse_key("space"), [1.0])
+        cycle = keys.KeyCycle(three_steps(), [1.0], keys.parse_key("space"), [1.0], 2)
 
         cycle.pressed()
 
         self.assertEqual(cycle.upcoming()[0], 49)
+
+    def test_the_key_of_a_step_can_be_a_letter(self):
+        cycle = keys.KeyCycle([keys.parse_step("a", "none", "00:05")], [1.0], 124, [1.0])
+
+        self.assertEqual(cycle.upcoming()[0], keys.KEY_CODES["a"])
 
 
 class ShortcutsTest(unittest.TestCase):
@@ -233,12 +323,12 @@ class NumberWordsTest(unittest.TestCase):
 
 class KeyCyclePressedTest(unittest.TestCase):
     def test_pressed_says_whether_it_was_the_other_key(self):
-        cycle = keys.KeyCycle(1, [1.0], 124, [1.0])
+        cycle = keys.KeyCycle(three_steps(), [1.0], 124, [1.0])
 
         self.assertEqual([cycle.pressed() for _ in range(6)], [False, True, False, True, False, True])
 
-    def test_advance_goes_back_to_the_number_key(self):
-        cycle = keys.KeyCycle(1, [1.0], 124, [1.0])
+    def test_advance_goes_back_to_the_key_of_the_step(self):
+        cycle = keys.KeyCycle(three_steps(), [1.0], 124, [1.0])
 
         cycle.pressed()
         cycle.advance()
@@ -403,32 +493,36 @@ class ParseClockTest(unittest.TestCase):
         self.assertEqual(keys.parse_clock(keys.DEFAULT_TIMER), 0)
 
 
+def steps_of(seconds, entries=(2, 1, 1, 1)):
+    """Steps with the keys 1, 2, 3...: the time of each, and the shortcut each fires when it begins (the old fixed ones by default)."""
+    return [keys.Step(18 + number, entry, wait) for number, (wait, entry) in enumerate(zip(seconds, entries))]
+
+
 class PhasesTest(unittest.TestCase):
-    def play(self, seconds, until, step=0.1, number=1, by_hand=()):
-        """Look every `step` seconds, as the loop does, for `until` seconds. The number goes on by itself when Opt+/
-        fires, and `by_hand` lists the times Opt+/ is pressed by hand. Returns [(time, shortcut index), ...]."""
-        phases = keys.Phases(seconds)
+    def play(self, seconds, until, step=0.1, start=0, by_hand=(), entries=(2, 1, 1, 1)):
+        """Look every `step` seconds, as the loop does, for `until` seconds. The list goes on by itself when Opt+/ fires, and
+        `by_hand` lists the times Opt+/ is pressed by hand. Returns [(time, shortcut index), ...]."""
+        steps = steps_of(seconds, entries)
+        cycle = keys.KeyCycle(steps, [1.0], 124, [1.0], start)
+        phases = keys.Phases(steps)
         fired = []
         now = 0.0
         by_hand = list(by_hand)
-
-        def advance(number):
-            return number % keys.MAX_NUMBER + keys.MIN_NUMBER
 
         while now <= until + 1e-9:
             if by_hand and now >= by_hand[0]:
                 by_hand.pop(0)
                 fired.append((round(now, 1), keys.ADVANCE))
-                number = advance(number)
+                cycle.advance()
 
-            while True:  # the loop looks again at once after Opt+/ changed the number
-                got = phases.due(number, now)
+            while True:  # the loop looks again at once after Opt+/ moved on
+                got = phases.due(cycle.index, cycle.generation, now)
 
                 for index in got:
                     fired.append((round(now, 1), index))
 
                     if index == keys.ADVANCE:
-                        number = advance(number)
+                        cycle.advance()
 
                 if keys.ADVANCE not in got:
                     break
@@ -440,129 +534,154 @@ class PhasesTest(unittest.TestCase):
     def test_which_shortcut_is_which(self):
         names = [name for name, _code, _next in keys.SHORTCUTS]
 
-        self.assertEqual(names[keys.ENTRY[1]], "Opt+,")
-        self.assertEqual([names[keys.ENTRY[number]] for number in (2, 3, 4)], ["Opt+."] * 3)
+        self.assertEqual([names[index] for index in keys.ENTRY_CHOICES if index is not None], ["Opt+.", "Opt+,"])
         self.assertEqual(names[keys.ADVANCE], "Opt+/")
 
     def test_the_entry_waits_a_second_and_opt_slash_comes_when_the_time_is_up(self):
-        self.assertEqual(self.play([3, 3, 3, 3], until=3.05, number=1), [(1.0, 2), (3.0, 0)])
+        self.assertEqual(self.play([3, 3, 3, 3], until=4.0, start=0, step=1.0), [(1.0, 2), (3.0, 0), (4.0, 1)])
 
     def test_the_entry_does_not_come_at_once(self):
-        phases = keys.Phases([5, 5, 5, 5])
+        steps = steps_of([5])
+        phases = keys.Phases(steps)
 
-        self.assertEqual(phases.due(1, 0.0), [])
-        self.assertEqual(phases.due(1, 0.9), [])
-        self.assertEqual(phases.due(1, 1.0), [2])
+        self.assertEqual(phases.due(0, 0, 0.0), [])
+        self.assertEqual(phases.due(0, 0, 0.99), [])
+        self.assertEqual(phases.due(0, 0, 1.0), [2])
 
-    def test_each_number_has_its_own_time_and_its_own_entry(self):
-        fired = self.play([30, 45, 40, 20], until=140.0, number=1, step=1.0)
+    def test_each_step_has_its_own_time_and_its_own_entry(self):
+        # times 3, 2, 4, 5 and entries Opt+, / Opt+. / none / Opt+.: each phase begins when the one before is left
+        fired = self.play([3, 2, 4, 5], until=20.0, start=0, step=1.0, entries=(2, 1, None, 1))
 
-        self.assertEqual(
-            fired,
-            [
-                (1.0, 2),     # number 1, after a second: Opt+,
-                (30.0, 0),    # its time is up: Opt+/ ...
-                (31.0, 1),    # ... number 2 begins, and after a second: Opt+.
-                (75.0, 0),    # 45 s after it began
-                (76.0, 1),    # number 3: Opt+.
-                (115.0, 0),   # 40 s after it began
-                (116.0, 1),   # number 4: Opt+.
-                (135.0, 0),   # 20 s after it began: 4 is followed by 1 ...
-                (136.0, 2),   # ... which goes like the first time: Opt+,
-            ],
-        )
+        self.assertEqual(fired, [
+            (1.0, 2), (3.0, 0),    # step 1 began at 0: its entry a second later, Opt+/ after its 3 s
+            (4.0, 1), (5.0, 0),    # step 2 began at 3: its own entry, and 2 s
+            (9.0, 0),              # step 3 began at 5 and has no entry: Opt+/ after its 4 s
+            (10.0, 1), (14.0, 0),  # step 4 began at 9: entry, and 5 s
+            (15.0, 2), (17.0, 0),  # back to step 1, which began at 14: the same as the first time
+            (18.0, 1), (19.0, 0),  # step 2 again, from 17
+        ])
 
-    def test_after_number_four_it_goes_back_to_one_and_the_round_goes_on(self):
-        fired = self.play([3, 3, 3, 3], until=30.0, number=1, step=1.0)
+    def test_after_the_last_step_it_goes_back_to_the_first_and_the_round_goes_on(self):
+        fired = self.play([3, 3, 3], until=30.0, start=0, step=1.0, entries=(2, 1, 1))
         entries = [index for _time, index in fired if index != keys.ADVANCE]
 
-        self.assertEqual(entries[:6], [2, 1, 1, 1, 2, 1])  # 1, 2, 3, 4, 1, 2
+        self.assertEqual(entries[:7], [2, 1, 1, 2, 1, 1, 2])
 
-    def test_the_time_of_a_number_counts_from_when_its_phase_began(self):
-        fired = self.play([5, 7, 9, 11], until=13.0, number=1, step=1.0)
+    def test_the_time_of_a_step_counts_from_when_its_phase_began(self):
+        fired = self.play([5, 7, 9, 11], until=13.0, start=0, step=1.0)
         advances = [time for time, index in fired if index == keys.ADVANCE]
 
         self.assertEqual(advances, [5.0, 12.0])  # 5, then 7 after that: 12, not 5 + 7 + the seconds of the entry
 
     def test_the_entry_fires_once_per_phase_not_again_while_it_lasts(self):
-        self.assertEqual(self.play([60, 60, 60, 60], until=50.0, number=2, step=1.0), [(1.0, 1)])
+        self.assertEqual(self.play([60, 60, 60, 60], until=50.0, start=1, step=1.0), [(1.0, 1)])
 
-    def test_a_number_with_no_time_is_never_left_by_itself_but_still_has_its_entry(self):
-        self.assertEqual(self.play([0, 3, 3, 3], until=60.0, number=1, step=1.0), [(1.0, 2)])
+    def test_a_step_with_no_time_is_never_left_by_itself_but_still_has_its_entry(self):
+        self.assertEqual(self.play([0, 3, 3, 3], until=60.0, start=0, step=1.0), [(1.0, 2)])
 
-    def test_a_number_with_no_time_in_the_middle_stops_the_round_there(self):
-        fired = self.play([2, 0, 2, 2], until=30.0, number=1, step=1.0)
+    def test_a_step_with_no_time_in_the_middle_stops_the_round_there(self):
+        fired = self.play([2, 0, 2, 2], until=30.0, start=0, step=1.0)
 
-        self.assertEqual(fired, [(1.0, 2), (2.0, 0), (3.0, 1)])  # on number 2 it stays
+        self.assertEqual(fired, [(1.0, 2), (2.0, 0), (3.0, 1)])  # on step 2 it stays
 
-    def test_with_every_time_at_zero_nothing_fires_by_itself_not_even_an_entry(self):
-        self.assertEqual(self.play([0, 0, 0, 0], until=60.0, number=1, step=1.0), [])
+    def test_with_every_time_at_zero_and_no_entry_nothing_fires_by_itself(self):
+        self.assertEqual(self.play([0, 0, 0, 0], until=60.0, start=0, step=1.0, entries=(None, None, None, None)), [])
+
+    def test_a_step_that_has_an_entry_fires_it_even_when_no_time_is_set(self):
+        self.assertEqual(self.play([0, 0, 0, 0], until=60.0, start=2, step=1.0), [(1.0, 1)])  # the entry is what the person asked for
+
+    def test_a_step_with_no_entry_fires_none(self):
+        fired = self.play([4, 4], until=9.0, start=0, step=1.0, entries=(None, None))
+
+        self.assertEqual(fired, [(4.0, 0), (8.0, 0)])
 
     def test_opt_slash_by_hand_begins_the_next_phase_and_its_time_starts_again(self):
-        # number 1 has 10 s; Opt+/ by hand at 4 begins number 2, which is left 10 s after that, at 14, not at 10
-        fired = self.play([10, 10, 10, 10], until=14.5, number=1, step=0.5, by_hand=[4.0])
+        # step 1 has 10 s; Opt+/ by hand at 4 begins step 2, which is left 10 s after that, at 14, not at 10
+        fired = self.play([10, 10, 10, 10], until=14.5, start=0, step=0.5, by_hand=[4.0])
 
         self.assertEqual(fired, [(1.0, 2), (4.0, 0), (5.0, 1), (14.0, 0)])
 
     def test_a_phase_left_before_its_entry_never_fires_it(self):
-        # Opt+/ by hand at 0.5, within the second the entry of number 1 waits: only number 2 has an entry
-        fired = self.play([10, 10, 10, 10], until=3.0, number=1, step=0.5, by_hand=[0.5])
+        # Opt+/ by hand at 0.5, within the second the entry of step 1 waits: only step 2 has its entry fired
+        fired = self.play([10, 10, 10, 10], until=3.0, start=0, step=0.5, by_hand=[0.5])
 
         self.assertEqual(fired, [(0.5, 0), (1.5, 1)])
 
-    def test_the_number_typed_in_the_field_before_start_is_the_number_of_the_first_phase(self):
-        phases = keys.Phases([5, 5, 5, 5])
+    def test_the_step_the_run_starts_at_is_the_first_phase(self):
+        phases = keys.Phases(steps_of([5, 5, 5, 5]))
 
-        self.assertEqual(phases.due(3, 0.0), [])
-        self.assertEqual(phases.due(3, 1.0), [1])  # number 3: Opt+.
+        self.assertEqual(phases.due(2, 0, 0.0), [])
+        self.assertEqual(phases.due(2, 0, 1.0), [1])  # the third step: Opt+.
 
     def test_a_time_of_one_second_fires_the_entry_and_then_the_advance_together_in_that_order(self):
-        phases = keys.Phases([1, 1, 1, 1])
+        phases = keys.Phases(steps_of([1, 1, 1, 1]))
 
-        self.assertEqual(phases.due(1, 0.0), [])
-        self.assertEqual(phases.due(1, 1.0), [2, keys.ADVANCE])
+        self.assertEqual(phases.due(0, 0, 0.0), [])
+        self.assertEqual(phases.due(0, 0, 1.0), [2, keys.ADVANCE])
 
     def test_a_late_look_fires_once_and_does_not_rush_the_next_phase(self):
-        phases = keys.Phases([3, 3, 3, 3])
+        phases = keys.Phases(steps_of([3, 3, 3, 3]))
 
-        phases.due(1, 0.0)
+        phases.due(0, 0, 0.0)
 
-        self.assertEqual(phases.due(1, 100.0), [2, keys.ADVANCE])  # the Mac slept
-        self.assertEqual(phases.due(1, 100.0), [])  # once
-        self.assertEqual(phases.due(2, 100.0), [])  # number 2 begins from now
-        self.assertEqual(phases.due(2, 100.9), [])
-        self.assertEqual(phases.due(2, 101.0), [1])
-        self.assertEqual(phases.due(2, 102.9), [])
-        self.assertEqual(phases.due(2, 103.0), [keys.ADVANCE])
+        self.assertEqual(phases.due(0, 0, 100.0), [2, keys.ADVANCE])  # the machine slept
+        self.assertEqual(phases.due(0, 0, 100.0), [])  # once
+        self.assertEqual(phases.due(1, 1, 100.0), [])  # step 2 begins from now
+        self.assertEqual(phases.due(1, 1, 100.9), [])
+        self.assertEqual(phases.due(1, 1, 101.0), [1])
+        self.assertEqual(phases.due(1, 1, 102.9), [])
+        self.assertEqual(phases.due(1, 1, 103.0), [keys.ADVANCE])
 
     def test_asking_again_at_the_same_moment_gives_nothing_more(self):
-        phases = keys.Phases([5, 5, 5, 5])
+        phases = keys.Phases(steps_of([5, 5, 5, 5]))
 
-        self.assertEqual(phases.due(1, 1.0), [])
-        self.assertEqual(phases.due(1, 2.0), [2])
-        self.assertEqual(phases.due(1, 2.0), [])
+        self.assertEqual(phases.due(0, 0, 1.0), [])
+        self.assertEqual(phases.due(0, 0, 2.0), [2])
+        self.assertEqual(phases.due(0, 0, 2.0), [])
 
     def test_a_new_run_begins_with_its_entry_again(self):
-        first = keys.Phases([30, 30, 30, 30])
+        first = keys.Phases(steps_of([30, 30, 30, 30]))
 
-        first.due(2, 0.0)
-        first.due(2, 1.0)
+        first.due(1, 0, 0.0)
+        first.due(1, 0, 1.0)
 
-        second = keys.Phases([30, 30, 30, 30])
+        second = keys.Phases(steps_of([30, 30, 30, 30]))
 
-        self.assertEqual(second.due(2, 50.0), [])
-        self.assertEqual(second.due(2, 51.0), [1])
+        self.assertEqual(second.due(1, 0, 50.0), [])
+        self.assertEqual(second.due(1, 0, 51.0), [1])
 
-    def test_it_is_active_only_when_some_time_is_set(self):
-        self.assertFalse(keys.Phases([0, 0, 0, 0]).active())
-        self.assertTrue(keys.Phases([0, 0, 5, 0]).active())
+    def test_a_list_of_one_step_begins_its_phase_again_each_time_it_is_left(self):
+        steps = [keys.Step(18, 1, 3)]
+        cycle = keys.KeyCycle(steps, [1.0], 124, [1.0])
+        phases = keys.Phases(steps)
+        fired = []
+
+        for tick in range(0, 12):
+            now = float(tick)
+
+            while True:
+                got = phases.due(cycle.index, cycle.generation, now)
+
+                for index in got:
+                    fired.append((now, index))
+
+                    if index == keys.ADVANCE:
+                        cycle.advance()
+
+                if keys.ADVANCE not in got:
+                    break
+
+        self.assertEqual(fired, [(1.0, 1), (3.0, 0), (4.0, 1), (6.0, 0), (7.0, 1), (9.0, 0), (10.0, 1)])  # the entry again each round
 
     def test_the_wait_before_an_entry_is_a_second(self):
         self.assertEqual(keys.ENTRY_DELAY, 1.0)
 
+    def test_it_has_no_active_switch_any_more(self):
+        self.assertFalse(hasattr(keys.Phases(steps_of([0])), "active"))  # what a step fires is told by the step itself
+
 
 class RestartTest(unittest.TestCase):
-    def test_the_count_restarts_even_when_the_number_is_the_same(self):
+    def test_the_count_restarts_even_when_the_step_is_the_same(self):
         spoken = keys.SpokenCount([1])
 
         for _ in range(5):
@@ -570,7 +689,7 @@ class RestartTest(unittest.TestCase):
 
         spoken.restart()
 
-        self.assertEqual([spoken.pressed(3), spoken.pressed(3)], [1, 2])  # same number, from one
+        self.assertEqual([spoken.pressed(3), spoken.pressed(3)], [1, 2])  # same step, from one
 
     def test_a_restarted_count_picks_a_fresh_gap(self):
         spoken = keys.SpokenCount([3])
@@ -582,33 +701,108 @@ class RestartTest(unittest.TestCase):
         self.assertEqual([spoken.pressed(1) for _ in range(3)], [None, None, 3])
 
     def test_a_restarted_phase_counts_its_time_from_zero_again(self):
-        phases = keys.Phases([10, 10, 10, 10])
+        phases = keys.Phases(steps_of([10, 10, 10, 10]))
 
-        phases.due(2, 0.0)
-        phases.due(2, 1.0)  # its entry fired
-
-        phases.restart()
-
-        self.assertEqual(phases.due(2, 6.0), [])  # a new phase begins now, at 6
-        self.assertEqual(phases.due(2, 7.0), [1])  # its entry, a second later, again
-        self.assertEqual(phases.due(2, 15.9), [])
-        self.assertEqual(phases.due(2, 16.0), [keys.ADVANCE])  # 10 s after the restart, not after the first start
-
-    def test_a_restarted_phase_for_another_number_begins_with_that_numbers_entry(self):
-        phases = keys.Phases([10, 10, 10, 10])
-
-        phases.due(3, 0.0)
-        phases.restart()
-        phases.due(1, 5.0)
-
-        self.assertEqual(phases.due(1, 6.0), [2])  # number 1: Opt+,
-
-    def test_restarting_does_not_make_an_inactive_phases_fire(self):
-        phases = keys.Phases([0, 0, 0, 0])
+        phases.due(1, 0, 0.0)
+        phases.due(1, 0, 1.0)  # its entry fired
 
         phases.restart()
 
-        self.assertEqual(phases.due(1, 100.0), [])
+        self.assertEqual(phases.due(1, 0, 6.0), [])  # a new phase begins now, at 6
+        self.assertEqual(phases.due(1, 0, 7.0), [1])  # its entry, a second later, again
+        self.assertEqual(phases.due(1, 0, 15.9), [])
+        self.assertEqual(phases.due(1, 0, 16.0), [keys.ADVANCE])  # 10 s after the restart, not after the first start
+
+    def test_a_restarted_phase_for_another_step_begins_with_that_steps_entry(self):
+        phases = keys.Phases(steps_of([10, 10, 10, 10]))
+
+        phases.due(2, 0, 0.0)
+        phases.restart()
+        phases.due(0, 1, 5.0)
+
+        self.assertEqual(phases.due(0, 1, 6.0), [2])  # the first step: Opt+,
+
+    def test_restarting_a_phase_with_nothing_to_fire_fires_nothing(self):
+        phases = keys.Phases(steps_of([0, 0], entries=(None, None)))
+
+        phases.restart()
+
+        self.assertEqual(phases.due(0, 0, 100.0), [])
+
+
+class StateRowsTest(unittest.TestCase):
+    def test_a_saved_list_comes_back_as_it_was(self):
+        rows = [("1", None, "00:10"), ("a", 1, "01:30"), ("space", 2, "00:00")]
+
+        self.assertEqual(keys.rows_from_state({"steps": keys.state_from_rows(rows)}), rows)
+
+    def test_the_rows_kept_are_plain_data(self):
+        self.assertEqual(keys.state_from_rows([("1", 1, "00:05")]), [{"key": "1", "entry": 1, "time": "00:05"}])
+
+    def test_with_nothing_saved_it_is_the_first_run_list(self):
+        for state in ({}, None, "x", {"steps": []}, {"steps": "no"}, {"steps": [{"key": "ab"}]}, {"keyboard": 1}):
+            self.assertEqual(keys.rows_from_state(state), list(keys.DEFAULT_ROWS), state)
+
+    def test_a_row_that_makes_no_sense_is_left_out_and_the_rest_stay(self):
+        saved = [{"key": "1", "entry": None, "time": "00:10"}, {"key": "zz", "entry": None, "time": "00:10"}, {"key": "2", "entry": 0, "time": "00:10"},
+                 {"key": "3", "entry": 1, "time": "00:99"}, {"key": 3, "entry": 1, "time": "00:10"}, "x", {"key": "b", "entry": 2, "time": "00:20"}]
+
+        self.assertEqual(keys.rows_from_state({"steps": saved}), [("1", None, "00:10"), ("b", 2, "00:20")])
+
+    def test_an_entry_that_moves_on_is_not_accepted_and_nor_is_a_flag(self):
+        for entry in (0, 3, True, "Alt+.", 1.0):
+            self.assertIsNone(keys.valid_row({"key": "1", "entry": entry, "time": "00:05"}), entry)
+
+    def test_no_more_rows_than_the_limit_are_taken(self):
+        saved = [{"key": "1", "entry": None, "time": "00:05"}] * (keys.MAX_STEPS + 5)
+
+        self.assertEqual(len(keys.rows_from_state({"steps": saved})), keys.MAX_STEPS)
+
+    def test_a_file_of_the_first_version_becomes_four_rows_with_the_entries_the_numbers_had(self):
+        rows = keys.rows_from_state({"phase_timers": ["00:10", "00:05", "00:00", "00:20"], "press": "2"})
+
+        self.assertEqual(rows, [("1", 2, "00:10"), ("2", 1, "00:05"), ("3", 1, "00:00"), ("4", 1, "00:20")])
+
+    def test_when_every_time_of_the_first_version_was_off_no_entry_fires_by_itself_as_before(self):
+        rows = keys.rows_from_state({"phase_timers": ["00:00"] * 4})
+
+        self.assertEqual(rows, [("1", None, "00:00"), ("2", None, "00:00"), ("3", None, "00:00"), ("4", None, "00:00")])
+
+    def test_a_first_version_time_that_made_no_sense_is_off(self):
+        rows = keys.rows_from_state({"phase_timers": ["00:10", "x", 5, None]})
+
+        self.assertEqual([clock for _key, _entry, clock in rows], ["00:10", "00:00", "00:00", "00:00"])
+
+    def test_a_short_first_version_list_is_filled_with_off(self):
+        self.assertEqual(len(keys.rows_from_state({"phase_timers": ["00:10"]})), 4)
+
+    def test_the_new_list_wins_over_the_old_times_when_both_are_there(self):
+        rows = keys.rows_from_state({"steps": [{"key": "a", "entry": None, "time": "00:07"}], "phase_timers": ["00:10"] * 4})
+
+        self.assertEqual(rows, [("a", None, "00:07")])
+
+    def test_the_step_it_starts_at_is_the_saved_one_when_it_is_in_the_list(self):
+        self.assertEqual(keys.step_from_state({"step": 2}, 4), 2)
+        self.assertEqual(keys.step_from_state({"step": 4}, 4), 0)  # past the end
+        self.assertEqual(keys.step_from_state({"step": -1}, 4), 0)
+        self.assertEqual(keys.step_from_state({"step": True}, 4), 0)  # a flag is not an index
+        self.assertEqual(keys.step_from_state({"step": "1"}, 4), 0)
+
+    def test_the_number_of_the_first_version_is_the_step_it_started_at(self):
+        self.assertEqual(keys.step_from_state({"press": "3"}, 4), 2)
+        self.assertEqual(keys.step_from_state({"press": "4"}, 2), 0)  # not in a list of two
+        self.assertEqual(keys.step_from_state({"press": "x"}, 4), 0)
+
+    def test_nothing_saved_starts_at_the_first_step(self):
+        self.assertEqual(keys.step_from_state({}, 3), 0)
+        self.assertEqual(keys.step_from_state(None, 3), 0)
+
+    def test_the_first_run_list_is_two_steps_with_no_entry_and_no_time(self):
+        self.assertEqual(keys.DEFAULT_ROWS, (("1", None, "00:00"), ("2", None, "00:00")))
+
+    def test_every_default_row_is_accepted_by_the_parsers(self):
+        for key, entry, clock in keys.DEFAULT_ROWS:
+            keys.parse_step(key, "none" if entry is None else keys.SHORTCUTS[entry][0], clock)
 
 
 if __name__ == "__main__":

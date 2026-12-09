@@ -194,9 +194,10 @@ class X11Test(unittest.TestCase):
 
         shown = []
         refresh = threading.Event()
-        cycle = keys.KeyCycle(2, [0.2], keys.parse_key("arrow-right"), [0.2])
+        steps = [keys.Step(18 + number, None, 0) for number in range(4)]  # the keys 1 to 4
+        cycle = keys.KeyCycle(steps, [0.2], keys.parse_key("arrow-right"), [0.2], 1)
         positions = [(100, 110), (200, 210), (300, 190)]
-        run = engine.KeysEngine(linux_system.X11System(show_number=shown.append), cycle, positions, keys.Phases([0, 0, 0, 0]),
+        run = engine.KeysEngine(linux_system.X11System(show_step=shown.append), cycle, positions, keys.Phases(steps),
                                 keys.SpokenCount([1], random.Random(1)), refresh, lambda: False, start_delay=0.1)
         cancel = threading.Event()
         thread = threading.Thread(target=run.run, args=(cancel,))
@@ -216,7 +217,7 @@ class X11Test(unittest.TestCase):
         by_hand = {"Alt_L", "slash"}
         pressed = [key for key, _alt, _shift in arrived if key not in by_hand]  # what the engine pressed
 
-        self.assertEqual(shown, [3])
+        self.assertEqual(shown, [2])  # the third step, as an index
         self.assertEqual([click for click in self.new("click") if click == [100, 110]], [[100, 110]])
         self.assertEqual(pressed[:3], ["2", "Right", "3"])  # the round began again with the number key, now 3
         self.assertFalse(any(alt for key, alt, _shift in arrived if key not in by_hand))  # none of them arrived with Alt

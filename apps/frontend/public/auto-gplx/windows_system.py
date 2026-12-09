@@ -35,6 +35,7 @@ OTHER_MODIFIERS = (VK_SHIFT, VK_CONTROL, VK_LWIN, VK_RWIN)
 VKEYS = {
     "0": 0x30, "1": 0x31, "2": 0x32, "3": 0x33, "4": 0x34, "5": 0x35, "6": 0x36, "7": 0x37, "8": 0x38, "9": 0x39,
     "left": 0x25, "up": 0x26, "right": 0x27, "down": 0x28, "space": 0x20, "tab": 0x09, "return": 0x0D,
+    **{letter: ord(letter.upper()) for letter in "abcdefghijklmnopqrstuvwxyz"},  # VK_A to VK_Z are the codes of the capital letters
 }
 EXTENDED = ("left", "up", "right", "down")  # told apart from the arrows of the number pad by this flag
 # The shortcut keys by the place on the keyboard (scan codes of slash, period and comma), so a layout that has them elsewhere
@@ -171,7 +172,7 @@ class WindowsSystem:
     `user32` is the library of Windows that does the work; a test gives another one.
     """
 
-    def __init__(self, sounds=None, show_number=None, user32=None):
+    def __init__(self, sounds=None, show_step=None, user32=None):
         if user32 is None:
             try:
                 user32 = ctypes.windll.user32
@@ -187,7 +188,7 @@ class WindowsSystem:
 
         self.user32 = user32
         self.sounds = sounds
-        self.shown = show_number
+        self.shown = show_step
         self.lock = threading.Lock()
         self.shortcut_vks = [self.user32.MapVirtualKeyW(scan, MAPVK_VSC_TO_VK) or fallback
                              for scan, fallback in zip(SHORTCUT_SCANCODES, SHORTCUT_FALLBACK_VKS)]
@@ -276,7 +277,7 @@ class WindowsSystem:
         if self.sounds:
             self.sounds.stop()
 
-    def show_number(self, number):
+    def show_step(self, number):
         if self.shown:
             self.shown(number)
 

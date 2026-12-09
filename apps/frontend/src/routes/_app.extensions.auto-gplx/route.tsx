@@ -74,9 +74,9 @@ export default function ExtensionsAutoGplxRoute() {
 
         <div className="max-w-xl space-y-6 px-5 pb-8 sm:px-6">
           <img
-            alt="The Auto GPLX window on its Keyboard tab: the number and the key it presses with their delays, the three shortcuts with the spot each clicks, the time of each number, the Count and Camera extensions, and the Start keys and Refresh buttons."
+            alt="The Auto GPLX window on its Keyboard tab: the delays of the key of each step and of the other key, a list of steps with the key, what it fires when it begins and the time of each, an Add button, the three shortcuts with the spot each clicks, the Count and Camera extensions, and the Start keys and Refresh buttons."
             className="w-full rounded-xl border border-slate-200 shadow-sm"
-            height={1212}
+            height={1420}
             src={`${import.meta.env.BASE_URL}assets/auto-gplx-overview.png`}
             width={880}
           />
@@ -122,13 +122,16 @@ export default function ExtensionsAutoGplxRoute() {
             <p className={label()}>Keyboard</p>
 
             <p className={text()}>
-              The Keyboard tab presses a number from 1 to 4 and then another key
-              (the right arrow), round and round, each after a random delay from
-              the list you type. While the keys run, Opt+/, Opt+. and Opt+,
-              click the spots you save for them, and Opt+/ also moves to the
-              next number. Give each number a time and they run by themselves.
-              Count says how many times the second key was pressed, now and
-              then; Refresh starts over. Esc stops.
+              The Keyboard tab runs a list of steps from the top down. Add a
+              step for each key you want (a letter, a number, an arrow...), give
+              it a time and what it fires when it begins, and it moves on to the
+              next step when the time is up, then starts again from the first. A
+              step presses its key and then another key (the right arrow), round
+              and round, each after a random delay from the list you type. While
+              the keys run, Opt+/, Opt+. and Opt+, click the spots you save for
+              them, and Opt+/ also moves to the next step. Count says how many
+              times the second key was pressed, now and then; Refresh starts
+              over from the first step. Esc stops.
             </p>
           </div>
 

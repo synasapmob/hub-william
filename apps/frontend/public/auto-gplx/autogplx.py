@@ -25,6 +25,7 @@ from AppKit import (
     NSForegroundColorAttributeName,
     NSGridCell,
     NSGridCellPlacementCenter,
+    NSGridCellPlacementTop,
     NSGridView,
     NSImage,
     NSImageScaleProportionallyUpOrDown,
@@ -32,6 +33,7 @@ from AppKit import (
     NSImageSymbolScaleLarge,
     NSImageView,
     NSLayoutAttributeCenterX,
+    NSLayoutAttributeLeading,
     NSMenu,
     NSMenuItem,
     NSPopUpButton,
@@ -83,25 +85,27 @@ from app_state import as_bool, as_int, as_position, as_text, load_state, state_p
 from click_timing import ALWAYS, DEFAULT_FIRST_CLICKS, DEFAULT_TEXT, FIRST_CLICKS_GAP, HINT_TEXT, TIMER, next_deadline, parse_first_clicks, parse_interval, save_title, wait_until
 from engine import KeysEngine
 from key_sequence import (
-    DEFAULT_PRESS,
     DEFAULT_PRESS_DELAYS,
+    DEFAULT_ROWS,
     DEFAULT_THEN,
     DEFAULT_THEN_DELAYS,
     DEFAULT_TIMER,
-    ENTRY,
+    ENTRY_CHOICES,
     ENTRY_DELAY,
     KEY_CODES,
-    MAX_NUMBER,
-    MIN_NUMBER,
+    MAX_STEPS,
     SAY_EVERY,
     SHORTCUTS,
     KeyCycle,
     Phases,
     SpokenCount,
+    Step,
     parse_clock,
     parse_delays,
     parse_key,
-    parse_number as parse_press_number,
+    rows_from_state,
+    state_from_rows,
+    step_from_state,
 )
 from screen_ocr import RegionPicker, capture_region, has_screen_access, image_bytes, recognize_text, request_screen_access, thumbnail
 from screen_region import COMPARE_SCREEN, COMPARE_TITLES, MODE_TITLES, Watcher, fingerprint, format_rect
@@ -132,7 +136,7 @@ REFRESH_TEXT = "Refresh"
 REFRESH_WIDTH = 104
 KEY_GAP = 0.02  # between a key going down and coming up
 KEY_FIELD_WIDTH, DELAYS_FIELD_WIDTH = 104, 136
-PHASE_FIELD_WIDTH, PHASE_FIELD_GAP = 56, 8  # four of them side by side are as wide as the two fields above (248)
+STEP_NUMBER_WIDTH, STEP_KEY_WIDTH, STEP_ENTRY_WIDTH, STEP_TIME_WIDTH, STEP_REMOVE_WIDTH, STEP_GAP = 30, 52, 84, 60, 28, 6  # a row of the list is as wide as the two fields above (248) and a little more
 PREFERRED_VOICES = ("Samantha", "Daniel", "Karen", "Moira", "Tessa")  # plain English voices, in the order tried
 STATE_SAVE_SECONDS = 2.0  # how often the app looks whether what it keeps for the next run has changed
 WIDTH = 440
@@ -302,8 +306,8 @@ class MacSystem:
     def say(self, words):
         self.on_main("sayCount:", words)
 
-    def show_number(self, number):
-        self.on_main("showNumber:", number)
+    def show_step(self, number):
+        self.on_main("showStep:", number)
 
 
 def make_label(text, size=13, bold=False, secondary=False):
@@ -403,6 +407,56 @@ def make_caption(text, width):
     return label
 
 
+class StepRow:
+    """The views of one row of the list of steps: its number (a click on it starts the keys there), its key, what it fires when it begins,
+    its time, and the x that removes it. The buttons carry the index of the row as their tag, which the controller renumbers."""
+
+    def __init__(self, controller, key, entry, clock):
+        self.number = NSButton.buttonWithTitle_target_action_("1", controller, b"chooseStepClicked:")
+        self.key = make_input(key, STEP_KEY_WIDTH, controller)
+        self.entry = NSPopUpButton.alloc().initWithFrame_pullsDown_(((0, 0), (STEP_ENTRY_WIDTH, 26)), False)
+        self.time = make_input(clock, STEP_TIME_WIDTH, controller)
+        self.remove = NSButton.buttonWithTitle_target_action_("x", controller, b"removeStepClicked:")
+
+        self.number.setToolTip_("Start the keys from this step")
+        self.key.setToolTip_("The key this step presses: a letter, a number, an arrow (arrow-right), space, return or tab")
+        self.entry.addItemsWithTitles_(["none"] + [SHORTCUTS[index][0] for index in ENTRY_CHOICES if index is not None])
+        self.entry.selectItemAtIndex_(ENTRY_CHOICES.index(entry) if entry in ENTRY_CHOICES else 0)
+        self.entry.setTarget_(controller)
+        self.entry.setAction_(b"stepEntryChanged:")
+        self.entry.setToolTip_(f"What fires {ENTRY_DELAY:g} s after this step begins")
+        self.time.setToolTip_(
+            f"How long this step lasts. When it is up {SHORTCUTS[0][0]} fires and the next step begins; 00:00 keeps it until you press {SHORTCUTS[0][0]}"
+        )
+        self.remove.setToolTip_("Remove this step")
+
+        fix_width(self.number, STEP_NUMBER_WIDTH)
+        fix_width(self.entry, STEP_ENTRY_WIDTH)
+        fix_width(self.remove, STEP_REMOVE_WIDTH)
+
+        self.view = make_row([self.number, self.key, self.entry, self.time, self.remove], STEP_GAP)
+
+    def values(self):
+        """(key, entry, time): the key and the time as typed, the entry as an index of SHORTCUTS or None."""
+        return str(self.key.stringValue()), ENTRY_CHOICES[self.entry.indexOfSelectedItem()], str(self.time.stringValue())
+
+    def set_number(self, index, current):
+        self.number.setTag_(index)
+        self.remove.setTag_(index)
+
+        # the number of the step the keys are in is bold and in the colour of the system (a plain title cannot be coloured on this button)
+        color = NSColor.controlAccentColor() if current else NSColor.labelColor()
+        font = NSFont.boldSystemFontOfSize_(14) if current else NSFont.systemFontOfSize_(13)
+
+        self.number.setAttributedTitle_(NSAttributedString.alloc().initWithString_attributes_(str(index + 1), {NSFontAttributeName: font, NSForegroundColorAttributeName: color}))
+
+    def set_enabled(self, enabled, removable):
+        for control in (self.number, self.key, self.entry, self.time):
+            control.setEnabled_(enabled)
+
+        self.remove.setEnabled_(enabled and removable)
+
+
 class AutoGPLX(NSObject):
     @objc.python_method
     def setup(self):
@@ -439,6 +493,8 @@ class AutoGPLX(NSObject):
         self.spoken = SpokenCount(SAY_EVERY)  # lives as long as the app: only a change of the Press number starts it again
         self.speech = NSSpeechSynthesizer.alloc().init()
         self.shortcut_positions = [None] * len(SHORTCUTS)  # where each shortcut clicks
+        self.step_rows = []  # the list of steps, a row each
+        self.current_step = 0  # the step the keys run in, or start from
         self.capture_target = None  # the shortcut whose position is being saved; None for the spot of the clicks
 
         if self.camera_sound is None:
@@ -527,7 +583,6 @@ class AutoGPLX(NSObject):
         self.tabs.setTarget_(self)
         self.tabs.setAction_(b"tabChanged:")
 
-        self.press_key_field = make_input(DEFAULT_PRESS, KEY_FIELD_WIDTH, self)
         self.press_delays_field = make_input(DEFAULT_PRESS_DELAYS, DELAYS_FIELD_WIDTH, self)
         self.then_key_field = make_input(DEFAULT_THEN, KEY_FIELD_WIDTH, self)
         self.then_delays_field = make_input(DEFAULT_THEN_DELAYS, DELAYS_FIELD_WIDTH, self)
@@ -542,39 +597,50 @@ class AutoGPLX(NSObject):
             button = NSButton.buttonWithTitle_target_action_(save_title(0, 0), self, b"saveShortcutClicked:")
 
             button.setTag_(index)
-            button.setToolTip_(f"{name} clicks here{' and moves to the next number' if next_number else ''}")
+            button.setToolTip_(f"{name} clicks here{' and moves to the next step' if next_number else ''}")
             fix_width(button, KEY_FIELD_WIDTH + 8 + DELAYS_FIELD_WIDTH)
             self.shortcut_buttons.append(button)
 
-        self.phase_timer_fields = []
+        self.steps_stack = NSStackView.stackViewWithViews_([])  # the rows of the list, one under the other
+        self.steps_stack.setOrientation_(NSUserInterfaceLayoutOrientationVertical)
+        self.steps_stack.setAlignment_(NSLayoutAttributeLeading)
+        self.steps_stack.setSpacing_(4)
+        self.add_button = NSButton.buttonWithTitle_target_action_("+ Add", self, b"addStepClicked:")
 
-        for number in range(MIN_NUMBER, MAX_NUMBER + 1):
-            field = make_input(DEFAULT_TIMER, PHASE_FIELD_WIDTH, self)
+        self.add_button.setToolTip_("Add a step at the end of the list")
+        fix_width(self.add_button, STEP_NUMBER_WIDTH + STEP_KEY_WIDTH + 2 * STEP_GAP)
 
-            field.setToolTip_(
-                f"Press {number}: {SHORTCUTS[ENTRY[number]][0]} fires {ENTRY_DELAY:g} s after it begins, and {SHORTCUTS[0][0]} when this time is up. "
-                "00:00 keeps it from moving on by itself; all four at 00:00 turn this off"
-            )
-            self.phase_timer_fields.append(field)
+        steps_block = NSStackView.stackViewWithViews_([
+            make_row([
+                make_caption("", STEP_NUMBER_WIDTH), make_caption("Key", STEP_KEY_WIDTH), make_caption("Starts with", STEP_ENTRY_WIDTH),
+                make_caption("Time", STEP_TIME_WIDTH),
+            ], STEP_GAP),
+            self.steps_stack,
+            self.add_button,
+        ])
+
+        steps_block.setOrientation_(NSUserInterfaceLayoutOrientationVertical)
+        steps_block.setAlignment_(NSLayoutAttributeLeading)
+        steps_block.setSpacing_(4)
 
         keys_form = NSGridView.gridViewWithViews_([
             [NSGridCell.emptyContentView(), make_row([make_caption("Key", KEY_FIELD_WIDTH), make_caption("Random delay (s)", DELAYS_FIELD_WIDTH)], 8)],
-            [make_label("Press"), make_row([self.press_key_field, self.press_delays_field], 8)],
+            [make_label("Press"), make_row([make_caption("per step", KEY_FIELD_WIDTH), self.press_delays_field], 8)],
             [make_label("Then"), make_row([self.then_key_field, self.then_delays_field], 8)],
+            [make_label("Steps"), steps_block],
             *[[make_label(name), button] for (name, _key, _next), button in zip(SHORTCUTS, self.shortcut_buttons)],
-            [
-                NSGridCell.emptyContentView(),
-                make_row([make_caption(f"Press {number}", PHASE_FIELD_WIDTH) for number in range(MIN_NUMBER, MAX_NUMBER + 1)], PHASE_FIELD_GAP),
-            ],
-            [make_label(f"{SHORTCUTS[0][0]} after"), make_row(self.phase_timer_fields, PHASE_FIELD_GAP)],
             [make_label("Extensions"), make_row([self.count_check, self.keys_camera_check], 12)],
         ])
 
         keys_form.setColumnSpacing_(16)
         keys_form.setRowSpacing_(12)
 
-        for index in range(6 + len(SHORTCUTS)):
+        for index in range(5 + len(SHORTCUTS)):
             keys_form.rowAtIndex_(index).setYPlacement_(NSGridCellPlacementCenter)
+
+        keys_form.cellAtColumnIndex_rowIndex_(0, 3).setYPlacement_(NSGridCellPlacementTop)  # "Steps" stays at the top of its list
+
+        self.set_rows(DEFAULT_ROWS, False)
 
         self.keys_button = NSButton.buttonWithTitle_target_action_(START_KEYS_TEXT, self, b"startKeysClicked:")
 
@@ -585,7 +651,7 @@ class AutoGPLX(NSObject):
             button.setFont_(NSFont.systemFontOfSize_(13))
 
         self.refresh_button.setToolTip_(
-            "Start over: Press back to 1, the count from one, and the times of the numbers from 0 s. What is typed stays"
+            "Start over: back to the first step, the count from one, and the time of the step from 0 s. What is typed stays"
         )
         fix_width(self.refresh_button, REFRESH_WIDTH)
         fix_width(self.keys_button, CONTENT_WIDTH - 12 - REFRESH_WIDTH)
@@ -611,6 +677,7 @@ class AutoGPLX(NSObject):
 
         self.click_controls = controls
         self.keys_controls = keys_controls
+        self.header_view = header
 
         # Like flex "space-between": the header sticks to the top, the controls to the bottom, the gap flexes.
         taller = max(controls.fittingSize().height, keys_controls.fittingSize().height)
@@ -752,13 +819,13 @@ class AutoGPLX(NSObject):
     def keys_blocker(self):
         """Why Start keys is not available right now, or None."""
         for name, parse, field in (
-            ("Press", parse_press_number, self.press_key_field),
             ("Press delay", parse_delays, self.press_delays_field),
             ("Then", parse_key, self.then_key_field),
             ("Then delay", parse_delays, self.then_delays_field),
             *[
-                (f"{SHORTCUTS[0][0]} after Press {number}", parse_clock, field)
-                for number, field in zip(range(MIN_NUMBER, MAX_NUMBER + 1), self.phase_timer_fields)
+                (f"Step {number} {part}", parse, view_of(step_row))
+                for number, step_row in enumerate(self.step_rows, 1)
+                for part, parse, view_of in (("key", parse_key, lambda row: row.key), ("time", parse_clock, lambda row: row.time))
             ],
         ):
             try:
@@ -806,12 +873,12 @@ class AutoGPLX(NSObject):
                 "sound": self.click_check.state() == on,
             },
             "keys": {
-                "press": str(self.press_key_field.stringValue()),
+                "steps": state_from_rows([step_row.values() for step_row in self.step_rows]),
+                "step": self.current_step,
                 "press_delays": str(self.press_delays_field.stringValue()),
                 "then": str(self.then_key_field.stringValue()),
                 "then_delays": str(self.then_delays_field.stringValue()),
                 "positions": [listed(position) for position in self.shortcut_positions],
-                "phase_timers": [str(field.stringValue()) for field in self.phase_timer_fields],
                 "count": self.count_check.state() == on,
             },
             "count": self.spoken.snapshot(),
@@ -858,7 +925,6 @@ class AutoGPLX(NSObject):
         self.camera_check.setState_(camera)
         self.keys_camera_check.setState_(camera)
 
-        self.press_key_field.setStringValue_(valid(keyboard.get("press"), DEFAULT_PRESS, parse_press_number))
         self.press_delays_field.setStringValue_(valid(keyboard.get("press_delays"), DEFAULT_PRESS_DELAYS, parse_delays))
         self.then_key_field.setStringValue_(valid(keyboard.get("then"), DEFAULT_THEN, parse_key))
         self.then_delays_field.setStringValue_(valid(keyboard.get("then_delays"), DEFAULT_THEN_DELAYS, parse_delays))
@@ -873,10 +939,13 @@ class AutoGPLX(NSObject):
 
                 self.shortcut_buttons[index].setTitle_(save_title(*position))
 
-        timers = keyboard.get("phase_timers") if isinstance(keyboard.get("phase_timers"), list) else []
+        rows = rows_from_state(keyboard)  # also reads a file of the first version, with its four numbers and times
 
-        for index, field in enumerate(self.phase_timer_fields):
-            field.setStringValue_(valid(timers[index] if index < len(timers) else None, DEFAULT_TIMER, parse_clock))
+        self.set_rows(rows)
+
+        self.current_step = step_from_state(keyboard, len(rows))
+
+        self.refresh_steps(False)
 
         self.count_on = as_bool(keyboard.get("count"), False)
         self.count_check.setState_(state(self.count_on))
@@ -1157,15 +1226,126 @@ class AutoGPLX(NSObject):
             self.click(position, clicks, gap)
             self.deadline = next_deadline(self.deadline, interval, time.time())
 
+    @objc.python_method
+    def set_rows(self, rows, resize=True):
+        """Replace the list with `rows`, each (key, entry, time). `resize`: the window is made to fit it (not while the window is still being built)."""
+        for step_row in self.step_rows:
+            self.steps_stack.removeArrangedSubview_(step_row.view)
+            step_row.view.removeFromSuperview()
+
+        self.step_rows = []
+
+        keep = self.current_step  # rows are put in one at a time: the step the keys start at must not be cut down to the short list meanwhile
+
+        for key, entry, clock in rows:
+            self.add_step((key, entry, clock), bulk=True)
+
+        self.current_step = keep
+
+        self.refresh_steps(resize)
+
+    @objc.python_method
+    def add_step(self, values=None, bulk=False):
+        """Add a step at the end of the list (the next number as its key, when no row is given). `bulk`: more are coming, say nothing yet."""
+        if len(self.step_rows) >= MAX_STEPS:
+            return
+
+        if values is None:
+            values = (str(len(self.step_rows) + 1) if len(self.step_rows) < 9 else "a", None, DEFAULT_TIMER)
+
+        step_row = StepRow(self, *values)
+
+        self.step_rows.append(step_row)
+        self.steps_stack.addArrangedSubview_(step_row.view)
+
+        if not bulk:
+            self.refresh_steps()
+            self.refresh_keys_start()
+
+    @objc.python_method
+    def remove_step(self, index):
+        if len(self.step_rows) <= 1 or not 0 <= index < len(self.step_rows):
+            return
+
+        step_row = self.step_rows.pop(index)
+
+        self.steps_stack.removeArrangedSubview_(step_row.view)
+        step_row.view.removeFromSuperview()
+        self.refresh_steps()
+        self.refresh_keys_start()
+
+    @objc.python_method
+    def choose_step(self, index):
+        """A click on a number: the keys start from that step (not while they run)."""
+        if self.cancel is not None or not 0 <= index < len(self.step_rows):
+            return
+
+        self.current_step = index
+
+        self.refresh_steps(False)
+
+    def addStepClicked_(self, sender):
+        self.window.makeFirstResponder_(None)
+        self.add_step()
+
+    def removeStepClicked_(self, sender):
+        self.window.makeFirstResponder_(None)
+        self.remove_step(int(sender.tag()))
+
+    def chooseStepClicked_(self, sender):
+        self.choose_step(int(sender.tag()))
+
+    def stepEntryChanged_(self, sender):
+        self.save_state()  # what the row fires is a setting too
+
+    @objc.python_method
+    def refresh_steps(self, resize=True, enabled=None):
+        """Number the rows, mark the one the keys are in, allow only what the length of the list allows, and make the window fit the list.
+
+        `enabled` is given by whoever turns the inputs on or off (the run is not marked as begun or ended yet then).
+        """
+        self.current_step = self.current_step if 0 <= self.current_step < len(self.step_rows) else 0
+        running = (self.cancel is not None) if enabled is None else not enabled
+
+        for index, step_row in enumerate(self.step_rows):
+            step_row.set_number(index, index == self.current_step)
+            step_row.set_enabled(not running, len(self.step_rows) > 1)
+
+        self.add_button.setEnabled_(not running and len(self.step_rows) < MAX_STEPS)
+
+        if resize:
+            self.fit_window()
+
+    @objc.python_method
+    def fit_window(self):
+        """Make the window the height of the taller tab, as at the start; the top stays where it is and the bottom moves."""
+        taller = max(self.click_controls.fittingSize().height, self.keys_controls.fittingSize().height)
+        height = TOP_INSET + self.header_view.fittingSize().height + SECTION_GAP + taller + BOTTOM_INSET
+        content = self.window.contentRectForFrameRect_(self.window.frame())
+
+        if abs(content.size.height - height) < 1:
+            return
+
+        moved = ((content.origin.x, content.origin.y + content.size.height - height), (content.size.width, height))
+
+        self.window.setFrame_display_(self.window.frameRectForContentRect_(moved), True)
+
+    @objc.python_method
+    def current_steps(self):
+        """The list as Steps, for the engine. Only after keys_blocker said there is nothing wrong with it."""
+        return [Step(parse_key(key), entry, parse_clock(clock)) for key, entry, clock in (step_row.values() for step_row in self.step_rows)]
+
     def refreshClicked_(self, sender):
-        """Start over without typing anything again: Press back to 1, the count from one, the times from 0 s."""
+        """Start over without typing anything again: back to the first step, the count from one, the time of the step from 0 s."""
+        self.current_step = 0
+
+        self.refresh_steps(False)
+
         if self.cancel is None:  # the keys are stopped: nothing runs, and a run starts from zero anyway
-            self.press_key_field.setStringValue_(str(MIN_NUMBER))
             self.spoken.restart()
             self.refresh_keys_start()
             self.save_state()
-        else:  # they run: the run thread starts over where it is, and the field shows it at once
-            self.press_key_field.setStringValue_(str(MIN_NUMBER))
+        else:  # they run: the run thread starts over where it is, and the list shows it at once
             self.refresh_requested.set()
 
     def startKeysClicked_(self, sender):
@@ -1186,9 +1366,10 @@ class AutoGPLX(NSObject):
 
             return
 
+        steps = self.current_steps()
         cycle = KeyCycle(
-            parse_press_number(self.press_key_field.stringValue()), parse_delays(self.press_delays_field.stringValue()),
-            parse_key(self.then_key_field.stringValue()), parse_delays(self.then_delays_field.stringValue()),
+            steps, parse_delays(self.press_delays_field.stringValue()), parse_key(self.then_key_field.stringValue()),
+            parse_delays(self.then_delays_field.stringValue()), self.current_step,
         )
 
         self.set_inputs_enabled(False)
@@ -1204,15 +1385,17 @@ class AutoGPLX(NSObject):
         self.keys_button.setEnabled_(True)
         self.keys_button.setToolTip_(None)
         NSApplication.sharedApplication().hide_(None)  # the keys go to the app that comes to the front, not to this one
-        phases = Phases([parse_clock(field.stringValue()) for field in self.phase_timer_fields])
+        phases = Phases(steps)
 
         keys = KeysEngine(MacSystem(self), cycle, list(self.shortcut_positions), phases, self.spoken, self.refresh_requested, lambda: self.count_on)
 
         threading.Thread(target=keys.run, args=(self.cancel,), daemon=True).start()
         threading.Thread(target=self.watch_escape, args=(self.cancel,), daemon=True).start()
 
-    def showNumber_(self, number):
-        self.press_key_field.setStringValue_(str(int(number)))  # the window is hidden now, and shows it again when the run ends
+    def showStep_(self, index):
+        self.current_step = int(index)  # the window is hidden now, and shows the step again when the run ends
+
+        self.refresh_steps(False)
 
     @objc.python_method
     def watch_escape(self, cancel):
@@ -1260,9 +1443,11 @@ class AutoGPLX(NSObject):
     def set_inputs_enabled(self, enabled):
         for control in (
             self.mode_control, self.time_field, self.click_control, self.first_clicks_field, self.save_button,
-            *self.shortcut_buttons, *self.phase_timer_fields, self.press_key_field, self.press_delays_field, self.then_key_field, self.then_delays_field, self.tabs,
+            *self.shortcut_buttons, self.press_delays_field, self.then_key_field, self.then_delays_field, self.tabs,
         ):
             control.setEnabled_(enabled)
+
+        self.refresh_steps(False, enabled)
 
         for part in (self.first_clicks_icon, self.first_clicks_label):  # only the field can be disabled; dim the rest with it
             part.setAlphaValue_(1.0 if enabled else 0.4)

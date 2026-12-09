@@ -180,8 +180,16 @@ class CountKeptTest(unittest.TestCase):
         self.assertIsNone(after.number)
         self.assertEqual(after.count, 0)
 
+    def test_an_index_of_any_step_of_the_list_is_kept_and_so_is_a_number_the_first_version_saved(self):
+        for number in (None, 0, 3, keys.MAX_STEPS - 1):
+            spoken = keys.SpokenCount(keys.SAY_EVERY, random.Random(1))
+
+            spoken.restore({"number": number, "count": 5, "until_say": 2})
+
+            self.assertEqual(spoken.snapshot(), {"number": number, "count": 5, "until_say": 2}, number)
+
     def test_nonsense_leaves_the_count_as_it_is(self):
-        for saved in (None, [], "x", {}, {"number": 1}, {"number": 9, "count": 1, "until_say": 1},
+        for saved in (None, [], "x", {}, {"number": 1}, {"number": keys.MAX_STEPS, "count": 1, "until_say": 1}, {"number": -1, "count": 1, "until_say": 1},
                       {"number": 1, "count": -1, "until_say": 1}, {"number": 1, "count": 1, "until_say": 0},
                       {"number": 1, "count": 1, "until_say": 99}, {"number": True, "count": 1, "until_say": 1},
                       {"number": 1, "count": 1.5, "until_say": 1}, {"number": 1, "count": "3", "until_say": 1},

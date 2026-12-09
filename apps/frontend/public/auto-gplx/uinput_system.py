@@ -35,6 +35,8 @@ KEYBOARD_STATE_BYTES = 96  # KEY_MAX + 1 bits
 KEYCODES = {
     "0": 11, "1": 2, "2": 3, "3": 4, "4": 5, "5": 6, "6": 7, "7": 8, "8": 9, "9": 10,
     "up": 103, "down": 108, "left": 105, "right": 106, "space": 57, "tab": 15, "return": 28,
+    "a": 30, "b": 48, "c": 46, "d": 32, "e": 18, "f": 33, "g": 34, "h": 35, "i": 23, "j": 36, "k": 37, "l": 38, "m": 50,
+    "n": 49, "o": 24, "p": 25, "q": 16, "r": 19, "s": 31, "t": 20, "u": 22, "v": 47, "w": 17, "x": 45, "y": 21, "z": 44,
 }
 SHORTCUT_CODES = (53, 52, 51)  # slash, period and comma, in the order of key_sequence.SHORTCUTS
 ALT_CODES = (56, 100)  # left and right Alt
@@ -206,10 +208,10 @@ class InputSystem:
     `desktop` is a function that gives (x, y, width, height) of the whole desktop in the pixels the positions are in.
     """
 
-    def __init__(self, desktop, sounds=None, show_number=None, input_directory="/dev/input"):
+    def __init__(self, desktop, sounds=None, show_step=None, input_directory="/dev/input"):
         self.desktop = desktop
         self.sounds = sounds
-        self.shown = show_number
+        self.shown = show_step
         self.lock = threading.Lock()
         self.keyboards = Keyboards(input_directory)
         self.keyboard = VirtualDevice(f"{VIRTUAL_NAME} keyboard", keys=sorted(set(KEYCODES.values())))
@@ -292,7 +294,7 @@ class InputSystem:
         if self.sounds:
             self.sounds.stop()
 
-    def show_number(self, number):
+    def show_step(self, number):
         if self.shown:
             self.shown(number)
 

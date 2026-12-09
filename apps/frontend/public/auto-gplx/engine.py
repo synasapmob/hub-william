@@ -11,9 +11,9 @@ with a clock that is not real. `system` has these methods (all of them may be ca
     modifier_down()          whether the modifier of the shortcuts (Option, Alt) is held
     ping()                   the sound of a command that fired by itself
     say(words)               say the words aloud
-    show_number(number)      the number of the number key changed: show it
+    show_step(index)         the step under way changed (0 is the first of the list): show it
 """
-from key_sequence import KEY_NAMES, MIN_NUMBER, SHORTCUTS, fired, number_words
+from key_sequence import KEY_NAMES, SHORTCUTS, fired, number_words
 
 
 
@@ -31,9 +31,9 @@ class KeysEngine:
 
     A delay counts from the moment it is that key's turn, so the delay of one key never adds to the next one's.
     The shortcuts, looked for all the while, each click the spot saved for them (when there is one) and leave the round
-    as it is; the first also moves to the next number and starts the round again with the number key. They also fire by
-    themselves, by the number of the number key (`phases`): its entry command a second after the number begins, and the
-    first shortcut when the time of the number is up. That is told by a sound, and keys pressed by hand are not.
+    as it is; the first also moves to the next step and starts the round again with the key of the step. They also fire by
+    themselves, by the steps of the list (`phases`): the entry of a step a second after it begins, and the first shortcut when
+    its time is up. That is told by a sound, and keys pressed by hand are not.
     """
 
     def __init__(self, system, cycle, positions, phases, spoken, refresh, count_on, start_delay=START_DELAY):
@@ -65,7 +65,7 @@ class KeysEngine:
 
                 down = system.shortcuts_down()
                 triggered = fired(down, was_down)
-                by_phase = self.phases.due(cycle.number, system.now())
+                by_phase = self.phases.due(cycle.index, cycle.generation, system.now())
 
                 if by_phase:
                     triggered = list(dict.fromkeys(triggered + by_phase))  # a shortcut pressed by hand as it fires is not run twice
@@ -80,22 +80,20 @@ class KeysEngine:
 
                 was_down = down
 
-                if self.refresh.is_set():  # Refresh: the round and the numbers begin again, the times from zero
+                if self.refresh.is_set():  # Refresh: the list begins again from its first step, the times from zero
                     self.refresh.clear()
 
-                    cycle.number = MIN_NUMBER
-                    cycle.then_next = False
                     restart = True
 
                     self.phases.restart()
                     self.spoken.restart()
-                    system.show_number(MIN_NUMBER)
+                    system.show_step(cycle.reset())
 
             if not restart:
                 system.press_key(KEY_NAMES[code])
 
                 if cycle.pressed():  # the other key: counted every time, said now and then
-                    count = self.spoken.pressed(cycle.number)
+                    count = self.spoken.pressed(cycle.index)
 
                     if count is not None and self.count_on():
                         system.say(number_words(count))
@@ -103,7 +101,7 @@ class KeysEngine:
     def press_shortcut(self, index, cancel):
         """Click the spot saved for a shortcut once the modifier is up (so it is no modified click).
 
-        The shortcut that moves on then shows the next number. False when the run was cancelled while waiting.
+        The shortcut that moves on then shows the next step. False when the run was cancelled while waiting.
         """
         system = self.system
         position = self.positions[index]
@@ -118,6 +116,7 @@ class KeysEngine:
             system.click(*position)
 
         if SHORTCUTS[index][2]:
-            system.show_number(self.cycle.advance())  # a new number: the count, which belongs to the number, starts again by itself
+            system.show_step(self.cycle.advance())  # a new step: the count, which belongs to the step, starts again
+            self.spoken.restart()
 
         return True

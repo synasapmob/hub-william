@@ -1,30 +1,32 @@
 """The keys the Keyboard tab can press and the delay each waits before it is pressed: no macOS needed, so the tests run anywhere."""
+from collections import namedtuple
 import math
 import random
 import re
 
-DEFAULT_PRESS, DEFAULT_PRESS_DELAYS = "1", "1.2, 1.5, 1.7"
+DEFAULT_PRESS_DELAYS = "1.2, 1.5, 1.7"
 DEFAULT_THEN, DEFAULT_THEN_DELAYS = "arrow-right", "0.5, 0.8, 1"
-DEFAULT_TIMER = "00:00"  # off: the command fires only when its keys are pressed
-CLOCK_HELP = "use minutes and seconds like 00:03 (empty or 00:00 keeps it off)"
+DEFAULT_TIMER = "00:00"  # the step stays until Opt+/ is pressed by hand
+CLOCK_HELP = "use minutes and seconds like 00:03 (empty or 00:00 keeps the step until Opt+/ is pressed)"
 SAY_EVERY = (2, 3, 4, 5)  # the count is said after this many presses of the other key, one picked at random each time
 MIN_DELAY = 0.1  # seconds
 MAX_DELAY = 3600
 MAX_DELAYS = 20
-MIN_NUMBER, MAX_NUMBER = 1, 4  # the numbers Press goes through
-NUMBER_HELP = f"use a number from {MIN_NUMBER} to {MAX_NUMBER}"
-KEY_HELP = "use a number, an arrow (arrow-right), space, return or tab"
+MAX_STEPS = 20
+KEY_HELP = "use a letter, a number, an arrow (arrow-right), space, return or tab"
+ENTRY_HELP = "use none, Opt+. or Opt+,"
 DELAYS_HELP = f"use seconds like 1.2, 1.5, 1.7 (each from {MIN_DELAY:g} to {MAX_DELAY}, at most {MAX_DELAYS})"
 
-KEY_CODES = {  # macOS virtual key codes (kVK_*): the number row of an ANSI keyboard, the arrows and three more
+KEY_CODES = {  # macOS virtual key codes (kVK_*): the letters and the number row of an ANSI keyboard, the arrows and three more
     "0": 29, "1": 18, "2": 19, "3": 20, "4": 21, "5": 23, "6": 22, "7": 26, "8": 28, "9": 25,
+    "a": 0, "b": 11, "c": 8, "d": 2, "e": 14, "f": 3, "g": 5, "h": 4, "i": 34, "j": 38, "k": 40, "l": 37, "m": 46,
+    "n": 45, "o": 31, "p": 35, "q": 12, "r": 15, "s": 1, "t": 17, "u": 32, "v": 9, "w": 13, "x": 7, "y": 16, "z": 6,
     "right": 124, "left": 123, "down": 125, "up": 126,
     "space": 49, "return": 36, "tab": 48,
 }
 KEY_ALIASES = {"enter": "return"}
 KEY_NAMES = {code: name for name, code in KEY_CODES.items()}  # the name of a key, which a system turns into its own code
 SHORTCUT_KEYS = ("slash", "period", "comma")  # the key of each of SHORTCUTS, in the same order, by the names the systems know
-NUMBER_CODES = {number: KEY_CODES[str(number)] for number in range(MIN_NUMBER, MAX_NUMBER + 1)}
 
 
 SHORTCUTS = (  # (name, key code, moves to the next number): each is a key pressed with Option held, and nothing else
@@ -123,17 +125,28 @@ def parse_key(text):
     return KEY_CODES[name]
 
 
-def parse_number(text):
-    """The number (1 to 4) typed in the Press field; ValueError when it is anything else."""
-    try:
-        number = int(text.strip())
-    except ValueError:
-        raise ValueError(NUMBER_HELP)
+def parse_entry(text):
+    """The shortcut that fires when a step begins, as an index of SHORTCUTS: None for none, 1 for Opt+. and 2 for Opt+, (Alt for Opt)."""
+    name = text.strip().lower().replace("alt+", "opt+").replace("option+", "opt+")
 
-    if number not in NUMBER_CODES:
-        raise ValueError(NUMBER_HELP)
+    if name in ("", "none", "-"):
+        return None
 
-    return number
+    for index in ENTRY_CHOICES:
+        if index is not None and SHORTCUTS[index][0].lower() == name:
+            return index
+
+    raise ValueError(ENTRY_HELP)
+
+
+class Step(namedtuple("Step", "code entry seconds")):
+    """One step of the list: the key pressed in it (a key code), the shortcut that fires when it begins (an index of SHORTCUTS, or None)
+    and how long it lasts (seconds; 0 keeps it until Opt+/ is pressed by hand)."""
+
+
+def parse_step(key_text, entry_text, time_text):
+    """A row of the list as a Step; ValueError, with what to do, when one of its fields is not right."""
+    return Step(parse_key(key_text), parse_entry(entry_text), parse_clock(time_text))
 
 
 def parse_delays(text):
@@ -165,15 +178,21 @@ def pick_delay(delays, rng=random):
 
 
 class KeyCycle:
-    """The round the Keyboard tab runs: the number key, then the other key, then the number key again.
+    """The round the Keyboard tab runs: the key of the step, then the other key, then the key of the step again.
 
-    Each key has a list of delays and waits one of them, chosen at random, before it is pressed.
-    `advance()` moves to the next number (after the last one comes the first) and starts the round again.
+    The steps are a list, run from the first to the last and then from the first again. Each key has a list of delays and waits one
+    of them, chosen at random, before it is pressed. `advance()` moves to the next step and starts the round again with its key;
+    `generation` counts every move, so a step that follows itself (a list of one) is still told from the one before.
     """
 
-    def __init__(self, number, number_delays, then_code, then_delays, rng=random):
-        self.number = number
-        self.number_delays = number_delays
+    def __init__(self, steps, step_delays, then_code, then_delays, index=0, rng=random):
+        if not steps:
+            raise ValueError("a list of steps needs at least one step")
+
+        self.steps = steps
+        self.index = index if 0 <= index < len(steps) else 0
+        self.generation = 0
+        self.step_delays = step_delays
         self.then_code = then_code
         self.then_delays = then_delays
         self.rng = rng
@@ -184,7 +203,7 @@ class KeyCycle:
         if self.then_next:
             return self.then_code, pick_delay(self.then_delays, self.rng)
 
-        return NUMBER_CODES[self.number], pick_delay(self.number_delays, self.rng)
+        return self.steps[self.index].code, pick_delay(self.step_delays, self.rng)
 
     def pressed(self):
         """The key that was upcoming has been pressed: it is the other key's turn. True if it was the other key."""
@@ -194,26 +213,36 @@ class KeyCycle:
         return was_other
 
     def advance(self):
-        """The next number, and the round starts again with the number key. Returns the number."""
-        self.number = self.number % MAX_NUMBER + MIN_NUMBER
+        """The next step, and the round starts again with its key. Returns its index."""
+        self.index = (self.index + 1) % len(self.steps)
+        self.generation += 1
         self.then_next = False
 
-        return self.number
+        return self.index
+
+    def reset(self):
+        """Back to the first step, with the round starting again. Returns its index (0)."""
+        self.index = 0
+        self.generation += 1
+        self.then_next = False
+
+        return self.index
 
 
 class SpokenCount:
     """How many times the other key has been pressed, and which of those counts are said aloud.
 
     Every press is counted, but the count is said only now and then: after as many presses as `say_every` lists, one
-    picked at random each time. The count belongs to a number of the number key: when that number is another one than
-    the last press was counted for, however it came to change, the count starts from one again. It lives as long as the
-    app does, so starting or cancelling the keys leaves it as it is.
+    picked at random each time. The count belongs to a step of the list (its index): when that step is another one than
+    the last press was counted for, however it came to change, the count starts from one again (and the engine starts it
+    again at every move to the next step, so a list of one is covered too). It lives as long as the app does, so
+    starting or cancelling the keys leaves it as it is.
     """
 
     def __init__(self, say_every, rng=random):
         self.say_every = say_every
         self.rng = rng
-        self.number = None  # the number of the number key the count is for
+        self.number = None  # the index of the step the count is for
         self.count = 0
         self.until_say = rng.choice(say_every)  # presses left until the count is said
 
@@ -238,13 +267,13 @@ class SpokenCount:
         if not (whole(count) and 0 <= count <= 10**9 and whole(until_say) and 1 <= until_say <= max(self.say_every)):
             return
 
-        if number is not None and not (whole(number) and MIN_NUMBER <= number <= MAX_NUMBER):
+        if number is not None and not (whole(number) and 0 <= number < MAX_STEPS):
             return
 
         self.number, self.count, self.until_say = number, count, until_say
 
     def pressed(self, number):
-        """The other key was pressed while the number key was at `number`: the count to say now, or None."""
+        """The other key was pressed while the step at index `number` was under way: the count to say now, or None."""
         if number != self.number:
             self.number = number
             self.count = 0
@@ -261,57 +290,131 @@ class SpokenCount:
         return self.count
 
 
-ENTRY = {1: 2, 2: 1, 3: 1, 4: 1}  # number of the number key -> the shortcut that fires in its phase (Opt+, for 1, Opt+. for the rest)
-ENTRY_DELAY = 1.0  # seconds a phase waits before its entry fires, so that the click does not come too fast after the last one
-ADVANCE = 0  # the shortcut that fires when the time of a phase is up: Opt+/, which goes on to the next number
+ENTRY_CHOICES = (None, 1, 2)  # what a step may fire when it begins: nothing, Opt+. or Opt+, (indexes of SHORTCUTS)
+ENTRY_DELAY = 1.0  # seconds a step waits before its entry fires, so that the click does not come too fast after the last one
+ADVANCE = 0  # the shortcut that fires when the time of a step is up: Opt+/, which goes on to the next step
 
 
 class Phases:
-    """What fires by itself while the keys run, driven by the number of the number key: each number is a phase.
+    """What fires by itself while the keys run, driven by the step under way: each step is a phase.
 
-    A phase begins when the number is not the one the last look saw, however it came to change: by the time, by Opt+/
-    pressed by hand, or typed in the field before Start. ENTRY_DELAY after it began its entry command fires (see ENTRY).
-    When the time of the number is up, counted from the moment the phase began, Opt+/ fires, which goes on to the next
-    number and so begins the next phase. A time of 0 means the number is never left by itself, and with every time at 0
-    nothing fires by itself at all. A phase that is left before its entry fired never fires it.
+    A phase begins when the step is not the one the last look saw (`generation` tells), however it came to change: by its time,
+    by Opt+/ pressed by hand, or by Refresh. ENTRY_DELAY after it began, the entry of its step fires, if it has one. When the time
+    of the step is up, counted from the moment the phase began, Opt+/ fires, which goes on to the next step and so begins the next
+    phase. A time of 0 means the step is never left by itself. A phase that is left before its entry fired never fires it.
     """
 
-    def __init__(self, seconds):
-        self.seconds = seconds  # the time of each number, in the order 1 to 4; 0 for none
-        self.number = None  # the number of the phase under way
+    def __init__(self, steps):
+        self.steps = steps  # the same list the KeyCycle runs
+        self.generation = None  # the phase under way
         self.entry_at = None  # when its entry fires, until it has
         self.deadline = None  # when its time is up, if it has one
 
-    def active(self):
-        return any(wait > 0 for wait in self.seconds)
-
     def restart(self):
         """Forget the phase under way: the next look begins it again, and its time counts from zero."""
-        self.number = None
+        self.generation = None
         self.entry_at = None
         self.deadline = None
 
-    def due(self, number, now):
+    def due(self, index, generation, now):
         """The shortcuts to fire now, as indexes of SHORTCUTS and in the order to fire them: maybe none."""
-        if not self.active():
-            return []
+        step = self.steps[index]
 
-        if number != self.number:
-            self.number = number
-            wait = self.seconds[number - MIN_NUMBER]
-            self.entry_at = now + ENTRY_DELAY
-            self.deadline = now + wait if wait > 0 else None
+        if generation != self.generation:
+            self.generation = generation
+            self.entry_at = now + ENTRY_DELAY if step.entry is not None else None
+            self.deadline = now + step.seconds if step.seconds > 0 else None
 
         fired = []
 
         if self.entry_at is not None and now >= self.entry_at:
             self.entry_at = None
 
-            fired.append(ENTRY[number])
+            fired.append(step.entry)
 
         if self.deadline is not None and now >= self.deadline:
-            self.deadline = None  # until the number changes, and a new phase begins
+            self.deadline = None  # until the step changes, and a new phase begins
 
             fired.append(ADVANCE)
 
         return fired
+
+
+DEFAULT_ROWS = (("1", None, DEFAULT_TIMER), ("2", None, DEFAULT_TIMER))  # what the list is on a first run: (key, entry, time), as the fields hold them
+FIRST_VERSION_ENTRY = (2, 1, 1, 1)  # what the four numbers of the first version fired when they began: Opt+, for the first, Opt+. for the rest
+
+
+def valid_row(item):
+    """One saved row as (key, entry, time) when its three parts would be accepted, else None."""
+    if not isinstance(item, dict):
+        return None
+
+    key, entry, clock = item.get("key"), item.get("entry"), item.get("time")
+
+    if not isinstance(key, str) or not isinstance(clock, str) or type(entry) not in (int, type(None)) or entry not in ENTRY_CHOICES:
+        return None
+
+    try:
+        parse_key(key)
+        parse_clock(clock)
+    except ValueError:
+        return None
+
+    return key.strip(), entry, clock.strip()
+
+
+def rows_from_state(keyboard):
+    """The list of steps kept in the settings, as rows (key, entry, time): what makes no sense is left out, and no row at all gives the first-run list.
+
+    A file of the first version had the four numbers 1 to 4 and a time for each (`phase_timers`): they become four rows, with the entries
+    those numbers fired when some time was set (and none when every time was 0, which meant nothing fired by itself).
+    """
+    keyboard = keyboard if isinstance(keyboard, dict) else {}
+    saved = keyboard.get("steps")
+
+    if isinstance(saved, list):
+        rows = [row for row in (valid_row(item) for item in saved[:MAX_STEPS]) if row is not None]
+
+        return rows or list(DEFAULT_ROWS)
+
+    timers = keyboard.get("phase_timers")
+
+    if isinstance(timers, list):
+        times = []
+
+        for index in range(4):
+            text = timers[index] if index < len(timers) and isinstance(timers[index], str) else DEFAULT_TIMER
+
+            try:
+                parse_clock(text)
+            except ValueError:
+                text = DEFAULT_TIMER
+
+            times.append(text.strip())
+
+        some_time = any(parse_clock(text) > 0 for text in times)
+
+        return [(str(number + 1), FIRST_VERSION_ENTRY[number] if some_time else None, text) for number, text in enumerate(times)]
+
+    return list(DEFAULT_ROWS)
+
+
+def state_from_rows(rows):
+    """The rows (key, entry, time) as they are kept in the settings."""
+    return [{"key": key, "entry": entry, "time": clock} for key, entry, clock in rows]
+
+
+def step_from_state(keyboard, length):
+    """The step the keys start at, as an index into a list of `length` steps: the saved one, or the number that was saved in the first version."""
+    keyboard = keyboard if isinstance(keyboard, dict) else {}
+    saved = keyboard.get("step")
+
+    if type(saved) is int and 0 <= saved < length:
+        return saved
+
+    old = keyboard.get("press")
+
+    if isinstance(old, str) and old.strip() in ("1", "2", "3", "4") and int(old) - 1 < length:
+        return int(old) - 1
+
+    return 0
