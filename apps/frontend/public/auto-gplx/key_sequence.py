@@ -408,22 +408,6 @@ def state_from_rows(rows):
     return [{"key": key, "entry": entry, "time": clock} for key, entry, clock in rows]
 
 
-def step_from_state(keyboard, length):
-    """The step the keys start at, as an index into a list of `length` steps: the saved one, or the number that was saved in the first version."""
-    keyboard = keyboard if isinstance(keyboard, dict) else {}
-    saved = keyboard.get("step")
-
-    if type(saved) is int and 0 <= saved < length:
-        return saved
-
-    old = keyboard.get("press")
-
-    if isinstance(old, str) and old.strip() in ("1", "2", "3", "4") and int(old) - 1 < length:
-        return int(old) - 1
-
-    return 0
-
-
 SHORTCUT_ROLES = ("next step", "click", "click")  # what each of SHORTCUTS is, in a word, for the chip of its spot
 SHORTCUT_ABOUT = ("Clicks its spot, then goes on to the next step", "Clicks its spot", "Clicks its spot")  # and in a sentence, for its popover
 

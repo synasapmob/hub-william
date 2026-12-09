@@ -801,22 +801,6 @@ class StateRowsTest(unittest.TestCase):
 
         self.assertEqual(rows, [("a", None, "00:07")])
 
-    def test_the_step_it_starts_at_is_the_saved_one_when_it_is_in_the_list(self):
-        self.assertEqual(keys.step_from_state({"step": 2}, 4), 2)
-        self.assertEqual(keys.step_from_state({"step": 4}, 4), 0)  # past the end
-        self.assertEqual(keys.step_from_state({"step": -1}, 4), 0)
-        self.assertEqual(keys.step_from_state({"step": True}, 4), 0)  # a flag is not an index
-        self.assertEqual(keys.step_from_state({"step": "1"}, 4), 0)
-
-    def test_the_number_of_the_first_version_is_the_step_it_started_at(self):
-        self.assertEqual(keys.step_from_state({"press": "3"}, 4), 2)
-        self.assertEqual(keys.step_from_state({"press": "4"}, 2), 0)  # not in a list of two
-        self.assertEqual(keys.step_from_state({"press": "x"}, 4), 0)
-
-    def test_nothing_saved_starts_at_the_first_step(self):
-        self.assertEqual(keys.step_from_state({}, 3), 0)
-        self.assertEqual(keys.step_from_state(None, 3), 0)
-
     def test_the_first_run_list_is_two_steps_with_no_entry_and_no_time(self):
         self.assertEqual(keys.DEFAULT_ROWS, (("1", None, "00:00"), ("2", None, "00:00")))
 

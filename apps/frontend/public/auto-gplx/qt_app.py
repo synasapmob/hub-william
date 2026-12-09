@@ -30,7 +30,7 @@ from engine import InputUnavailable, KeysEngine
 from key_sequence import (
     DEFAULT_PRESS_DELAYS, DEFAULT_ROWS, DEFAULT_THEN, DEFAULT_THEN_DELAYS, DEFAULT_TIMER, ENTRY_CHOICES, ENTRY_DELAY, MAX_STEPS, SAY_EVERY,
     SHORTCUT_ABOUT, SHORTCUTS, KeyCycle, Phases, SpokenCount, Step, missing_spots, parse_clock, parse_delays, parse_key, rows_from_state,
-    spot_text, spot_users, state_from_rows, step_from_state, warning_text,
+    spot_text, spot_users, state_from_rows, warning_text,
 )
 
 WINDOWS = sys.platform == "win32"
@@ -44,11 +44,10 @@ SAVE_TEXT = "Save position"
 TAB_CLICK, TAB_KEYBOARD = 0, 1
 WIDTH = 460
 DELAYS_FIELD_WIDTH = 150
-SHORTCUT_NAME_WIDTH, SPOT_CHIP_WIDTH, COORDINATE_WIDTH = 44, 230, 72
+SHORTCUT_NAME_WIDTH, SPOT_CHIP_WIDTH, SPOT_ARROW_WIDTH, COORDINATE_WIDTH = 44, 196, 34, 72
 SPOT_WARNING_STYLE = "color: #b45309; font-size: 11px;"
 SECTION_STYLE = "font-weight: bold; margin-top: 6px;"
-STEP_NUMBER_WIDTH, STEP_KEY_WIDTH, STEP_ENTRY_WIDTH, STEP_TIME_WIDTH, STEP_REMOVE_WIDTH = 30, 56, 84, 70, 28
-CURRENT_STYLE = "QPushButton { font-weight: bold; background-color: #cfe3ff; border: 1px solid #6b9be6; }"
+STEP_KEY_WIDTH, STEP_ENTRY_WIDTH, STEP_TIME_WIDTH, STEP_REMOVE_WIDTH, STEP_GAP = 84, 104, 84, 28, 8
 REFRESH_WIDTH = 104
 STATE_SAVE_MS = 2000  # how often the app looks whether what it keeps for the next run has changed
 STOP_CHECK_MS = 100  # how often it looks whether the Esc watcher stopped the run
@@ -275,19 +274,14 @@ class SpotPopover(QFrame):
 
 
 class StepRow(QWidget):
-    """One row of the list of steps: its number (a click on it starts the keys there), its key, what it fires when it begins, and its time."""
+    """One row of the list of steps: its key, what it fires when it begins, its time, and the x that removes it."""
 
     changed = Signal()  # something in the row was edited
     removed = Signal(object)  # the x was pressed: this row
-    chosen = Signal(object)  # the number was pressed: this row
 
     def __init__(self, key, entry, clock):
         super().__init__()
 
-        self.number = QPushButton("1")
-        self.number.setFixedWidth(STEP_NUMBER_WIDTH)
-        self.number.setToolTip("Start the keys from this step")
-        self.number.clicked.connect(lambda: self.chosen.emit(self))
         self.key = field(key, STEP_KEY_WIDTH)
         self.key.setToolTip("The key this step presses: a letter, a number, an arrow (arrow-right), space, return or tab")
         self.entry = QComboBox()
@@ -310,9 +304,9 @@ class StepRow(QWidget):
         box = QHBoxLayout(self)
 
         box.setContentsMargins(0, 0, 0, 0)
-        box.setSpacing(6)
+        box.setSpacing(STEP_GAP)
 
-        for widget in (self.number, self.key, self.entry, self.time, self.remove):
+        for widget in (self.key, self.entry, self.time, self.remove):
             box.addWidget(widget)
 
         box.addStretch(1)
@@ -321,20 +315,14 @@ class StepRow(QWidget):
         """(key, entry, time): the key and the time as typed, the entry as an index of SHORTCUTS or None."""
         return self.key.text(), ENTRY_CHOICES[self.entry.currentIndex()], self.time.text()
 
-    def set_number(self, number, current):
-        self.number.setText(str(number))
-        self.number.setStyleSheet(CURRENT_STYLE if current else "")
-
     def set_inputs_enabled(self, enabled, removable):
-        for widget in (self.number, self.key, self.entry, self.time):
+        for widget in (self.key, self.entry, self.time):
             widget.setEnabled(enabled)
 
         self.remove.setEnabled(enabled and removable)
 
 
 class Window(QWidget):
-    step_shown = Signal(int)  # the engine's thread says the number moved on; the window shows it
-
     def __init__(self, sounds=None, mode=None):
         super().__init__()
 
@@ -346,7 +334,7 @@ class Window(QWidget):
         self.update_desktop()
 
         try:
-            self.system = make_system(self.mode, lambda: self.desktop, sounds, self.step_shown.emit)
+            self.system = make_system(self.mode, lambda: self.desktop, sounds, None)  # the list does not show the step under way
         except InputUnavailable as error:
             self.problem = f"Cannot send keys and clicks: {error}."
             self.system = None
@@ -362,7 +350,6 @@ class Window(QWidget):
         self.click_sound_on = False
         self.count_on = False
         self.step_rows = []  # the list of steps, a row each
-        self.current_step = 0  # the step the keys run in, or start from
         self.camera_kept = True  # the Mac app's Camera setting is not used here, but a state file carries it through
         self.spoken = SpokenCount(SAY_EVERY)  # lives as long as the app: only a change of the Press number starts it again
         self.refresh_requested = threading.Event()  # set by Refresh while the keys run; the run starts over when it sees it
@@ -371,7 +358,6 @@ class Window(QWidget):
         self.setWindowTitle(APP_TITLE)
         self.setFixedWidth(WIDTH)
         self.build()
-        self.step_shown.connect(self.show_current_step)
         self.apply_state(load_state(self.state_file))
 
         self.saved_text = json.dumps(self.collect_state(), sort_keys=True)  # what the file holds now: written over only when this changes
@@ -469,9 +455,9 @@ class Window(QWidget):
 
         # Steps
         self.steps_layout = QVBoxLayout()
-        self.steps_layout.setSpacing(4)
+        self.steps_layout.setSpacing(6)  # as far apart as the click spots below
         self.add_button = QPushButton("+ Add step")
-        self.add_button.setFixedWidth(STEP_NUMBER_WIDTH + STEP_KEY_WIDTH + 12 + 40)
+        self.add_button.setFixedWidth(STEP_KEY_WIDTH + STEP_ENTRY_WIDTH // 2)
         self.add_button.setToolTip("Add a step at the end of the list")
         self.add_button.clicked.connect(lambda: self.add_step())
 
@@ -479,8 +465,9 @@ class Window(QWidget):
         layout.addLayout(self.steps_layout)
         layout.addLayout(row(self.add_button))
 
-        # Click spots: a chip each, which opens its popover
+        # Click spots: a box each with its role and where it is, and a box beside it with an arrow; either opens the popover
         self.spot_chips = []
+        self.spot_arrows = []
         self.spot_warnings = []
         self.spot_warning_rows = []
         self.spot_popover = SpotPopover(self)
@@ -497,8 +484,15 @@ class Window(QWidget):
             chip.setStyleSheet("text-align: left; padding: 4px 10px;")
             chip.setToolTip(f"{name}: {SHORTCUT_ABOUT[index]}")
             chip.clicked.connect(lambda _checked=False, index=index: self.open_spot(index))
+
+            arrow = QPushButton("\u25be")  # the box of the arrow, apart from the one of the text
+
+            arrow.setFixedWidth(SPOT_ARROW_WIDTH)
+            arrow.setToolTip(f"{name}: where it clicks")
+            arrow.clicked.connect(lambda _checked=False, index=index: self.open_spot(index))
             warning.setStyleSheet(SPOT_WARNING_STYLE)
             self.spot_chips.append(chip)
+            self.spot_arrows.append(arrow)
             self.spot_warnings.append(warning)
 
             label = QLabel(name)
@@ -521,7 +515,7 @@ class Window(QWidget):
             block = QVBoxLayout()
 
             block.setSpacing(2)
-            block.addLayout(row(label, chip, spacing=8))
+            block.addLayout(row(label, chip, arrow, spacing=8))
             block.addWidget(warning_row)
             layout.addLayout(block)
 
@@ -587,7 +581,7 @@ class Window(QWidget):
         missing = dict(missing_spots(rows, self.shortcut_positions))
 
         for index, (chip, warning) in enumerate(zip(self.spot_chips, self.spot_warnings)):
-            chip.setText(f"{spot_text(index, self.shortcut_positions[index])}   \u25be")
+            chip.setText(spot_text(index, self.shortcut_positions[index]))
             warning.setText(warning_text(missing[index]) if index in missing else "")
             self.spot_warning_rows[index].setVisible(index in missing)
 
@@ -620,12 +614,8 @@ class Window(QWidget):
 
         self.step_rows = []
 
-        keep = self.current_step  # rows are put in one at a time: the step the keys start at must not be cut down to the short list meanwhile
-
         for key, entry, clock in rows:
             self.add_step((key, entry, clock), bulk=True)
-
-        self.current_step = keep
 
         self.refresh_steps()
         self.changed()
@@ -642,7 +632,6 @@ class Window(QWidget):
 
         step_row.changed.connect(self.changed)
         step_row.removed.connect(self.remove_step)
-        step_row.chosen.connect(self.choose_step)
         self.step_rows.append(step_row)
         self.steps_layout.addWidget(step_row)
 
@@ -661,31 +650,14 @@ class Window(QWidget):
         self.refresh_steps()
         self.changed()
 
-    def choose_step(self, step_row):
-        """A click on a number: the keys start from that step (not while they run)."""
-        if self.cancel is not None:
-            return
-
-        self.current_step = self.step_rows.index(step_row)
-
-        self.refresh_steps(False)
-
-    def show_current_step(self, index):
-        """The step under way, as the engine's thread tells it."""
-        self.current_step = int(index)
-
-        self.refresh_steps(False)
-
     def refresh_steps(self, resize=True, enabled=None):
-        """Number the rows, mark the one the keys are in, and allow only what the length of the list allows.
+        """Allow only what the length of the list and the run allow.
 
         `enabled` is given by whoever turns the inputs on or off (the run is not marked as begun or ended yet then).
         """
-        self.current_step = self.current_step if 0 <= self.current_step < len(self.step_rows) else 0
         running = (self.cancel is not None) if enabled is None else not enabled
 
-        for index, step_row in enumerate(self.step_rows):
-            step_row.set_number(index + 1, index == self.current_step)
+        for step_row in self.step_rows:
             step_row.set_inputs_enabled(not running, len(self.step_rows) > 1)
 
         self.add_button.setEnabled(not running and len(self.step_rows) < MAX_STEPS)
@@ -781,7 +753,7 @@ class Window(QWidget):
     def set_inputs_enabled(self, enabled):
         for control in (
             self.mode_control, self.time_field, *self.click_buttons, self.first_clicks_field, self.click_check, self.save_button,
-            *self.spot_chips, self.press_delays_field,
+            *self.spot_chips, *self.spot_arrows, self.press_delays_field,
             self.then_delays_field, self.count_check, self.tabs.tabBar(),
         ):
             control.setEnabled(enabled)
@@ -807,7 +779,6 @@ class Window(QWidget):
             },
             "keys": {
                 "steps": state_from_rows([step_row.values() for step_row in self.step_rows]),
-                "step": self.current_step,
                 "press_delays": self.press_delays_field.text(),
                 "then_delays": self.then_delays_field.text(),
                 "positions": [listed(position) for position in self.shortcut_positions],
@@ -866,10 +837,6 @@ class Window(QWidget):
         rows = rows_from_state(keyboard)  # also reads a file of the first version, with its four numbers and times (its "then" key is no longer read)
 
         self.set_rows(rows)
-
-        self.current_step = step_from_state(keyboard, len(rows))
-
-        self.refresh_steps(False)
 
         self.count_check.setChecked(as_bool(keyboard.get("count"), False))
         self.count_on = self.count_check.isChecked()
@@ -1089,8 +1056,7 @@ class Window(QWidget):
         steps = self.current_steps()
         cycle = KeyCycle(
             steps, parse_delays(self.press_delays_field.text()), parse_key(DEFAULT_THEN), parse_delays(self.then_delays_field.text()),  # the other key is the right arrow
-            self.current_step,
-        )
+        )  # it always starts at the first step, the one on top
         phases = Phases(steps)
 
         self.update_desktop()
@@ -1113,10 +1079,6 @@ class Window(QWidget):
 
     def refresh_clicked(self):
         """Start over without typing anything again: back to the first step, the count from one, the time of the step from 0 s."""
-        self.current_step = 0
-
-        self.refresh_steps(False)
-
         if self.cancel is None:  # the keys are stopped: nothing runs, and a run starts from zero anyway
             self.spoken.restart()
             self.refresh_keys_start()

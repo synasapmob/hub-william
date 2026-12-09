@@ -225,8 +225,7 @@ class WindowTest(unittest.TestCase):
     def test_the_chips_say_the_role_of_each_shortcut_and_that_no_spot_is_set(self):
         window = self.window
 
-        self.assertEqual([chip.text().replace("   \u25be", "") for chip in window.spot_chips],
-                         ["next step   not set", "click   not set", "click   not set"])
+        self.assertEqual([chip.text() for chip in window.spot_chips], ["next step   not set", "click   not set", "click   not set"])
         self.assertEqual(window.spot_chips[0].toolTip(), "Alt+/: Clicks its spot, then goes on to the next step")
 
     def test_a_click_on_a_chip_opens_the_popover_for_that_shortcut(self):
@@ -241,6 +240,35 @@ class WindowTest(unittest.TestCase):
         self.assertEqual((popover.title.text(), popover.about.text()), ("Alt+.", "Clicks its spot"))
         self.assertEqual((popover.x_field.text(), popover.y_field.text()), ("", ""))
         self.assertEqual(popover.users.text(), "Used by: no step")
+
+    def test_the_arrow_has_a_box_of_its_own_beside_the_text_and_opens_the_same_popover(self):
+        window = self.window
+
+        self.assertEqual([arrow.text() for arrow in window.spot_arrows], ["\u25be"] * 3)
+        self.assertTrue(all("\u25be" not in chip.text() for chip in window.spot_chips))  # the text box has no arrow in it
+
+        window.spot_arrows[2].click()
+        self.pump(0.2)
+
+        self.assertTrue(window.spot_popover.isVisible())
+        self.assertEqual(window.spot_popover.title.text(), "Alt+,")
+
+        window.spot_popover.close()
+        window.spot_chips[1].click()
+        self.pump(0.2)
+
+        self.assertEqual(window.spot_popover.title.text(), "Alt+.")  # the box of the text opens it too
+
+    def test_the_arrow_boxes_are_not_pressed_while_the_keys_run(self):
+        window = self.window
+
+        window.set_inputs_enabled(False)
+
+        self.assertFalse(any(arrow.isEnabled() for arrow in window.spot_arrows))
+
+        window.set_inputs_enabled(True)
+
+        self.assertTrue(all(arrow.isEnabled() for arrow in window.spot_arrows))
 
     def test_the_popover_says_who_uses_the_spot(self):
         window = self.window
@@ -485,15 +513,13 @@ class WindowTest(unittest.TestCase):
     def test_the_keys_run_the_steps_and_the_list_moves_on_by_itself(self):
         window = self.window
 
-        self.run_keys(2.9)  # the engine's own delay of 1 s, then "1" and "Right"; step 1 is left 2 s after the first look
+        self.run_keys(4.0)  # the engine's own delay of 1 s, then "1" and "Right"; step 1 is left 2 s after the first look, and step 2 presses "2"
 
         keys = [key for key, _alt in self.new("key")]
 
         self.assertEqual(keys[:2], ["1", "Right"])
         self.assertIn(list(ENTRY_SPOT), self.new("click"))  # the entry of step 1, Alt+, : a second after it began
-        self.assertEqual(window.current_step, 1)  # Alt+/ went on to step 2 at about 3 s from Start
-        self.assertIn("bold", window.step_rows[1].number.styleSheet())  # and its number is the one marked
-        self.assertEqual(window.step_rows[0].number.styleSheet(), "")
+        self.assertIn("2", keys)  # Alt+/ went on to step 2 at about 3 s from Start
         self.assertEqual(window.keys_button.text(), "Cancel (ESC)")
         self.assertFalse(window.step_rows[0].key.isEnabled())  # the list is not edited while it runs
         self.assertFalse(window.add_button.isEnabled())
@@ -517,28 +543,19 @@ class WindowTest(unittest.TestCase):
 
         engine_keys = [(key, alt) for key, alt in self.new("key") if key not in ("Alt_L", "slash")]
 
-        self.assertEqual(window.current_step, 1)
+        self.assertIn("2", [key for key, _alt in engine_keys])  # the round began again with the key of step 2
         self.assertIn(list(SPOT), self.new("click"))  # Alt+/ clicked the spot saved for it
         self.assertFalse(any(alt for _key, alt in engine_keys))
 
         window.keys_button.click()
 
-    def test_the_keys_start_at_the_step_that_was_chosen_by_a_click_on_its_number(self):
+    def test_the_keys_always_start_at_the_step_on_top(self):
         window = self.window
 
-        window.set_rows(self.ROWS)
-        window.step_rows[2].number.click()
+        self.run_keys(1.5, rows=[("b", None, "00:00"), ("1", None, "00:00")])
 
-        self.assertEqual(window.current_step, 2)
-        self.assertIn("bold", window.step_rows[2].number.styleSheet())
-
-        self.run_keys(1.5, rows=self.ROWS)
-
-        self.assertEqual([key for key, _alt in self.new("key")][:2], ["3", "Right"])
-
-        window.step_rows[0].number.click()  # not while they run
-
-        self.assertEqual(window.current_step, 2)
+        self.assertEqual([key for key, _alt in self.new("key")][:2], ["b", "Right"])
+        self.assertFalse(hasattr(window.step_rows[0], "number"))  # a step is not chosen: the first of the list is where it starts
 
         window.keys_button.click()
 
@@ -563,26 +580,28 @@ class WindowTest(unittest.TestCase):
     def test_refresh_while_the_keys_run_goes_back_to_the_first_step(self):
         window = self.window
 
-        window.set_rows(self.ROWS)
-        window.step_rows[2].number.click()
-        self.run_keys(1.5, rows=self.ROWS)
-        window.refresh_button.click()
-        self.pump(0.5)
+        self.run_keys(4.2, rows=self.ROWS)  # step 2 is under way by now: its key, 2, is what is pressed
 
-        self.assertEqual(window.current_step, 0)
+        self.assertIn("2", [key for key, _alt in self.new("key")])
+
+        before = len(self.new("key"))
+
+        window.refresh_button.click()
+        self.pump(1.5)
+
+        after = [key for key, _alt in self.new("key")][before:]
+
+        self.assertEqual(after[:1], ["1"])  # the round begins again with the key of the first step
 
         window.keys_button.click()
 
-    def test_refresh_when_stopped_goes_back_to_the_first_step_and_the_count_from_one(self):
+    def test_refresh_when_stopped_starts_the_count_from_one_again(self):
         window = self.window
 
         window.set_rows(self.ROWS)
-        window.step_rows[3].number.click()
         window.spoken.pressed(3)
         window.spoken.pressed(3)
         window.refresh_button.click()
-
-        self.assertEqual(window.current_step, 0)
 
         snapshot = window.spoken.snapshot()
 
@@ -590,12 +609,15 @@ class WindowTest(unittest.TestCase):
 
     # ----- the list of steps
 
-    def test_a_first_run_has_two_steps_with_their_numbers(self):
+    def test_a_first_run_has_two_steps(self):
         window = self.window
 
         self.assertEqual([step_row.values() for step_row in window.step_rows], [("1", None, "00:00"), ("2", None, "00:00")])
-        self.assertEqual([step_row.number.text() for step_row in window.step_rows], ["1", "2"])
-        self.assertEqual(window.current_step, 0)
+
+    def test_the_rows_are_as_far_apart_as_the_click_spots(self):
+        window = self.window
+
+        self.assertEqual(window.steps_layout.spacing(), window.tabs.widget(1).layout().spacing())
 
     def test_add_puts_a_step_at_the_end_with_the_next_number_as_its_key(self):
         window = self.window
@@ -610,7 +632,6 @@ class WindowTest(unittest.TestCase):
         self.pump(0.4)  # the layout takes its new size when the events are handled
 
         self.assertEqual([step_row.key.text() for step_row in window.step_rows], ["1", "2", "3", "4"])
-        self.assertEqual([step_row.number.text() for step_row in window.step_rows], ["1", "2", "3", "4"])
         self.assertGreater(window.height(), height)  # the window grows with the list
 
     def test_changing_tab_makes_the_window_the_size_of_the_tab(self):
@@ -637,7 +658,6 @@ class WindowTest(unittest.TestCase):
         window.step_rows[1].remove.click()
 
         self.assertEqual([step_row.values() for step_row in window.step_rows], [("a", None, "00:00"), ("c", 2, "00:09")])
-        self.assertEqual([step_row.number.text() for step_row in window.step_rows], ["1", "2"])
 
     def test_a_row_taken_out_is_hidden_at_once_and_not_left_drawn_until_it_is_deleted(self):
         window = self.window
@@ -687,14 +707,6 @@ class WindowTest(unittest.TestCase):
         self.assertEqual(len(window.step_rows), self.module.MAX_STEPS)
         self.assertFalse(window.add_button.isEnabled())
 
-    def test_removing_the_step_the_keys_start_at_moves_the_start_into_the_list(self):
-        window = self.window
-
-        window.set_rows(self.ROWS)
-        window.step_rows[3].number.click()
-        window.remove_step(window.step_rows[3])
-
-        self.assertLess(window.current_step, len(window.step_rows))
 
     def test_a_field_that_is_not_accepted_stops_the_start_and_says_which(self):
         window = self.window
@@ -743,7 +755,6 @@ class WindowTest(unittest.TestCase):
         window.tabs.setCurrentIndex(1)
         window.press_delays_field.setText("0.4, 0.6")
         window.set_rows([("a", 1, "01:30"), ("space", None, "00:00"), ("2", 2, "00:07")])
-        window.step_rows[1].number.click()
         window.shortcut_positions[0] = (11, 22)
         window.count_check.setChecked(True)
         window.mode_control.setCurrentIndex(1)  # Always; its change brings that mode's default time
@@ -759,7 +770,7 @@ class WindowTest(unittest.TestCase):
         self.assertEqual(state["keys"]["positions"][0], [11, 22])
         self.assertEqual(state["keys"]["steps"], [{"key": "a", "entry": 1, "time": "01:30"}, {"key": "space", "entry": None, "time": "00:00"},
                                                   {"key": "2", "entry": 2, "time": "00:07"}])
-        self.assertEqual(state["keys"]["step"], 1)
+        self.assertNotIn("step", state["keys"])  # a run always starts at the step on top, so there is no step to keep
         self.assertNotIn("phase_timers", state["keys"])
         self.assertNotIn("press", state["keys"])
         self.assertNotIn("then", state["keys"])  # the other key is the right arrow and is not kept
@@ -769,7 +780,6 @@ class WindowTest(unittest.TestCase):
         self.assertEqual(again.tabs.currentIndex(), 1)
         self.assertEqual(again.press_delays_field.text(), "0.4, 0.6")
         self.assertEqual([step_row.values() for step_row in again.step_rows], [("a", 1, "01:30"), ("space", None, "00:00"), ("2", 2, "00:07")])
-        self.assertEqual(again.current_step, 1)
         self.assertEqual(again.shortcut_positions[0], (11, 22))
         self.assertTrue(again.count_check.isChecked())
         self.assertEqual(again.mode_control.currentIndex(), 1)
@@ -785,7 +795,6 @@ class WindowTest(unittest.TestCase):
 
         self.assertEqual([step_row.values() for step_row in window.step_rows],
                          [("1", 2, "00:10"), ("2", 1, "00:05"), ("3", 1, "00:00"), ("4", 1, "00:20")])
-        self.assertEqual(window.current_step, 2)  # the number it was at
         self.assertEqual(window.press_delays_field.text(), "0.4, 0.6")
 
     def test_the_other_key_of_an_old_settings_file_is_not_read_and_the_right_arrow_is_pressed(self):
@@ -810,7 +819,6 @@ class WindowTest(unittest.TestCase):
         window = self.make_window()
 
         self.assertEqual([step_row.values() for step_row in window.step_rows], [("1", None, "00:00"), ("2", None, "00:00")])
-        self.assertEqual(window.current_step, 0)
         self.assertEqual(window.time_field.text(), "00:00:10")
         self.assertEqual(window.shortcut_positions, [None, None, None])
 
