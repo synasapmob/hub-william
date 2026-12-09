@@ -69,7 +69,7 @@ step "Downloading the source from $SITE_URL"
 rm -rf "$SOURCE_DIR"
 mkdir -p "$SOURCE_DIR"
 
-for file in autogplx.py app_state.py key_sequence.py screen_ocr.py screen_region.py setup.py requirements.txt; do
+for file in autogplx.py app_state.py engine.py key_sequence.py screen_ocr.py screen_region.py setup.py requirements.txt; do
   curl -fsSL "$SITE_URL/auto-gplx/$file" -o "$SOURCE_DIR/$file" || fail "Could not download $SITE_URL/auto-gplx/$file"
 done
 

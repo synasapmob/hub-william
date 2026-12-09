@@ -1,0 +1,117 @@
+"""The loop that runs the keys, with nothing of any operating system in it.
+
+It talks to the system through the `system` object it is given, so the same loop runs on every system, and is tested
+with a clock that is not real. `system` has these methods (all of them may be called from the thread that runs the loop):
+
+    now()                    seconds, from any starting point, only ever growing
+    wait(cancel, seconds)    sleep up to `seconds`; True when `cancel` was set before that
+    press_key(name)          press and release a key by its name ("1", "right", "space"...) in the app in front
+    click(x, y)              click there, with no modifier key
+    shortcuts_down()         for each of SHORTCUTS, whether it is held now: its key with the modifier, and no other
+    modifier_down()          whether the modifier of the shortcuts (Option, Alt) is held
+    ping()                   the sound of a command that fired by itself
+    say(words)               say the words aloud
+    show_number(number)      the number of the number key changed: show it
+"""
+from key_sequence import KEY_NAMES, MIN_NUMBER, SHORTCUTS, fired, number_words
+
+START_DELAY = 1.0  # seconds for the app that gets the keys to come to the front before the first one is pressed
+POLL = 0.01  # seconds between two looks for the shortcuts
+MODIFIER_WAIT = 0.6  # the most a click waits for the modifier to come up, so that it is not a modified click
+
+
+class KeysEngine:
+    """Round and round: each key waits its own delay, picked at random from its list, and is then pressed.
+
+    A delay counts from the moment it is that key's turn, so the delay of one key never adds to the next one's.
+    The shortcuts, looked for all the while, each click the spot saved for them (when there is one) and leave the round
+    as it is; the first also moves to the next number and starts the round again with the number key. They also fire by
+    themselves, by the number of the number key (`phases`): its entry command a second after the number begins, and the
+    first shortcut when the time of the number is up. That is told by a sound, and keys pressed by hand are not.
+    """
+
+    def __init__(self, system, cycle, positions, phases, spoken, refresh, count_on, start_delay=START_DELAY):
+        self.system = system
+        self.cycle = cycle
+        self.positions = positions  # one spot (x, y) or None for each of SHORTCUTS
+        self.phases = phases
+        self.spoken = spoken  # the count, which lives longer than a run
+        self.refresh = refresh  # an Event: set when Refresh was pressed
+        self.count_on = count_on  # a function: is the count to be said
+        self.start_delay = start_delay
+
+    def run(self, cancel):
+        system, cycle = self.system, self.cycle
+
+        if system.wait(cancel, self.start_delay):
+            return
+
+        was_down = system.shortcuts_down()
+
+        while True:
+            code, delay = cycle.upcoming()
+            deadline = system.now() + delay
+            restart = False
+
+            while not restart and system.now() < deadline:
+                if system.wait(cancel, min(POLL, max(deadline - system.now(), 0))):
+                    return
+
+                down = system.shortcuts_down()
+                triggered = fired(down, was_down)
+                by_phase = self.phases.due(cycle.number, system.now())
+
+                if by_phase:
+                    triggered = list(dict.fromkeys(triggered + by_phase))  # a shortcut pressed by hand as it fires is not run twice
+
+                    system.ping()
+
+                for index in triggered:
+                    if not self.press_shortcut(index, cancel):
+                        return
+
+                    restart = restart or SHORTCUTS[index][2]
+
+                was_down = down
+
+                if self.refresh.is_set():  # Refresh: the round and the numbers begin again, the times from zero
+                    self.refresh.clear()
+
+                    cycle.number = MIN_NUMBER
+                    cycle.then_next = False
+                    restart = True
+
+                    self.phases.restart()
+                    self.spoken.restart()
+                    system.show_number(MIN_NUMBER)
+
+            if not restart:
+                system.press_key(KEY_NAMES[code])
+
+                if cycle.pressed():  # the other key: counted every time, said now and then
+                    count = self.spoken.pressed(cycle.number)
+
+                    if count is not None and self.count_on():
+                        system.say(number_words(count))
+
+    def press_shortcut(self, index, cancel):
+        """Click the spot saved for a shortcut once the modifier is up (so it is no modified click).
+
+        The shortcut that moves on then shows the next number. False when the run was cancelled while waiting.
+        """
+        system = self.system
+        position = self.positions[index]
+
+        if position is not None:
+            deadline = system.now() + MODIFIER_WAIT
+
+            while system.modifier_down() and system.now() < deadline:
+                if system.wait(cancel, POLL):
+                    return False
+
+            system.click(*position)
+
+        if SHORTCUTS[index][2]:
+            system.show_number(self.cycle.advance())  # a new number: the count, which belongs to the number, starts again by itself
+
+        return True

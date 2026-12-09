@@ -81,6 +81,7 @@ from Quartz import (
 )
 
 from app_state import as_bool, as_int, as_position, as_text, load_state, state_path, write_state
+from engine import KeysEngine
 from key_sequence import (
     DEFAULT_PRESS,
     DEFAULT_PRESS_DELAYS,
@@ -89,6 +90,7 @@ from key_sequence import (
     DEFAULT_TIMER,
     ENTRY,
     ENTRY_DELAY,
+    KEY_CODES,
     MAX_NUMBER,
     MIN_NUMBER,
     SAY_EVERY,
@@ -96,8 +98,6 @@ from key_sequence import (
     KeyCycle,
     Phases,
     SpokenCount,
-    fired,
-    number_words,
     parse_clock,
     parse_delays,
     parse_key,
@@ -138,14 +138,11 @@ OCR_BLOCKED_TEXT = "Stop the run to choose a region"
 START_KEYS_TEXT = "Start keys"
 REFRESH_TEXT = "Refresh"
 REFRESH_WIDTH = 104
-KEYS_START_DELAY = 1.0  # seconds for the app that gets the keys to come to the front once this window steps aside
 KEY_GAP = 0.02  # between a key going down and coming up
 KEY_FIELD_WIDTH, DELAYS_FIELD_WIDTH = 104, 136
 PHASE_FIELD_WIDTH, PHASE_FIELD_GAP = 56, 8  # four of them side by side are as wide as the two fields above (248)
 PREFERRED_VOICES = ("Samantha", "Daniel", "Karen", "Moira", "Tessa")  # plain English voices, in the order tried
 STATE_SAVE_SECONDS = 2.0  # how often the app looks whether what it keeps for the next run has changed
-KEYS_POLL = 0.01  # seconds between two looks for the shortcuts while the keys run
-MODIFIERS_RELEASE_WAIT = 0.6  # the most a shortcut's click waits for Option to come up, so it is no Option-click
 WIDTH = 440
 CONTENT_WIDTH = WIDTH - 64
 TOP_INSET = 30
@@ -274,6 +271,47 @@ def press_key(code, gap=KEY_GAP):
         CGEventSetFlags(event, 0)  # a modifier the person holds must not turn the key into a shortcut
         CGEventPost(kCGHIDEventTap, event)
         time.sleep(gap)
+
+
+class MacSystem:
+    """What the keys engine (engine.py) asks of macOS: the keys and clicks, the keys held, and the sounds."""
+
+    def __init__(self, controller):
+        self.controller = controller
+
+    now = staticmethod(time.monotonic)
+
+    @staticmethod
+    def wait(cancel, seconds):
+        return cancel.wait(seconds)
+
+    @staticmethod
+    def press_key(name):
+        press_key(KEY_CODES[name])
+
+    @staticmethod
+    def click(x, y):
+        force_click(x, y, 1, flags=0)  # no flag: a click made while Option is still down would be an Option-click
+
+    @staticmethod
+    def shortcuts_down():
+        return shortcuts_down()
+
+    @staticmethod
+    def modifier_down():
+        return option_down()
+
+    def on_main(self, selector, argument=None):
+        self.controller.performSelectorOnMainThread_withObject_waitUntilDone_(selector, argument, False)
+
+    def ping(self):
+        self.on_main("playClick:")
+
+    def say(self, words):
+        self.on_main("sayCount:", words)
+
+    def show_number(self, number):
+        self.on_main("showNumber:", number)
 
 
 def parse_number(text):
@@ -1260,91 +1298,10 @@ class AutoGPLX(NSObject):
         NSApplication.sharedApplication().hide_(None)  # the keys go to the app that comes to the front, not to this one
         phases = Phases([parse_clock(field.stringValue()) for field in self.phase_timer_fields])
 
-        threading.Thread(target=self.run_keys, args=(cycle, list(self.shortcut_positions), phases, self.cancel), daemon=True).start()
+        keys = KeysEngine(MacSystem(self), cycle, list(self.shortcut_positions), phases, self.spoken, self.refresh_requested, lambda: self.count_on)
+
+        threading.Thread(target=keys.run, args=(self.cancel,), daemon=True).start()
         threading.Thread(target=self.watch_escape, args=(self.cancel,), daemon=True).start()
-
-    @objc.python_method
-    def run_keys(self, cycle, positions, phases, cancel):
-        """Round and round: each key waits its own delay, picked at random from its list, and is then pressed.
-
-        A delay counts from the moment it is that key's turn, so the delay of one key never adds to the next one's.
-        The shortcuts (Option with /, . or ,), looked for all the while, each click the spot saved for
-        them (when there is one) and leave the round as it is; the first also moves to the next number and starts
-        the round again with the number key. They also fire by themselves, by the number of the number key
-        (`phases`): its entry command a second after the number begins, and Opt+/ when the time of the number is up.
-        That is told by a click sound, and keys pressed by hand are not.
-        """
-        if cancel.wait(KEYS_START_DELAY):
-            return
-
-        was_down = shortcuts_down()
-
-        while True:
-            code, delay = cycle.upcoming()
-            deadline = time.time() + delay
-            restart = False
-
-            while not restart and time.time() < deadline:
-                if cancel.wait(min(KEYS_POLL, max(deadline - time.time(), 0))):
-                    return
-
-                down = shortcuts_down()
-                triggered = fired(down, was_down)
-                by_phase = phases.due(cycle.number, time.time())
-
-                if by_phase:
-                    triggered = list(dict.fromkeys(triggered + by_phase))  # a shortcut pressed by hand as it fires is not run twice
-                    self.performSelectorOnMainThread_withObject_waitUntilDone_("playClick:", None, False)
-
-                for index in triggered:
-                    if not self.press_shortcut(index, cycle, positions[index], cancel):
-                        return
-
-                    restart = restart or SHORTCUTS[index][2]
-
-                was_down = down
-
-                if self.refresh_requested.is_set():  # Refresh: the round and the numbers begin again, the times from zero
-                    self.refresh_requested.clear()
-
-                    cycle.number = MIN_NUMBER
-                    cycle.then_next = False
-                    restart = True
-
-                    phases.restart()
-                    self.spoken.restart()
-                    self.performSelectorOnMainThread_withObject_waitUntilDone_("showNumber:", MIN_NUMBER, False)
-
-            if not restart:
-                press_key(code)
-
-                if cycle.pressed():  # the other key: counted every time, said now and then
-                    count = self.spoken.pressed(cycle.number)
-
-                    if count is not None and self.count_on:
-                        self.performSelectorOnMainThread_withObject_waitUntilDone_("sayCount:", number_words(count), False)
-
-    @objc.python_method
-    def press_shortcut(self, index, cycle, position, cancel):
-        """Click the spot saved for a shortcut once Option is up (so it is no Option-click).
-
-        The shortcut that moves on then shows the next number. False when the run was cancelled while waiting.
-        """
-        if position is not None:
-            deadline = time.time() + MODIFIERS_RELEASE_WAIT
-
-            while option_down() and time.time() < deadline:
-                if cancel.wait(KEYS_POLL):
-                    return False
-
-            force_click(*position, 1, flags=0)
-
-        if SHORTCUTS[index][2]:
-            number = cycle.advance()  # a new number: the count, which belongs to the number, starts again by itself
-
-            self.performSelectorOnMainThread_withObject_waitUntilDone_("showNumber:", number, False)
-
-        return True
 
     def showNumber_(self, number):
         self.press_key_field.setStringValue_(str(int(number)))  # the window is hidden now, and shows it again when the run ends

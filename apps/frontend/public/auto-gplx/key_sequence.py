@@ -22,6 +22,8 @@ KEY_CODES = {  # macOS virtual key codes (kVK_*): the number row of an ANSI keyb
     "space": 49, "return": 36, "tab": 48,
 }
 KEY_ALIASES = {"enter": "return"}
+KEY_NAMES = {code: name for name, code in KEY_CODES.items()}  # the name of a key, which a system turns into its own code
+SHORTCUT_KEYS = ("slash", "period", "comma")  # the key of each of SHORTCUTS, in the same order, by the names the systems know
 NUMBER_CODES = {number: KEY_CODES[str(number)] for number in range(MIN_NUMBER, MAX_NUMBER + 1)}
 
 

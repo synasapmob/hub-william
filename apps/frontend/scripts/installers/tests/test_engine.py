@@ -1,0 +1,374 @@
+"""Tests for the loop that runs the keys (engine.py), with a clock that is not real: every scenario runs at once.
+
+Nothing of an operating system is in the loop, so these are the same tests on every system.
+"""
+
+from pathlib import Path
+import random
+import sys
+import threading
+import unittest
+
+SOURCE = Path(__file__).resolve().parents[3] / "public" / "auto-gplx"
+
+sys.path.insert(0, str(SOURCE))
+
+import engine  # noqa: E402
+import key_sequence as keys  # noqa: E402
+
+A, B, C = (100, 110), (200, 210), (300, 310)  # the spots of Opt+/, Opt+. and Opt+,
+
+
+class FakeSystem:
+    """A system with a clock of its own: waiting moves the clock, and nothing really sleeps."""
+
+    def __init__(self, stop_at, held=(), modifier=(), refresh_at=None, refresh=None):
+        self.time = 0.0
+        self.stop_at = stop_at
+        self.held = held  # [(shortcut index, from, to)]: a shortcut held by hand
+        self.modifier = modifier  # [(from, to)]: the modifier held
+        self.refresh_at = refresh_at
+        self.refresh = refresh
+        self.log = []
+
+    def now(self):
+        return self.time
+
+    def wait(self, cancel, seconds):
+        if cancel.is_set():
+            return True
+
+        if self.time + seconds >= self.stop_at:
+            self.time = self.stop_at
+            cancel.set()
+
+            return True
+
+        self.time += seconds
+
+        if self.refresh_at is not None and self.time >= self.refresh_at:
+            self.refresh_at = None
+
+            self.refresh.set()
+
+        return False
+
+    def note(self, kind, what=None):
+        self.log.append((round(self.time, 2), kind, what))
+
+    def press_key(self, name):
+        self.note("key", name)
+
+    def click(self, x, y):
+        self.note("click", (x, y))
+
+    def shortcuts_down(self):
+        return [any(i == index and start <= self.time < end for index, start, end in self.held) for i in range(3)]
+
+    def modifier_down(self):
+        return any(start <= self.time < end for start, end in self.modifier)
+
+    def ping(self):
+        self.note("ping")
+
+    def say(self, words):
+        self.note("say", words)
+
+    def show_number(self, number):
+        self.note("number", number)
+
+
+def run(stop_at, number=1, press=(0.3,), then=(0.6,), timers=(0, 0, 0, 0), positions=(A, B, C), count=False,
+        say_every=(1,), spoken=None, start_delay=0.0, **options):
+    """Run the loop until `stop_at` seconds. Returns (what the system saw, the Press number at the end)."""
+    refresh = threading.Event()
+    system = FakeSystem(stop_at, refresh=refresh, **options)
+    cycle = keys.KeyCycle(number, list(press), keys.KEY_CODES["right"], list(then))
+    spoken = spoken or keys.SpokenCount(say_every)
+    the_engine = engine.KeysEngine(system, cycle, list(positions), keys.Phases(list(timers)), spoken, refresh,
+                                   lambda: count, start_delay)
+
+    the_engine.run(threading.Event())
+
+    return system.log, cycle.number
+
+
+def of(log, kind):
+    return [(time, what) for time, k, what in log if k == kind]
+
+
+class KeyLoopTest(unittest.TestCase):
+    def test_the_keys_alternate_each_after_its_own_delay(self):
+        log, _number = run(2.0, press=(0.3,), then=(0.6,))
+
+        self.assertEqual(of(log, "key"), [(0.3, "1"), (0.9, "right"), (1.2, "1"), (1.8, "right")])
+
+    def test_the_delay_of_one_key_does_not_add_to_the_next(self):
+        log, _number = run(2.0, press=(1.0,), then=(2.0,))
+        presses = of(log, "key")
+
+        self.assertEqual(presses[:2], [(1.0, "1")])  # only one key by 2.0 s: 1.0 + 2.0 = 3.0 is where the second is
+        self.assertEqual(run(3.2, press=(1.0,), then=(2.0,))[0][:2], [(1.0, "key", "1"), (3.0, "key", "right")])
+
+    def test_each_key_waits_a_delay_from_its_own_list(self):
+        log, _number = run(60.0, press=(0.2, 0.3, 0.4), then=(0.5, 0.6, 0.7))
+        stamps = [time for time, _kind, _what in log if _kind == "key"]
+        names = [what for _time, kind, what in log if kind == "key"]
+        gaps = [round(b - a, 1) for a, b in zip(stamps, stamps[1:])]
+        before_then = [gap for gap, name in zip(gaps, names[1:]) if name == "right"]
+        before_press = [gap for gap, name in zip(gaps, names[1:]) if name == "1"]
+
+        self.assertTrue(set(before_then) <= {0.5, 0.6, 0.7})
+        self.assertTrue(set(before_press) <= {0.2, 0.3, 0.4})
+
+    def test_the_first_key_waits_for_the_start_delay_too(self):
+        log, _number = run(2.0, press=(0.3,), then=(0.6,), start_delay=1.0)
+
+        self.assertEqual(of(log, "key")[0], (1.3, "1"))
+
+    def test_cancelled_during_the_start_delay_nothing_is_pressed(self):
+        log, _number = run(0.5, start_delay=1.0)
+
+        self.assertEqual(log, [])
+
+    def test_a_key_that_is_not_a_digit_is_pressed_by_its_name(self):
+        refresh = threading.Event()
+        system = FakeSystem(1.5, refresh=refresh)
+        cycle = keys.KeyCycle(3, [0.3], keys.parse_key("space"), [0.3])
+
+        engine.KeysEngine(system, cycle, [A, B, C], keys.Phases([0] * 4), keys.SpokenCount([1]), refresh, lambda: False, 0.0).run(threading.Event())
+
+        self.assertEqual(of(system.log, "key")[:2], [(0.3, "3"), (0.6, "space")])
+
+
+class ShortcutTest(unittest.TestCase):
+    def test_opt_slash_by_hand_clicks_its_spot_and_goes_to_the_next_number_and_begins_the_round_again(self):
+        log, number = run(3.0, held=[(0, 1.0, 1.05)])
+
+        self.assertEqual(of(log, "click"), [(1.0, A)])
+        self.assertEqual(of(log, "number"), [(1.0, 2)])
+        self.assertEqual(number, 2)
+        self.assertEqual(of(log, "key")[:3], [(0.3, "1"), (0.9, "right"), (1.3, "2")])  # the number key, after its own delay
+
+    def test_the_other_two_click_and_leave_the_round_as_it_is(self):
+        plain = of(run(3.0)[0], "key")
+
+        for index, spot in ((1, B), (2, C)):
+            log, number = run(3.0, held=[(index, 1.0, 1.05)])
+
+            self.assertEqual(of(log, "click"), [(1.0, spot)])
+            self.assertEqual(of(log, "number"), [])
+            self.assertEqual(number, 1)
+            self.assertEqual(of(log, "key"), plain)  # not a key later or sooner
+
+    def test_with_no_spot_saved_opt_slash_moves_the_number_and_the_others_do_nothing(self):
+        log, number = run(3.0, held=[(0, 1.0, 1.05)], positions=(None, None, None))
+
+        self.assertEqual(of(log, "click"), [])
+        self.assertEqual(number, 2)
+
+        log, number = run(3.0, held=[(1, 1.0, 1.05), (2, 1.5, 1.55)], positions=(None, None, None))
+
+        self.assertEqual((of(log, "click"), number), ([], 1))
+
+    def test_a_shortcut_held_for_a_long_time_clicks_once(self):
+        log, _number = run(3.0, held=[(1, 1.0, 2.0)])
+
+        self.assertEqual(of(log, "click"), [(1.0, B)])
+
+    def test_the_click_waits_for_the_modifier_to_come_up(self):
+        log, _number = run(3.0, held=[(1, 0.5, 0.55)], modifier=[(0.45, 1.0)])
+
+        self.assertEqual(of(log, "click"), [(1.0, B)])
+
+    def test_but_not_for_longer_than_the_limit(self):
+        log, _number = run(3.0, held=[(1, 0.5, 0.55)], modifier=[(0.45, 50.0)])
+
+        self.assertEqual(of(log, "click"), [(1.1, B)])  # 0.5 + MODIFIER_WAIT
+
+    def test_cancelled_while_waiting_for_the_modifier_nothing_is_clicked(self):
+        log, _number = run(0.8, held=[(1, 0.5, 0.55)], modifier=[(0.45, 50.0)])
+
+        self.assertEqual(of(log, "click"), [])
+
+    def test_by_hand_there_is_no_sound(self):
+        log, _number = run(3.0, held=[(0, 1.0, 1.05), (1, 1.5, 1.55)])
+
+        self.assertEqual(of(log, "ping"), [])
+
+    def test_two_shortcuts_together_both_run_in_order(self):
+        log, _number = run(2.0, held=[(1, 1.0, 1.05), (2, 1.0, 1.05)])
+
+        self.assertEqual(of(log, "click"), [(1.0, B), (1.0, C)])
+
+
+class PhasesTest(unittest.TestCase):
+    TIMERS = (3, 2, 2, 2)
+
+    def test_the_example_each_entry_a_second_after_its_number_begins_and_opt_slash_when_its_time_is_up(self):
+        log, number = run(11.0, number=1, timers=self.TIMERS, start_delay=0.05)
+        clicks = of(log, "click")
+
+        self.assertEqual(
+            [(round(time), spot) for time, spot in clicks],
+            [(1, C), (3, A), (4, B), (5, A), (6, B), (7, A), (8, B), (9, A), (10, C)],
+        )
+        self.assertEqual(number, 1)  # 4 was followed by 1
+
+    def test_the_gaps_between_opt_slash_are_the_times_of_the_numbers(self):
+        log, _number = run(11.0, number=1, timers=self.TIMERS, start_delay=0.05)
+        advances = [time for time, spot in of(log, "click") if spot == A]
+
+        self.assertEqual([round(b - a, 1) for a, b in zip(advances, advances[1:])], [2.0, 2.0, 2.0])
+
+    def test_each_automatic_click_has_a_sound_and_the_number_is_shown(self):
+        log, _number = run(11.0, number=1, timers=self.TIMERS, start_delay=0.05)
+
+        self.assertEqual(len(of(log, "ping")), len(of(log, "click")))  # a sound for each, as no two fire together here
+        self.assertEqual([what for _time, what in of(log, "number")], [2, 3, 4, 1])
+
+    def test_a_number_typed_before_start_begins_with_its_own_entry(self):
+        log, _number = run(2.0, number=3, timers=(5, 5, 5, 5), start_delay=0.05)
+        [(when, spot)] = of(log, "click")
+
+        self.assertEqual(spot, B)  # number 3: Opt+.
+        self.assertAlmostEqual(when, 0.05 + engine.POLL + keys.ENTRY_DELAY)  # the first look begins the phase
+
+    def test_with_every_time_at_zero_nothing_fires_by_itself(self):
+        log, _number = run(20.0, number=1, timers=(0, 0, 0, 0))
+
+        self.assertEqual((of(log, "click"), of(log, "ping")), ([], []))
+
+    def test_opt_slash_by_hand_begins_the_next_phase_and_its_time_starts_again(self):
+        # number 1 has 10 s; Opt+/ by hand at 4 begins number 2, which is left 10 s after that, at 14
+        log, _number = run(15.0, number=1, timers=(10, 10, 10, 10), held=[(0, 4.0, 4.05)])
+        advances = [time for time, spot in of(log, "click") if spot == A]
+
+        self.assertEqual([round(time) for time in advances], [4, 14])
+
+    def test_a_manual_click_and_the_phase_do_not_double_when_they_come_together(self):
+        log, number = run(4.0, number=1, timers=(2, 2, 2, 2), held=[(0, 2.0, 2.05)], start_delay=0.0)
+
+        self.assertEqual([what for _time, what in of(log, "number")], [2])  # one advance, not two
+        self.assertEqual(number, 2)
+
+
+class CountTest(unittest.TestCase):
+    def test_every_press_of_the_other_key_is_said_when_the_gap_is_one(self):
+        log, _number = run(3.0, count=True, say_every=(1,))
+
+        self.assertEqual([what for _time, what in of(log, "say")], ["one", "two", "three"])
+
+    def test_nothing_is_said_when_the_count_is_off(self):
+        log, _number = run(5.0, count=False)
+
+        self.assertEqual(of(log, "say"), [])
+
+    def test_what_is_said_is_always_the_number_of_presses_so_far(self):
+        spoken = keys.SpokenCount(keys.SAY_EVERY, random.Random(8))
+        log, _number = run(120.0, count=True, spoken=spoken, press=(0.1,), then=(0.1,))
+        pressed = 0
+        checked = 0
+
+        for _time, kind, what in log:
+            if kind == "key" and what == "right":
+                pressed += 1
+            elif kind == "say":
+                self.assertEqual(what, keys.number_words(pressed))
+
+                checked += 1
+
+        self.assertGreater(checked, 50)
+
+    def test_the_gaps_between_the_times_it_is_said_come_from_the_list(self):
+        spoken = keys.SpokenCount(keys.SAY_EVERY, random.Random(2))
+        log, _number = run(200.0, count=True, spoken=spoken, press=(0.1,), then=(0.1,))
+        presses = 0
+        gaps = []
+        last = 0
+
+        for _time, kind, what in log:
+            if kind == "key" and what == "right":
+                presses += 1
+            elif kind == "say":
+                gaps.append(presses - last)
+
+                last = presses
+
+        self.assertTrue(set(gaps) <= {2, 3, 4, 5})
+        self.assertEqual(set(gaps), {2, 3, 4, 5})
+
+    def test_the_count_goes_on_across_two_runs_with_the_same_number(self):
+        spoken = keys.SpokenCount([1])
+        first, _ = run(2.0, count=True, spoken=spoken)
+        second, _ = run(2.0, count=True, spoken=spoken)
+
+        self.assertEqual([what for _t, what in of(first, "say")], ["one", "two"])
+        self.assertEqual([what for _t, what in of(second, "say")], ["three", "four"])
+
+    def test_opt_slash_counts_from_one_again_because_the_number_changed(self):
+        # "1" at .3, "right" at .9 (one); Opt+/ at 1.6 -> number 2: "2" at 1.9, "right" at 2.5 (one again), "right" at 3.4 (two)
+        log, _number = run(4.0, count=True, held=[(0, 1.6, 1.65)])
+
+        self.assertEqual([what for _t, what in of(log, "say")], ["one", "one", "two"])
+        self.assertEqual(of(log, "number"), [(1.6, 2)])
+
+    def test_the_other_shortcuts_do_not_touch_the_count(self):
+        log, _number = run(3.0, count=True, held=[(1, 1.0, 1.05), (2, 1.5, 1.55)])
+
+        self.assertEqual([what for _t, what in of(log, "say")], ["one", "two", "three"])
+
+
+class RefreshTest(unittest.TestCase):
+    def test_refresh_goes_back_to_one_counts_from_one_and_begins_the_round_with_the_number_key(self):
+        log, number = run(4.0, number=3, count=True, refresh_at=1.0)
+        after = [(time, kind, what) for time, kind, what in log if time > 1.0]
+
+        self.assertEqual(of(log, "number")[0], (1.0, 1))
+        self.assertEqual(number, 1)
+        self.assertEqual([what for _t, kind, what in after if kind == "key"][:2], ["1", "right"])
+        # "3" at .3, "right" at .9 (one) before Refresh; then the count is from one again: 1.9, 2.8 and 3.7
+        self.assertEqual([what for _t, what in of(log, "say")], ["one", "one", "two", "three"])
+
+    def test_refresh_makes_the_time_of_the_number_count_from_zero_again(self):
+        # number 3 with 3 s: left at about 3 without Refresh; with it at 2, the new phase (number 1, 3 s) is left at 5
+        without, _ = run(6.0, number=3, timers=(3, 3, 3, 3), start_delay=0.05)
+        refreshed, _ = run(6.0, number=3, timers=(3, 3, 3, 3), start_delay=0.05, refresh_at=2.0)
+
+        self.assertEqual(round(of(without, "click")[1][0]), 3)
+        self.assertEqual([round(time) for time, spot in of(refreshed, "click") if spot == A][0], 5)
+
+    def test_refresh_when_the_number_is_already_one_still_starts_over(self):
+        log, number = run(7.0, number=1, timers=(3, 3, 3, 3), start_delay=0.05, refresh_at=2.0, count=True)
+
+        self.assertEqual(number, 2)
+        self.assertEqual([round(time) for time, spot in of(log, "click") if spot == A], [5])
+
+    def test_refresh_counts_from_one_again_even_when_the_number_did_not_change(self):
+        # the number is 1 before and after, so only Refresh itself can start the count again
+        log, _number = run(4.0, number=1, count=True, refresh_at=1.0)
+
+        self.assertEqual([what for _t, what in of(log, "say")], ["one", "one", "two", "three"])
+
+    def test_a_refresh_asked_before_the_loop_looks_is_taken_when_it_does(self):
+        refresh = threading.Event()
+
+        refresh.set()
+
+        system = FakeSystem(2.0, refresh=refresh)
+        cycle = keys.KeyCycle(4, [0.3], keys.KEY_CODES["right"], [0.3])
+        engine.KeysEngine(system, cycle, [A, B, C], keys.Phases([0] * 4), keys.SpokenCount([1]), refresh, lambda: False, 0.0).run(threading.Event())
+
+        self.assertEqual(cycle.number, 1)
+
+
+class DefaultsTest(unittest.TestCase):
+    def test_the_start_delay_is_a_second(self):
+        self.assertEqual(engine.START_DELAY, 1.0)
+
+    def test_the_modifier_wait_is_a_little_over_half_a_second(self):
+        self.assertEqual(engine.MODIFIER_WAIT, 0.6)
+
+
+if __name__ == "__main__":
+    unittest.main()
