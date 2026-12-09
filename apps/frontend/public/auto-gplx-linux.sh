@@ -13,6 +13,7 @@
 #            AUTO_GPLX_BIN     where the auto-gplx command goes (default: ~/.local/bin)
 #            AUTO_GPLX_MENU    where the menu entry goes (default: ~/.local/share/applications)
 #            AUTO_GPLX_PYTHON  the Python that makes the venv (default: python3)
+#            AUTO_GPLX_OS_RELEASE  the file that names the Ubuntu release (default: /etc/os-release)
 #
 # Works on Ubuntu 22.04 and newer in an Xorg session (Ubuntu on Xorg, Xfce...): it needs Python 3.10 or newer.
 # The only time it asks for administrator rights is `apt-get install`, for what the app needs and the system lacks.
@@ -43,6 +44,7 @@ HOME_DIR="${AUTO_GPLX_HOME:-$DATA_HOME/auto-gplx}"
 BIN_DIR="${AUTO_GPLX_BIN:-$HOME/.local/bin}"
 MENU_DIR="${AUTO_GPLX_MENU:-$DATA_HOME/applications}"
 PYTHON="${AUTO_GPLX_PYTHON:-python3}"
+OS_RELEASE="${AUTO_GPLX_OS_RELEASE:-/etc/os-release}"
 APP_DIR="$HOME_DIR/app"
 VENV_DIR="$HOME_DIR/venv"
 LOG_FILE="$HOME_DIR/install.log"
@@ -89,11 +91,28 @@ have_package() {
   dpkg -s "$1" >/dev/null 2>&1 || dpkg -s "${1}t64" >/dev/null 2>&1
 }
 
+# The first apt-get that could not reach its mirror, in words the person can act on.
+network_hint() {
+  local url
+  url="$(grep -E 'Failed to fetch|^Err:' "$LOG_FILE" 2>/dev/null | grep -o -E 'https?://[^/ ]+' | head -n 1 || true)"
+  if [ -n "$url" ]; then
+    echo "apt could not reach $url. Check that this machine has internet, or open Software & Updates and set \"Download from\" to \"Main server\"; then run this again."
+  fi
+}
+
+python_old() {
+  "$PYTHON" -c 'import sys; sys.exit(sys.version_info < (3, 10))' >/dev/null 2>&1 && return 1
+  return 0
+}
+
+too_old_message() {
+  echo "$APP_NAME needs Python 3.10 or newer; $("$PYTHON" -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null || echo "$PYTHON") is older. Ubuntu 22.04 and newer have it."
+}
+
 if ! command -v "$PYTHON" >/dev/null 2>&1; then
   missing+=(python3 python3-venv)  # a Python that is not there has no venv either
 else
-  "$PYTHON" -c 'import sys; sys.exit(sys.version_info < (3, 10))' >/dev/null 2>&1 \
-    || fail "$APP_NAME needs Python 3.10 or newer; $("$PYTHON" -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null || echo "$PYTHON") is older. Ubuntu 22.04 and newer have it."
+  ! python_old || fail "$(too_old_message)"
   "$PYTHON" -c 'import venv, ensurepip' >/dev/null 2>&1 || missing+=(python3-venv)
 fi
 
@@ -113,6 +132,24 @@ for command in espeak-ng espeak spd-say; do command -v "$command" >/dev/null 2>&
 
 mkdir -p "$HOME_DIR"
 : >"$LOG_FILE"
+{
+  echo "installer: $(date)"
+  grep -E '^PRETTY_NAME=' "$OS_RELEASE" 2>/dev/null || true
+  echo "machine: $(uname -m); session: ${XDG_SESSION_TYPE:-unknown}; display: ${DISPLAY:-none}"
+  echo "missing before: ${missing[*]:-nothing}"
+} >>"$LOG_FILE"
+
+unavailable=()  # what the system lacks and apt could not give
+
+# `remaining` is the packages of `missing` that dpkg still lacks.
+remaining=()
+find_remaining() {
+  local package
+  remaining=()
+  for package in "${missing[@]}"; do
+    have_package "$package" || remaining+=("$package")
+  done
+}
 
 if [ "${#missing[@]}" -gt 0 ]; then
   if [ "$USE_APT" = 1 ] && command -v apt-get >/dev/null 2>&1; then
@@ -123,12 +160,70 @@ if [ "${#missing[@]}" -gt 0 ]; then
       command -v sudo >/dev/null 2>&1 || fail "Run this as root, or install these first: apt-get install ${missing[*]}"
       SUDO="sudo"
     fi
-    $SUDO env DEBIAN_FRONTEND=noninteractive apt-get update -qq >>"$LOG_FILE" 2>&1 || echo "apt-get update failed; trying with what is known." >&2
-    run $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y "${missing[@]}"
+    apt_run() {
+      $SUDO env DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::http::Timeout=15 -o Acquire::Retries=1 "$@" >>"$LOG_FILE" 2>&1
+    }
+
+    # Ubuntu's own archive, for when the mirror in the settings cannot be reached (a mirror that is down, or blocked). Nothing
+    # in the settings is changed: its sources live in a temporary folder that only these apt-get calls look at.
+    official_dir=""
+    official_ready=0
+    official_get() {
+      apt_run -o Dir::Etc::sourcelist=/dev/null -o Dir::Etc::sourceparts="$official_dir" -o Dir::State::lists="$official_dir/lists" "$@"
+    }
+    official_prepare() {
+      local codename uri
+      official_dir="$(mktemp -d)"
+      codename="$(. "$OS_RELEASE" 2>/dev/null; echo "${VERSION_CODENAME:-}")"
+      case "$(dpkg --print-architecture)" in
+        amd64 | i386) uri="http://archive.ubuntu.com/ubuntu" ;;
+        *) uri="http://ports.ubuntu.com/ubuntu-ports" ;;
+      esac
+      [ -n "$codename" ] || return 0
+      cat >"$official_dir/ubuntu.sources" <<SOURCES
+Types: deb
+URIs: $uri
+Suites: $codename $codename-updates $codename-security
+Components: main universe
+Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+SOURCES
+      mkdir -p "$official_dir/lists/partial"
+      if official_get update -qq; then
+        official_ready=1
+      fi
+    }
+
+    # A mirror that cannot be reached must not stop what the other sources can give, so nothing here ends the install: what
+    # the app really needs is checked below, by opening it.
+    apt_run update -qq || echo "  apt could not update its lists from every source; going on with what it has."
+    apt_run install -y "${missing[@]}" || true
+    find_remaining
+
+    if [ "${#remaining[@]}" -gt 0 ]; then
+      echo "  Your Ubuntu mirror did not give everything; trying Ubuntu's official archive (nothing in your settings is changed)."
+      official_prepare
+      if [ "$official_ready" = 1 ]; then
+        if ! official_get install -y "${remaining[@]}"; then
+          for package in "${remaining[@]}"; do  # one that does not exist must not keep the others from being installed
+            official_get install -y "$package" || true
+          done
+        fi
+      fi
+      find_remaining
+    fi
+
+    [ -z "$official_dir" ] || rm -rf "$official_dir"
+    [ "${#remaining[@]}" -eq 0 ] || unavailable=("${remaining[@]}")
   else
     echo "These packages are missing and were not installed: ${missing[*]}" >&2
     echo "On Ubuntu: sudo apt-get install ${missing[*]}" >&2
+    unavailable=("${missing[@]}")
   fi
+
+  # Python and its venv are the one thing nothing can go on without.
+  command -v "$PYTHON" >/dev/null 2>&1 || fail "Python 3 is not installed and could not be. $(network_hint) Later: sudo apt-get install python3 python3-venv"
+  ! python_old || fail "$(too_old_message)"
+  "$PYTHON" -c 'import venv, ensurepip' >/dev/null 2>&1 || fail "python3-venv is not installed and could not be. $(network_hint) Later: sudo apt-get install python3-venv"
 fi
 
 # ---- the app
@@ -147,20 +242,27 @@ done
 
 step "Setting up Python (the first time takes a few minutes)"
 [ -x "$VENV_DIR/bin/python" ] || run "$PYTHON" -m venv "$VENV_DIR"
-run "$VENV_DIR/bin/python" -m pip install --quiet --upgrade pip
-run "$VENV_DIR/bin/python" -m pip install --quiet -r "$APP_DIR/requirements-linux.txt"
+"$VENV_DIR/bin/python" -m pip install --quiet --upgrade pip >>"$LOG_FILE" 2>&1 || true  # the pip that comes with Python is enough
+if ! "$VENV_DIR/bin/python" -m pip install --quiet -r "$APP_DIR/requirements-linux.txt" >>"$LOG_FILE" 2>&1; then
+  tail -n 8 "$LOG_FILE" >&2
+  fail "Could not download the Python packages (PySide6 is about 100 MB, from pypi.org). Check that this machine has internet, then run this again. The full log is in $LOG_FILE"
+fi
 
 step "Checking that the window can open"
 check() {
   QT_QPA_PLATFORM="$1" "$VENV_DIR/bin/python" -c "import sys; sys.path.insert(0, '$APP_DIR'); import linux_system; from PySide6.QtWidgets import QApplication; QApplication([])" >>"$LOG_FILE" 2>&1
 }
-if ! check offscreen; then
+cannot_open() {
   tail -n 8 "$LOG_FILE" >&2
-  fail "The app's libraries do not load on this system. The full log is in $LOG_FILE"
+  [ "${#unavailable[@]}" -eq 0 ] || echo "These could not be installed: ${unavailable[*]}  (later: sudo apt-get install ${unavailable[*]})" >&2
+  network_hint >&2
+  fail "$1 The full log is in $LOG_FILE"
+}
+if ! check offscreen; then
+  cannot_open "The app's libraries do not load on this system."
 fi
 if [ -n "${DISPLAY:-}" ] && ! check xcb; then  # on a desktop: the real window system, not only the library
-  tail -n 8 "$LOG_FILE" >&2
-  fail "Qt cannot open a window on this screen (a library for it is probably missing). The full log is in $LOG_FILE"
+  cannot_open "Qt cannot open a window on this screen (a library for it is probably missing)."
 fi
 
 step "Adding the command and the menu entry"
@@ -187,6 +289,19 @@ case ":$PATH:" in
   *":$BIN_DIR:"*) ;;
   *) echo "($BIN_DIR is not in your PATH, so use the full path above, or log in again.)" ;;
 esac
+
+if [ "${#unavailable[@]}" -gt 0 ]; then
+  echo
+  echo "These packages could not be installed: ${unavailable[*]}"
+  case " ${unavailable[*]} " in
+    *" pulseaudio-utils "*) echo "  - no click sound until pulseaudio-utils is installed" ;;
+  esac
+  case " ${unavailable[*]} " in
+    *" espeak-ng "*) echo "  - no spoken count until espeak-ng is installed" ;;
+  esac
+  network_hint
+  echo "  When it works: sudo apt-get install ${unavailable[*]}"
+fi
 
 if [ "${XDG_SESSION_TYPE:-}" = "wayland" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; then
   echo

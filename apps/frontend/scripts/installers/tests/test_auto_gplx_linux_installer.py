@@ -43,21 +43,25 @@ class LinuxInstallerTest(unittest.TestCase):
         self.bin.mkdir()
         self.home = self.root / "home"
         self.calls = self.root / "calls.log"
+        self.os_release = self.root / "os-release"
+        self.os_release.write_text('PRETTY_NAME="Ubuntu 24.04 LTS"\nVERSION_CODENAME=noble\n')
 
-    def run_installer(self, *arguments, system="Linux", python_ok=True, packages_installed=True, curl_status=0, with_apt=True):
+    def run_installer(self, *arguments, system="Linux", python_ok=True, packages_installed=True, curl_status=0, with_apt=True,
+                      apt_status=0, python_missing=False):
         """Run the installer with a stand-in for each command that touches the system."""
         stand_in(self.bin, "uname", f"echo {system}")
         stand_in(self.bin, "curl", f"exit {curl_status}")
         stand_in(self.bin, "dpkg", f"exit {0 if packages_installed else 1}")
         stand_in(self.bin, "id", "echo 1000")
-        stand_in(self.bin, "sudo", f'echo "sudo $*" >> "{self.calls}"')
+        # a mirror that cannot be reached: the lines apt prints, and a failing exit
+        stand_in(self.bin, "sudo", f'echo "sudo $*" >> "{self.calls}"; [ {apt_status} = 0 ] || echo "Err:1 http://vn.archive.ubuntu.com/ubuntu universe Unable to connect"; exit {apt_status}')
         stand_in(self.bin, "paplay", "exit 0")
         stand_in(self.bin, "espeak-ng", "exit 0")
 
         if with_apt:
             stand_in(self.bin, "apt-get", f'echo "apt-get $*" >> "{self.calls}"')
 
-        python = stand_in(self.bin, "python3", f"exit {0 if python_ok else 1}")
+        python = self.root / "no-python" if python_missing else stand_in(self.bin, "python3", f"exit {0 if python_ok else 1}")
         environment = {
             "PATH": f"{self.bin}:/usr/bin:/bin",
             "HOME": str(self.root),
@@ -65,6 +69,7 @@ class LinuxInstallerTest(unittest.TestCase):
             "AUTO_GPLX_BIN": str(self.root / "bin-out"),
             "AUTO_GPLX_MENU": str(self.root / "menu"),
             "AUTO_GPLX_PYTHON": str(python),
+            "AUTO_GPLX_OS_RELEASE": str(self.os_release),
         }
 
         return subprocess.run(["bash", str(INSTALLER), *arguments], capture_output=True, env=environment, text=True, timeout=30)
@@ -105,8 +110,29 @@ class LinuxInstallerTest(unittest.TestCase):
         result = self.run_installer("--url=https://example.test", packages_installed=False, curl_status=22)
 
         self.assertIn("Installing what the system lacks", result.stdout)
-        self.assertRegex(self.asked_the_system_for(), r"sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y .*libglib2\.0-0")
+        self.assertRegex(self.asked_the_system_for(), r"sudo env DEBIAN_FRONTEND=noninteractive apt-get .* install -y .*libglib2\.0-0")
         self.assertIn("libxcb-cursor0", self.asked_the_system_for())
+
+    def test_an_apt_that_fails_does_not_stop_the_install_and_the_official_archive_is_tried(self):
+        result = self.run_installer("--url=https://example.test", packages_installed=False, curl_status=22, apt_status=100)
+
+        self.assertIn("official archive", result.stdout)
+        self.assertIn("nothing in your settings is changed", result.stdout)
+        self.assertIn("Could not download", result.stderr)  # it went on past apt, to the source
+
+        asked = self.asked_the_system_for()
+
+        self.assertIn("install -y libglib2.0-0 libxcb-cursor0", asked)  # the whole list, by the settings of the system
+        self.assertEqual(asked.count("Dir::Etc::sourcelist=/dev/null"), 1)  # then the official archive: its lists only (the update fails here)
+
+    def test_without_python_and_with_apt_failing_it_stops_and_says_which_mirror(self):
+        result = self.run_installer("--url=https://example.test", python_missing=True, packages_installed=False, apt_status=100)
+
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Python 3 is not installed and could not be", result.stderr)
+        self.assertIn("apt could not reach http://vn.archive.ubuntu.com", result.stderr)
+        self.assertIn("Main server", result.stderr)
+        self.assertFalse((self.root / "bin-out").exists())
 
     def test_nothing_is_asked_of_the_system_when_it_has_everything(self):
         self.run_installer("--url=https://example.test", curl_status=22)
