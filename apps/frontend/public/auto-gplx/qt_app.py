@@ -14,10 +14,10 @@ import threading
 import time
 import traceback
 
-from PySide6.QtCore import QCoreApplication, QEvent, Qt, QTimer, Signal
+from PySide6.QtCore import QCoreApplication, QEvent, QPoint, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QGuiApplication, QPainter
 from PySide6.QtWidgets import (
-    QApplication, QButtonGroup, QCheckBox, QComboBox, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton,
+    QApplication, QButtonGroup, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton,
     QTabWidget, QVBoxLayout, QWidget,
 )
 
@@ -29,8 +29,8 @@ from click_timing import (
 from engine import InputUnavailable, KeysEngine
 from key_sequence import (
     DEFAULT_PRESS_DELAYS, DEFAULT_ROWS, DEFAULT_THEN, DEFAULT_THEN_DELAYS, DEFAULT_TIMER, ENTRY_CHOICES, ENTRY_DELAY, MAX_STEPS, SAY_EVERY,
-    SHORTCUTS, KeyCycle, Phases, SpokenCount, Step, parse_clock, parse_delays, parse_key, rows_from_state, state_from_rows,
-    step_from_state,
+    SHORTCUT_ABOUT, SHORTCUTS, KeyCycle, Phases, SpokenCount, Step, missing_spots, parse_clock, parse_delays, parse_key, rows_from_state,
+    spot_text, spot_users, state_from_rows, step_from_state, warning_text,
 )
 
 WINDOWS = sys.platform == "win32"
@@ -43,7 +43,10 @@ REFRESH_TEXT = "Refresh"
 SAVE_TEXT = "Save position"
 TAB_CLICK, TAB_KEYBOARD = 0, 1
 WIDTH = 460
-KEY_FIELD_WIDTH, DELAYS_FIELD_WIDTH = 104, 136
+DELAYS_FIELD_WIDTH = 150
+SHORTCUT_NAME_WIDTH, SPOT_CHIP_WIDTH, COORDINATE_WIDTH = 44, 230, 72
+SPOT_WARNING_STYLE = "color: #b45309; font-size: 11px;"
+SECTION_STYLE = "font-weight: bold; margin-top: 6px;"
 STEP_NUMBER_WIDTH, STEP_KEY_WIDTH, STEP_ENTRY_WIDTH, STEP_TIME_WIDTH, STEP_REMOVE_WIDTH = 30, 56, 84, 70, 28
 CURRENT_STYLE = "QPushButton { font-weight: bold; background-color: #cfe3ff; border: 1px solid #6b9be6; }"
 REFRESH_WIDTH = 104
@@ -191,6 +194,84 @@ def run_check():
         print(line)
 
     return 0 if not any("NOT" in line for line in lines) else 1
+
+
+class SpotPopover(QFrame):
+    """The little panel that opens under the chip of a spot: where the spot is (X and Y, which can be typed), Pick on screen, Clear, and who
+    uses it. It closes by itself when the person clicks outside it or presses Esc."""
+
+    moved = Signal(object)  # the spot was typed or cleared: (x, y), or None
+    picking = Signal(int)  # Pick on screen was pressed, for the shortcut with this index
+
+    def __init__(self, parent):
+        super().__init__(parent, Qt.Popup)
+
+        self.index = 0
+        self.setFrameShape(QFrame.StyledPanel)
+
+        self.title = QLabel()
+        self.about = QLabel()
+        self.x_field = field("", COORDINATE_WIDTH)
+        self.y_field = field("", COORDINATE_WIDTH)
+        self.pick = QPushButton("Pick on screen")
+        self.clear = QPushButton("Clear")
+        self.users = QLabel()
+
+        self.title.setStyleSheet("font-weight: bold;")
+        self.about.setWordWrap(True)
+        self.users.setStyleSheet("color: gray; font-size: 11px;")
+        self.users.setWordWrap(True)
+        self.x_field.textEdited.connect(self.typed)
+        self.y_field.textEdited.connect(self.typed)
+        self.pick.clicked.connect(self.pick_clicked)
+        self.clear.clicked.connect(self.clear_clicked)
+
+        layout = QVBoxLayout(self)
+
+        layout.setSpacing(8)
+        layout.addWidget(self.title)
+        layout.addWidget(self.about)
+        layout.addLayout(row(QLabel("X"), self.x_field, QLabel("Y"), self.y_field))
+
+        buttons = QHBoxLayout()
+
+        buttons.addWidget(self.pick, 1)
+        buttons.addWidget(self.clear)
+        layout.addLayout(buttons)
+        layout.addWidget(self.users)
+        self.setFixedWidth(280)
+
+    def open_for(self, index, name, about, position, users, anchor):
+        self.index = index
+
+        self.title.setText(name)
+        self.about.setText(about)
+        self.users.setText(f"Used by: {users}")
+        self.show_position(position)
+        self.move(anchor.mapToGlobal(QPoint(0, anchor.height() + 2)))
+        self.show()
+        self.pick.setFocus()
+
+    def show_position(self, position):
+        self.x_field.setText("" if position is None else str(position[0]))
+        self.y_field.setText("" if position is None else str(position[1]))
+
+    def typed(self, _text=None):
+        """Both fields hold whole numbers: that is the spot, at once. Anything else leaves the spot as it was."""
+        try:
+            position = (int(self.x_field.text()), int(self.y_field.text()))
+        except ValueError:
+            return
+
+        self.moved.emit(position)
+
+    def pick_clicked(self):
+        self.close()
+        self.picking.emit(self.index)
+
+    def clear_clicked(self):
+        self.show_position(None)
+        self.moved.emit(None)
 
 
 class StepRow(QWidget):
@@ -382,35 +463,85 @@ class Window(QWidget):
 
     def build_keys_tab(self):
         page = QWidget()
-        grid = QGridLayout()
+        layout = QVBoxLayout(page)
 
-        self.press_delays_field = field(DEFAULT_PRESS_DELAYS, DELAYS_FIELD_WIDTH)
-        self.press_delays_field.setToolTip("Seconds, picked at random from the list, that the key of a step waits: 1.2, 1.5, 1.7")
-        self.then_key_field = field(DEFAULT_THEN, KEY_FIELD_WIDTH)
-        self.then_delays_field = field(DEFAULT_THEN_DELAYS, DELAYS_FIELD_WIDTH)
-        self.then_delays_field.setToolTip("Seconds, picked at random from the list: 0.5, 0.8, 1")
-        self.shortcut_buttons = []
+        layout.setSpacing(6)
 
-        for index, (name, (_label, _code, next_step)) in enumerate(zip(SHORTCUT_NAMES, SHORTCUTS)):
-            button = QPushButton(SAVE_TEXT)
-
-            button.setFixedWidth(KEY_FIELD_WIDTH + 8 + DELAYS_FIELD_WIDTH)
-            button.setToolTip(f"{name} clicks here{' and moves to the next step' if next_step else ''}")
-            button.clicked.connect(lambda _checked=False, index=index: self.begin_capture(index))
-            self.shortcut_buttons.append(button)
-
-        for edit in (self.press_delays_field, self.then_key_field, self.then_delays_field):
-            edit.textChanged.connect(self.changed)
-
+        # Steps
         self.steps_layout = QVBoxLayout()
         self.steps_layout.setSpacing(4)
-        self.add_button = QPushButton("+ Add")
-        self.add_button.setFixedWidth(STEP_NUMBER_WIDTH + STEP_KEY_WIDTH + 12)
+        self.add_button = QPushButton("+ Add step")
+        self.add_button.setFixedWidth(STEP_NUMBER_WIDTH + STEP_KEY_WIDTH + 12 + 40)
         self.add_button.setToolTip("Add a step at the end of the list")
         self.add_button.clicked.connect(lambda: self.add_step())
 
+        layout.addWidget(self.section("Steps"))
+        layout.addLayout(row(caption("", STEP_NUMBER_WIDTH), caption("Key", STEP_KEY_WIDTH), caption("On start", STEP_ENTRY_WIDTH), caption("Lasts", STEP_TIME_WIDTH), spacing=6))
+        layout.addLayout(self.steps_layout)
+        layout.addLayout(row(self.add_button))
+
+        # Click spots: a chip each, which opens its popover
+        self.spot_chips = []
+        self.spot_warnings = []
+        self.spot_warning_rows = []
+        self.spot_popover = SpotPopover(self)
+        self.spot_popover.moved.connect(self.spot_moved)
+        self.spot_popover.picking.connect(self.begin_capture)
+
+        layout.addWidget(self.section("Click spots"))
+
+        for index, name in enumerate(SHORTCUT_NAMES):
+            chip = QPushButton()
+            warning = QLabel()
+
+            chip.setFixedWidth(SPOT_CHIP_WIDTH)
+            chip.setStyleSheet("text-align: left; padding: 4px 10px;")
+            chip.setToolTip(f"{name}: {SHORTCUT_ABOUT[index]}")
+            chip.clicked.connect(lambda _checked=False, index=index: self.open_spot(index))
+            warning.setStyleSheet(SPOT_WARNING_STYLE)
+            self.spot_chips.append(chip)
+            self.spot_warnings.append(warning)
+
+            label = QLabel(name)
+            blank = QLabel()
+            warning_row = QWidget()  # under the chip, and there only when a step needs the spot
+
+            label.setFixedWidth(SHORTCUT_NAME_WIDTH)
+            blank.setFixedWidth(SHORTCUT_NAME_WIDTH)
+
+            inside = QHBoxLayout(warning_row)
+
+            inside.setContentsMargins(0, 0, 0, 0)
+            inside.setSpacing(8)
+            inside.addWidget(blank)
+            inside.addWidget(warning)
+            inside.addStretch(1)
+            warning_row.setVisible(False)
+            self.spot_warning_rows.append(warning_row)
+
+            block = QVBoxLayout()
+
+            block.setSpacing(2)
+            block.addLayout(row(label, chip, spacing=8))
+            block.addWidget(warning_row)
+            layout.addLayout(block)
+
+        # Delays
+        self.press_delays_field = field(DEFAULT_PRESS_DELAYS, DELAYS_FIELD_WIDTH)
+        self.press_delays_field.setToolTip("Seconds, picked at random from the list, that the key of a step waits: 1.2, 1.5, 1.7")
+        self.then_delays_field = field(DEFAULT_THEN_DELAYS, DELAYS_FIELD_WIDTH)  # the delays of the other key, which is the right arrow
+        self.then_delays_field.setToolTip("Seconds, picked at random from the list, that the right arrow waits after the key of a step: 0.5, 0.8, 1")
+
+        for edit in (self.press_delays_field, self.then_delays_field):
+            edit.textChanged.connect(self.changed)
+
+        layout.addWidget(self.section("Delays"))
+        layout.addLayout(row(self.name_label("Press:"), self.press_delays_field))
+        layout.addLayout(row(self.name_label("Navigate:"), self.then_delays_field))
+
+        # the rest
         self.count_check = QCheckBox("Count")
-        self.count_check.setToolTip("Say aloud how many times the Then key has been pressed")
+        self.count_check.setToolTip("Say aloud how many times the right arrow has been pressed")
         self.count_check.toggled.connect(self.count_toggled)
 
         self.keys_button = QPushButton(START_KEYS_TEXT)
@@ -420,40 +551,13 @@ class Window(QWidget):
         self.refresh_button.setToolTip("Start over: back to the first step, the count from one, and the time of the step from 0 s. What is typed stays")
         self.refresh_button.clicked.connect(self.refresh_clicked)
 
-        grid.addLayout(row(caption("Key", KEY_FIELD_WIDTH), caption("Random delay (s)", DELAYS_FIELD_WIDTH)), 0, 1)
-        grid.addWidget(QLabel("Press"), 1, 0)
-        grid.addLayout(row(caption("per step", KEY_FIELD_WIDTH), self.press_delays_field), 1, 1)
-        grid.addWidget(QLabel("Then"), 2, 0)
-        grid.addLayout(row(self.then_key_field, self.then_delays_field), 2, 1)
-
-        header = row(caption("", STEP_NUMBER_WIDTH), caption("Key", STEP_KEY_WIDTH), caption("Starts with", STEP_ENTRY_WIDTH), caption("Time", STEP_TIME_WIDTH), spacing=6)
-        steps = QVBoxLayout()
-
-        steps.setSpacing(4)
-        steps.addLayout(header)
-        steps.addLayout(self.steps_layout)
-        steps.addLayout(row(self.add_button))
-        grid.addWidget(QLabel("Steps"), 3, 0, Qt.AlignTop)
-        grid.addLayout(steps, 3, 1)
-
-        for index, (name, button) in enumerate(zip(SHORTCUT_NAMES, self.shortcut_buttons)):
-            grid.addWidget(QLabel(name), 4 + index, 0)
-            grid.addLayout(row(button), 4 + index, 1)
-
-        below = 4 + len(SHORTCUTS)
-
-        grid.addWidget(QLabel("Extensions"), below, 0)
-        grid.addLayout(row(self.count_check), below, 1)
-        grid.setVerticalSpacing(10)
-
-        layout = QVBoxLayout(page)
-
         buttons = QHBoxLayout()
 
         buttons.setSpacing(12)
         buttons.addWidget(self.keys_button, 1)
         buttons.addWidget(self.refresh_button)
-        layout.addLayout(grid)
+        layout.addSpacing(6)
+        layout.addLayout(row(self.count_check))
         layout.addLayout(buttons)
         layout.addStretch(1)
 
@@ -461,12 +565,57 @@ class Window(QWidget):
 
         return page
 
+    def section(self, text):
+        label = QLabel(text)
+
+        label.setStyleSheet(SECTION_STYLE)
+
+        return label
+
+    def name_label(self, text):
+        label = QLabel(text)
+
+        label.setFixedWidth(70)
+
+        return label
+
+    # ----- the spots
+
+    def refresh_spots(self):
+        """The chip of each spot says its role and where it is; the warning beside it says when a step needs it and it is not set."""
+        rows = [step_row.values() for step_row in self.step_rows]
+        missing = dict(missing_spots(rows, self.shortcut_positions))
+
+        for index, (chip, warning) in enumerate(zip(self.spot_chips, self.spot_warnings)):
+            chip.setText(f"{spot_text(index, self.shortcut_positions[index])}   \u25be")
+            warning.setText(warning_text(missing[index]) if index in missing else "")
+            self.spot_warning_rows[index].setVisible(index in missing)
+
+        QTimer.singleShot(0, self.fit)  # a warning that comes or goes changes the height of the list
+
+    def open_spot(self, index):
+        if self.cancel is not None:
+            return
+
+        rows = [step_row.values() for step_row in self.step_rows]
+
+        self.spot_popover.open_for(
+            index, SHORTCUT_NAMES[index], SHORTCUT_ABOUT[index], self.shortcut_positions[index], spot_users(rows, index), self.spot_chips[index],
+        )
+
+    def spot_moved(self, position):
+        """The popover typed or cleared the spot of the shortcut it is open for."""
+        self.shortcut_positions[self.spot_popover.index] = position
+
+        self.refresh_spots()
+
     # ----- the list of steps
 
     def set_rows(self, rows):
         """Replace the list with `rows`, each (key, entry, time)."""
         for step_row in self.step_rows:
             self.steps_layout.removeWidget(step_row)
+            step_row.hide()  # at once: it is deleted on a later turn, and until then it would still be drawn where it was
             step_row.deleteLater()
 
         self.step_rows = []
@@ -507,6 +656,7 @@ class Window(QWidget):
 
         self.step_rows.remove(step_row)
         self.steps_layout.removeWidget(step_row)
+        step_row.hide()
         step_row.deleteLater()
         self.refresh_steps()
         self.changed()
@@ -562,6 +712,9 @@ class Window(QWidget):
         self.refresh_start()
         self.refresh_keys_start()
 
+        if hasattr(self, "spot_chips"):
+            self.refresh_spots()
+
     def mode_changed(self, mode):
         self.time_field.setText(DEFAULT_TEXT[mode])
         self.hint_label.setText(HINT_TEXT[mode])
@@ -599,8 +752,7 @@ class Window(QWidget):
 
         for name, parse, edit in (
             ("Press delay", parse_delays, self.press_delays_field),
-            ("Then", parse_key, self.then_key_field),
-            ("Then delay", parse_delays, self.then_delays_field),
+            ("Navigate delay", parse_delays, self.then_delays_field),
             *[(f"Step {number} {part}", parse, field_of(step_row))
               for number, step_row in enumerate(self.step_rows, 1) for part, parse, field_of in (("key", parse_key, lambda r: r.key), ("time", parse_clock, lambda r: r.time))],
         ):
@@ -629,7 +781,7 @@ class Window(QWidget):
     def set_inputs_enabled(self, enabled):
         for control in (
             self.mode_control, self.time_field, *self.click_buttons, self.first_clicks_field, self.click_check, self.save_button,
-            *self.shortcut_buttons, self.press_delays_field, self.then_key_field,
+            *self.spot_chips, self.press_delays_field,
             self.then_delays_field, self.count_check, self.tabs.tabBar(),
         ):
             control.setEnabled(enabled)
@@ -657,7 +809,6 @@ class Window(QWidget):
                 "steps": state_from_rows([step_row.values() for step_row in self.step_rows]),
                 "step": self.current_step,
                 "press_delays": self.press_delays_field.text(),
-                "then": self.then_key_field.text(),
                 "then_delays": self.then_delays_field.text(),
                 "positions": [listed(position) for position in self.shortcut_positions],
                 "count": self.count_check.isChecked(),
@@ -702,7 +853,6 @@ class Window(QWidget):
 
         self.camera_kept = as_bool(saved.get("camera"), True)
         self.press_delays_field.setText(valid(keyboard.get("press_delays"), DEFAULT_PRESS_DELAYS, parse_delays))
-        self.then_key_field.setText(valid(keyboard.get("then"), DEFAULT_THEN, parse_key))
         self.then_delays_field.setText(valid(keyboard.get("then_delays"), DEFAULT_THEN_DELAYS, parse_delays))
 
         positions = keyboard.get("positions") if isinstance(keyboard.get("positions"), list) else []
@@ -713,9 +863,7 @@ class Window(QWidget):
             if position is not None:
                 self.shortcut_positions[index] = position
 
-                self.shortcut_buttons[index].setText(save_title(*position))
-
-        rows = rows_from_state(keyboard)  # also reads a file of the first version, with its four numbers and times
+        rows = rows_from_state(keyboard)  # also reads a file of the first version, with its four numbers and times (its "then" key is no longer read)
 
         self.set_rows(rows)
 
@@ -809,7 +957,7 @@ class Window(QWidget):
         else:
             self.shortcut_positions[self.capture_target] = (x, y)
 
-            self.shortcut_buttons[self.capture_target].setText(save_title(x, y))
+            self.refresh_spots()
 
         self.end_capture()
 
@@ -940,7 +1088,7 @@ class Window(QWidget):
 
         steps = self.current_steps()
         cycle = KeyCycle(
-            steps, parse_delays(self.press_delays_field.text()), parse_key(self.then_key_field.text()), parse_delays(self.then_delays_field.text()),
+            steps, parse_delays(self.press_delays_field.text()), parse_key(DEFAULT_THEN), parse_delays(self.then_delays_field.text()),  # the other key is the right arrow
             self.current_step,
         )
         phases = Phases(steps)

@@ -422,3 +422,62 @@ def step_from_state(keyboard, length):
         return int(old) - 1
 
     return 0
+
+
+SHORTCUT_ROLES = ("next step", "click", "click")  # what each of SHORTCUTS is, in a word, for the chip of its spot
+SHORTCUT_ABOUT = ("Clicks its spot, then goes on to the next step", "Clicks its spot", "Clicks its spot")  # and in a sentence, for its popover
+
+
+def spot_text(index, position):
+    """What the chip of the spot of a shortcut says: its role and where the spot is, or that there is none yet."""
+    where = f"({position[0]}, {position[1]})" if position is not None else "not set"
+
+    return f"{SHORTCUT_ROLES[index]}   {where}"
+
+
+def step_list(numbers):
+    """Step numbers as words: "step 2", "steps 1 and 3", "steps 1, 2 and 4"."""
+    numbers = list(numbers)
+
+    if len(numbers) == 1:
+        return f"step {numbers[0]}"
+
+    return "steps " + ", ".join(str(number) for number in numbers[:-1]) + f" and {numbers[-1]}"
+
+
+def spot_users(rows, index):
+    """Who uses the shortcut `index`, in words: the end of every step for Opt+/, and the steps that start with it."""
+    starts = [number for number, (_key, entry, _time) in enumerate(rows, 1) if entry == index]
+    users = []
+
+    if index == ADVANCE:
+        users.append("the end of every step")
+
+    if starts:
+        users.append(f"{step_list(starts)} (on start)")
+
+    return ", ".join(users) if users else "no step"
+
+
+def missing_spots(rows, positions):
+    """The shortcuts that a step starts with and that have no spot yet, as [(index, [step numbers])]: what the warning is about.
+
+    Opt+/ at the end of a step is not counted: without a spot it still goes on to the next step.
+    """
+    found = []
+
+    for index, position in enumerate(positions):
+        if position is not None:
+            continue
+
+        steps = [number for number, (_key, entry, _time) in enumerate(rows, 1) if entry == index]
+
+        if steps:
+            found.append((index, steps))
+
+    return found
+
+
+def warning_text(steps):
+    """The warning beside a spot that is not set: which steps need it."""
+    return f"\u26a0 {step_list(steps)} {'uses' if len(steps) == 1 else 'use'} it"

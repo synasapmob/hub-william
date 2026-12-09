@@ -25,7 +25,11 @@ from AppKit import (
     NSForegroundColorAttributeName,
     NSGridCell,
     NSGridCellPlacementCenter,
-    NSGridCellPlacementTop,
+    NSMaxYEdge,
+    NSPopover,
+    NSPopoverBehaviorTransient,
+    NSTextAlignmentLeft,
+    NSViewController,
     NSGridView,
     NSImage,
     NSImageScaleProportionallyUpOrDown,
@@ -95,17 +99,22 @@ from key_sequence import (
     KEY_CODES,
     MAX_STEPS,
     SAY_EVERY,
+    SHORTCUT_ABOUT,
     SHORTCUTS,
     KeyCycle,
     Phases,
     SpokenCount,
     Step,
+    missing_spots,
     parse_clock,
     parse_delays,
     parse_key,
     rows_from_state,
+    spot_text,
+    spot_users,
     state_from_rows,
     step_from_state,
+    warning_text,
 )
 from screen_ocr import RegionPicker, capture_region, has_screen_access, image_bytes, recognize_text, request_screen_access, thumbnail
 from screen_region import COMPARE_SCREEN, COMPARE_TITLES, MODE_TITLES, Watcher, fingerprint, format_rect
@@ -135,7 +144,8 @@ START_KEYS_TEXT = "Start keys"
 REFRESH_TEXT = "Refresh"
 REFRESH_WIDTH = 104
 KEY_GAP = 0.02  # between a key going down and coming up
-KEY_FIELD_WIDTH, DELAYS_FIELD_WIDTH = 104, 136
+DELAYS_FIELD_WIDTH = 150
+SHORTCUT_NAME_WIDTH, SPOT_CHIP_WIDTH, COORDINATE_WIDTH, POPOVER_WIDTH = 46, 240, 72, 280
 STEP_NUMBER_WIDTH, STEP_KEY_WIDTH, STEP_ENTRY_WIDTH, STEP_TIME_WIDTH, STEP_REMOVE_WIDTH, STEP_GAP = 30, 52, 84, 60, 28, 6  # a row of the list is as wide as the two fields above (248) and a little more
 PREFERRED_VOICES = ("Samantha", "Daniel", "Karen", "Moira", "Tessa")  # plain English voices, in the order tried
 STATE_SAVE_SECONDS = 2.0  # how often the app looks whether what it keeps for the next run has changed
@@ -584,36 +594,48 @@ class AutoGPLX(NSObject):
         self.tabs.setAction_(b"tabChanged:")
 
         self.press_delays_field = make_input(DEFAULT_PRESS_DELAYS, DELAYS_FIELD_WIDTH, self)
-        self.then_key_field = make_input(DEFAULT_THEN, KEY_FIELD_WIDTH, self)
-        self.then_delays_field = make_input(DEFAULT_THEN_DELAYS, DELAYS_FIELD_WIDTH, self)
+        self.then_delays_field = make_input(DEFAULT_THEN_DELAYS, DELAYS_FIELD_WIDTH, self)  # the delays of the other key, which is the right arrow
+
+        self.press_delays_field.setToolTip_("Seconds, picked at random from the list, that the key of a step waits: 1.2, 1.5, 1.7")
+        self.then_delays_field.setToolTip_("Seconds, picked at random from the list, that the right arrow waits after the key of a step: 0.5, 0.8, 1")
 
         self.count_check = make_extension("count", self, b"countToggled:")
         self.keys_camera_check = make_extension("camera_sound", self, b"cameraToggled:")  # the Camera of the Click tab, shown here too
 
         self.keys_camera_check.setState_(NSControlStateValueOn)
-        self.shortcut_buttons = []
 
-        for index, (name, _key, next_number) in enumerate(SHORTCUTS):
-            button = NSButton.buttonWithTitle_target_action_(save_title(0, 0), self, b"saveShortcutClicked:")
+        # Click spots: a chip each, which opens its popover
+        self.spot_chips = []
+        self.spot_warnings = []
 
-            button.setTag_(index)
-            button.setToolTip_(f"{name} clicks here{' and moves to the next step' if next_number else ''}")
-            fix_width(button, KEY_FIELD_WIDTH + 8 + DELAYS_FIELD_WIDTH)
-            self.shortcut_buttons.append(button)
+        for index, (name, _key, _next) in enumerate(SHORTCUTS):
+            chip = NSButton.buttonWithTitle_target_action_("", self, b"spotChipClicked:")
+            warning = make_label("", size=11)
 
+            chip.setTag_(index)
+            chip.setAlignment_(NSTextAlignmentLeft)
+            chip.setToolTip_(f"{name}: {SHORTCUT_ABOUT[index]}")
+            fix_width(chip, SPOT_CHIP_WIDTH)
+            warning.setTextColor_(NSColor.systemOrangeColor())
+            self.spot_chips.append(chip)
+            self.spot_warnings.append(warning)
+
+        self.build_spot_popover()
+
+        # Steps
         self.steps_stack = NSStackView.stackViewWithViews_([])  # the rows of the list, one under the other
         self.steps_stack.setOrientation_(NSUserInterfaceLayoutOrientationVertical)
         self.steps_stack.setAlignment_(NSLayoutAttributeLeading)
         self.steps_stack.setSpacing_(4)
-        self.add_button = NSButton.buttonWithTitle_target_action_("+ Add", self, b"addStepClicked:")
+        self.add_button = NSButton.buttonWithTitle_target_action_("+ Add step", self, b"addStepClicked:")
 
         self.add_button.setToolTip_("Add a step at the end of the list")
-        fix_width(self.add_button, STEP_NUMBER_WIDTH + STEP_KEY_WIDTH + 2 * STEP_GAP)
+        fix_width(self.add_button, STEP_NUMBER_WIDTH + STEP_KEY_WIDTH + 2 * STEP_GAP + 40)
 
         steps_block = NSStackView.stackViewWithViews_([
             make_row([
-                make_caption("", STEP_NUMBER_WIDTH), make_caption("Key", STEP_KEY_WIDTH), make_caption("Starts with", STEP_ENTRY_WIDTH),
-                make_caption("Time", STEP_TIME_WIDTH),
+                make_caption("", STEP_NUMBER_WIDTH), make_caption("Key", STEP_KEY_WIDTH), make_caption("On start", STEP_ENTRY_WIDTH),
+                make_caption("Lasts", STEP_TIME_WIDTH),
             ], STEP_GAP),
             self.steps_stack,
             self.add_button,
@@ -623,24 +645,46 @@ class AutoGPLX(NSObject):
         steps_block.setAlignment_(NSLayoutAttributeLeading)
         steps_block.setSpacing_(4)
 
-        keys_form = NSGridView.gridViewWithViews_([
-            [NSGridCell.emptyContentView(), make_row([make_caption("Key", KEY_FIELD_WIDTH), make_caption("Random delay (s)", DELAYS_FIELD_WIDTH)], 8)],
-            [make_label("Press"), make_row([make_caption("per step", KEY_FIELD_WIDTH), self.press_delays_field], 8)],
-            [make_label("Then"), make_row([self.then_key_field, self.then_delays_field], 8)],
-            [make_label("Steps"), steps_block],
-            *[[make_label(name), button] for (name, _key, _next), button in zip(SHORTCUTS, self.shortcut_buttons)],
-            [make_label("Extensions"), make_row([self.count_check, self.keys_camera_check], 12)],
+        def named(text, width):
+            label = make_label(text)
+
+            fix_width(label, width)
+
+            return label
+
+        self.spot_warning_rows = []
+        spot_rows = []
+
+        for (name, _key, _next), chip, warning in zip(SHORTCUTS, self.spot_chips, self.spot_warnings):
+            warning_row = make_row([named("", SHORTCUT_NAME_WIDTH), warning], 8)  # under the chip, and there only when a step needs the spot
+            block = NSStackView.stackViewWithViews_([make_row([named(name, SHORTCUT_NAME_WIDTH), chip], 8), warning_row])
+
+            warning_row.setHidden_(True)
+            block.setOrientation_(NSUserInterfaceLayoutOrientationVertical)
+            block.setAlignment_(NSLayoutAttributeLeading)
+            block.setSpacing_(2)
+            self.spot_warning_rows.append(warning_row)
+            spot_rows.append(block)
+
+        keys_form = NSStackView.stackViewWithViews_([
+            make_label("Steps", bold=True), steps_block,
+            make_label("Click spots", bold=True), *spot_rows,
+            make_label("Delays", bold=True),
+            make_row([named("Press:", 74), self.press_delays_field], 8),
+            make_row([named("Navigate:", 74), self.then_delays_field], 8),
+            make_row([self.count_check, self.keys_camera_check], 12),
         ])
 
-        keys_form.setColumnSpacing_(16)
-        keys_form.setRowSpacing_(12)
-
-        for index in range(5 + len(SHORTCUTS)):
-            keys_form.rowAtIndex_(index).setYPlacement_(NSGridCellPlacementCenter)
-
-        keys_form.cellAtColumnIndex_rowIndex_(0, 3).setYPlacement_(NSGridCellPlacementTop)  # "Steps" stays at the top of its list
+        keys_form.setOrientation_(NSUserInterfaceLayoutOrientationVertical)
+        keys_form.setAlignment_(NSLayoutAttributeLeading)
+        keys_form.setSpacing_(8)
+        keys_form.setCustomSpacing_afterView_(16, steps_block)
+        keys_form.setCustomSpacing_afterView_(16, spot_rows[-1])
+        keys_form.setCustomSpacing_afterView_(16, keys_form.views()[-2])
+        fix_width(keys_form, CONTENT_WIDTH)
 
         self.set_rows(DEFAULT_ROWS, False)
+        self.refresh_spots()
 
         self.keys_button = NSButton.buttonWithTitle_target_action_(START_KEYS_TEXT, self, b"startKeysClicked:")
 
@@ -786,6 +830,13 @@ class AutoGPLX(NSObject):
         self.refresh_start()
 
     def controlTextDidChange_(self, notification):
+        field = notification.object()
+
+        if field.isEqual_(self.spot_x) or field.isEqual_(self.spot_y):
+            self.spot_typed()
+
+            return
+
         self.refresh_start()
         self.refresh_keys_start()
 
@@ -820,8 +871,7 @@ class AutoGPLX(NSObject):
         """Why Start keys is not available right now, or None."""
         for name, parse, field in (
             ("Press delay", parse_delays, self.press_delays_field),
-            ("Then", parse_key, self.then_key_field),
-            ("Then delay", parse_delays, self.then_delays_field),
+            ("Navigate delay", parse_delays, self.then_delays_field),
             *[
                 (f"Step {number} {part}", parse, view_of(step_row))
                 for number, step_row in enumerate(self.step_rows, 1)
@@ -876,7 +926,6 @@ class AutoGPLX(NSObject):
                 "steps": state_from_rows([step_row.values() for step_row in self.step_rows]),
                 "step": self.current_step,
                 "press_delays": str(self.press_delays_field.stringValue()),
-                "then": str(self.then_key_field.stringValue()),
                 "then_delays": str(self.then_delays_field.stringValue()),
                 "positions": [listed(position) for position in self.shortcut_positions],
                 "count": self.count_check.state() == on,
@@ -926,7 +975,6 @@ class AutoGPLX(NSObject):
         self.keys_camera_check.setState_(camera)
 
         self.press_delays_field.setStringValue_(valid(keyboard.get("press_delays"), DEFAULT_PRESS_DELAYS, parse_delays))
-        self.then_key_field.setStringValue_(valid(keyboard.get("then"), DEFAULT_THEN, parse_key))
         self.then_delays_field.setStringValue_(valid(keyboard.get("then_delays"), DEFAULT_THEN_DELAYS, parse_delays))
 
         positions = keyboard.get("positions") if isinstance(keyboard.get("positions"), list) else []
@@ -937,7 +985,6 @@ class AutoGPLX(NSObject):
             if position is not None:
                 self.shortcut_positions[index] = position
 
-                self.shortcut_buttons[index].setTitle_(save_title(*position))
 
         rows = rows_from_state(keyboard)  # also reads a file of the first version, with its four numbers and times
 
@@ -1106,9 +1153,6 @@ class AutoGPLX(NSObject):
     def saveClicked_(self, sender):
         self.begin_capture(None)
 
-    def saveShortcutClicked_(self, sender):
-        self.begin_capture(sender.tag())
-
     @objc.python_method
     def begin_capture(self, shortcut):
         """Waits for the next click on the screen and saves where it was: the spot of the clicks (None), or of a shortcut."""
@@ -1155,7 +1199,8 @@ class AutoGPLX(NSObject):
                 self.refresh_start()
             else:
                 self.shortcut_positions[self.capture_target] = (x, y)
-                self.shortcut_buttons[self.capture_target].setTitle_(save_title(x, y))
+
+                self.refresh_spots()
 
             self.end_capture()
 
@@ -1227,6 +1272,106 @@ class AutoGPLX(NSObject):
             self.deadline = next_deadline(self.deadline, interval, time.time())
 
     @objc.python_method
+    def build_spot_popover(self):
+        """The panel under the chip of a spot: where it is (X and Y, which can be typed), Pick on screen, Clear, and who uses it. It is made once
+        and filled each time it opens; it closes by itself when the person clicks outside it."""
+        self.spot_index = 0
+        self.spot_title = make_label("", bold=True)
+        self.spot_about = NSTextField.wrappingLabelWithString_("")
+        self.spot_users = NSTextField.wrappingLabelWithString_("")
+        self.spot_x = make_input("", COORDINATE_WIDTH, self)
+        self.spot_y = make_input("", COORDINATE_WIDTH, self)
+
+        for label in (self.spot_about, self.spot_users):
+            label.setPreferredMaxLayoutWidth_(POPOVER_WIDTH - 24)
+
+        self.spot_about.setFont_(NSFont.systemFontOfSize_(12))
+        self.spot_users.setFont_(NSFont.systemFontOfSize_(11))
+        self.spot_users.setTextColor_(NSColor.secondaryLabelColor())
+
+        pick = NSButton.buttonWithTitle_target_action_("Pick on screen", self, b"spotPickClicked:")
+        clear = NSButton.buttonWithTitle_target_action_("Clear", self, b"spotClearClicked:")
+        content = NSStackView.stackViewWithViews_([
+            self.spot_title, self.spot_about,
+            make_row([make_label("X"), self.spot_x, make_label("Y"), self.spot_y], 8),
+            make_row([pick, clear], 8),
+            self.spot_users,
+        ])
+
+        content.setOrientation_(NSUserInterfaceLayoutOrientationVertical)
+        content.setAlignment_(NSLayoutAttributeLeading)
+        content.setSpacing_(8)
+        content.setEdgeInsets_((12, 12, 12, 12))
+        fix_width(content, POPOVER_WIDTH)
+
+        controller = NSViewController.alloc().init()
+
+        controller.setView_(content)
+
+        self.spot_popover = NSPopover.alloc().init()
+
+        self.spot_popover.setContentViewController_(controller)
+        self.spot_popover.setBehavior_(NSPopoverBehaviorTransient)
+
+    @objc.python_method
+    def refresh_spots(self):
+        """The chip of each spot says its role and where it is; the warning beside it says when a step needs it and it is not set."""
+        rows = [step_row.values() for step_row in self.step_rows]
+        missing = dict(missing_spots(rows, self.shortcut_positions))
+
+        for index, (chip, warning) in enumerate(zip(self.spot_chips, self.spot_warnings)):
+            chip.setTitle_(f"{spot_text(index, self.shortcut_positions[index])}   \u25be")
+            warning.setStringValue_(warning_text(missing[index]) if index in missing else "")
+            self.spot_warning_rows[index].setHidden_(index not in missing)
+
+        if hasattr(self, "header_view"):  # the window is built: a warning that comes or goes changes the height of the list
+            self.fit_window()
+
+    def spotChipClicked_(self, sender):
+        self.window.makeFirstResponder_(None)
+        self.open_spot(int(sender.tag()), sender)
+
+    @objc.python_method
+    def open_spot(self, index, anchor):
+        if self.cancel is not None:
+            return
+
+        rows = [step_row.values() for step_row in self.step_rows]
+        position = self.shortcut_positions[index]
+
+        self.spot_index = index
+
+        self.spot_title.setStringValue_(SHORTCUTS[index][0])
+        self.spot_about.setStringValue_(SHORTCUT_ABOUT[index])
+        self.spot_users.setStringValue_(f"Used by: {spot_users(rows, index)}")
+        self.spot_x.setStringValue_("" if position is None else str(position[0]))
+        self.spot_y.setStringValue_("" if position is None else str(position[1]))
+        self.spot_popover.showRelativeToRect_ofView_preferredEdge_(anchor.bounds(), anchor, NSMaxYEdge)
+
+    @objc.python_method
+    def spot_typed(self):
+        """Both fields hold whole numbers: that is the spot, at once. Anything else leaves the spot as it was."""
+        try:
+            position = (int(str(self.spot_x.stringValue())), int(str(self.spot_y.stringValue())))
+        except ValueError:
+            return
+
+        self.shortcut_positions[self.spot_index] = position
+
+        self.refresh_spots()
+
+    def spotPickClicked_(self, sender):
+        self.spot_popover.close()
+        self.begin_capture(self.spot_index)
+
+    def spotClearClicked_(self, sender):
+        self.shortcut_positions[self.spot_index] = None
+
+        self.spot_x.setStringValue_("")
+        self.spot_y.setStringValue_("")
+        self.refresh_spots()
+
+    @objc.python_method
     def set_rows(self, rows, resize=True):
         """Replace the list with `rows`, each (key, entry, time). `resize`: the window is made to fit it (not while the window is still being built)."""
         for step_row in self.step_rows:
@@ -1243,6 +1388,9 @@ class AutoGPLX(NSObject):
         self.current_step = keep
 
         self.refresh_steps(resize)
+
+        if hasattr(self, "spot_chips"):
+            self.refresh_spots()
 
     @objc.python_method
     def add_step(self, values=None, bulk=False):
@@ -1261,6 +1409,7 @@ class AutoGPLX(NSObject):
         if not bulk:
             self.refresh_steps()
             self.refresh_keys_start()
+            self.refresh_spots()
 
     @objc.python_method
     def remove_step(self, index):
@@ -1273,6 +1422,7 @@ class AutoGPLX(NSObject):
         step_row.view.removeFromSuperview()
         self.refresh_steps()
         self.refresh_keys_start()
+        self.refresh_spots()
 
     @objc.python_method
     def choose_step(self, index):
@@ -1296,6 +1446,7 @@ class AutoGPLX(NSObject):
         self.choose_step(int(sender.tag()))
 
     def stepEntryChanged_(self, sender):
+        self.refresh_spots()  # the warning is about the entry of a row
         self.save_state()  # what the row fires is a setting too
 
     @objc.python_method
@@ -1368,7 +1519,8 @@ class AutoGPLX(NSObject):
 
         steps = self.current_steps()
         cycle = KeyCycle(
-            steps, parse_delays(self.press_delays_field.stringValue()), parse_key(self.then_key_field.stringValue()),
+            steps, parse_delays(self.press_delays_field.stringValue()), parse_key(DEFAULT_THEN),  # the other key is the right arrow
+           
             parse_delays(self.then_delays_field.stringValue()), self.current_step,
         )
 
@@ -1443,7 +1595,7 @@ class AutoGPLX(NSObject):
     def set_inputs_enabled(self, enabled):
         for control in (
             self.mode_control, self.time_field, self.click_control, self.first_clicks_field, self.save_button,
-            *self.shortcut_buttons, self.press_delays_field, self.then_key_field, self.then_delays_field, self.tabs,
+            *self.spot_chips, self.press_delays_field, self.then_delays_field, self.tabs,
         ):
             control.setEnabled_(enabled)
 

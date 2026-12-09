@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from unittest import mock
@@ -188,7 +189,8 @@ class WindowTest(unittest.TestCase):
     def test_escape_leaves_the_saving_of_a_position_with_nothing_saved(self):
         window = self.window
 
-        window.shortcut_buttons[1].click()
+        window.open_spot(1)
+        window.spot_popover.pick.click()
         self.pump(0.2)
         self.by_hand("Escape", True)
         self.pump(0.2)
@@ -202,13 +204,156 @@ class WindowTest(unittest.TestCase):
     def test_a_shortcut_position_is_saved_for_that_shortcut(self):
         window = self.window
 
-        window.shortcut_buttons[2].click()
+        window.open_spot(2)
+        window.spot_popover.pick.click()
         self.pump(0.2)
         self.hand_click_at(*ENTRY_SPOT)
         self.pump(0.2)
 
         self.assertEqual(window.shortcut_positions, [None, None, ENTRY_SPOT])
-        self.assertEqual(window.shortcut_buttons[2].text(), "Save position (X=200, Y=150)")
+        self.assertTrue(window.spot_chips[2].text().startswith("click   (200, 150)"))
+
+    # ----- the click spots: a chip each, and the popover that opens from it
+
+    def type_spot(self, x, y):
+        popover = self.window.spot_popover
+
+        for edit, text in ((popover.x_field, x), (popover.y_field, y)):
+            edit.setText(text)
+            edit.textEdited.emit(text)  # as if typed
+
+    def test_the_chips_say_the_role_of_each_shortcut_and_that_no_spot_is_set(self):
+        window = self.window
+
+        self.assertEqual([chip.text().replace("   \u25be", "") for chip in window.spot_chips],
+                         ["next step   not set", "click   not set", "click   not set"])
+        self.assertEqual(window.spot_chips[0].toolTip(), "Alt+/: Clicks its spot, then goes on to the next step")
+
+    def test_a_click_on_a_chip_opens_the_popover_for_that_shortcut(self):
+        window = self.window
+
+        window.spot_chips[1].click()
+        self.pump(0.2)
+
+        popover = window.spot_popover
+
+        self.assertTrue(popover.isVisible())
+        self.assertEqual((popover.title.text(), popover.about.text()), ("Alt+.", "Clicks its spot"))
+        self.assertEqual((popover.x_field.text(), popover.y_field.text()), ("", ""))
+        self.assertEqual(popover.users.text(), "Used by: no step")
+
+    def test_the_popover_says_who_uses_the_spot(self):
+        window = self.window
+
+        window.set_rows([("1", 1, "00:10"), ("2", 0, "00:10"), ("3", 1, "00:10")])
+        window.open_spot(0)
+
+        self.assertEqual(window.spot_popover.users.text(), "Used by: the end of every step, step 2 (on start)")
+
+        window.open_spot(1)
+
+        self.assertEqual(window.spot_popover.users.text(), "Used by: steps 1 and 3 (on start)")
+
+    def test_typing_both_coordinates_sets_the_spot_and_the_chip_follows(self):
+        window = self.window
+
+        window.open_spot(1)
+        self.type_spot("640", "420")
+
+        self.assertEqual(window.shortcut_positions[1], (640, 420))
+        self.assertTrue(window.spot_chips[1].text().startswith("click   (640, 420)"))
+
+    def test_a_coordinate_alone_or_not_a_number_leaves_the_spot_as_it_was(self):
+        window = self.window
+
+        window.shortcut_positions[1] = (5, 6)
+        window.open_spot(1)
+        self.type_spot("", "9")
+        self.type_spot("abc", "9")
+        self.type_spot("1.5", "9")
+
+        self.assertEqual(window.shortcut_positions[1], (5, 6))
+
+    def test_a_spot_on_another_screen_may_have_a_negative_coordinate(self):
+        window = self.window
+
+        window.open_spot(2)
+        self.type_spot("-1280", "200")
+
+        self.assertEqual(window.shortcut_positions[2], (-1280, 200))
+
+    def test_clear_takes_the_spot_away(self):
+        window = self.window
+
+        window.shortcut_positions[1] = (5, 6)
+        window.refresh_spots()
+        window.open_spot(1)
+
+        self.assertEqual((window.spot_popover.x_field.text(), window.spot_popover.y_field.text()), ("5", "6"))
+
+        window.spot_popover.clear.click()
+
+        self.assertIsNone(window.shortcut_positions[1])
+        self.assertEqual((window.spot_popover.x_field.text(), window.spot_popover.y_field.text()), ("", ""))
+        self.assertTrue(window.spot_chips[1].text().startswith("click   not set"))
+
+    def test_a_spot_is_not_edited_while_the_keys_run(self):
+        window = self.window
+
+        window.cancel = threading.Event()
+        window.open_spot(1)
+
+        self.assertFalse(window.spot_popover.isVisible())
+
+        window.cancel = None
+
+    def test_a_step_that_starts_with_a_shortcut_that_has_no_spot_gets_a_warning_beside_it(self):
+        window = self.window
+
+        window.set_rows([("1", 1, "00:10"), ("2", 1, "00:10"), ("3", None, "00:10")])
+
+        self.assertEqual(window.spot_warnings[1].text(), "\u26a0 steps 1 and 2 use it")
+        self.assertEqual((window.spot_warnings[0].text(), window.spot_warnings[2].text()), ("", ""))
+
+        window.shortcut_positions[1] = (1, 2)
+        window.refresh_spots()
+
+        self.assertEqual(window.spot_warnings[1].text(), "")  # set: nothing to warn about
+
+    def test_opt_slash_at_the_end_of_a_step_is_no_reason_for_a_warning(self):
+        window = self.window
+
+        window.set_rows([("1", None, "00:10"), ("2", None, "00:10")])
+
+        self.assertEqual([warning.text() for warning in window.spot_warnings], ["", "", ""])
+
+    def test_the_warning_follows_a_change_of_the_entry_of_a_row(self):
+        window = self.window
+
+        window.step_rows[0].entry.setCurrentIndex(window.step_rows[0].entry.findText("Alt+,"))
+
+        self.assertEqual(window.spot_warnings[2].text(), "\u26a0 step 1 uses it")
+
+    # ----- the delays
+
+    def test_the_delays_are_two_rows_press_and_navigate_and_the_other_key_is_not_shown(self):
+        window = self.window
+
+        self.assertEqual((window.press_delays_field.text(), window.then_delays_field.text()), ("1.2, 1.5, 1.7", "0.5, 0.8, 1"))
+        self.assertFalse(hasattr(window, "then_key_field"))
+
+    def test_a_delay_that_is_not_accepted_stops_the_start_and_says_which(self):
+        window = self.window
+
+        window.then_delays_field.setText("x")
+
+        self.assertFalse(window.keys_button.isEnabled())
+        self.assertTrue(window.keys_button.toolTip().startswith("Navigate delay:"))
+
+        window.then_delays_field.setText("0.5")
+        window.press_delays_field.setText("0")
+
+        self.assertTrue(window.keys_button.toolTip().startswith("Press delay:"))
 
     # ----- Wayland: a clear layer takes the click, and the window says when the keys and clicks cannot be sent
 
@@ -494,6 +639,32 @@ class WindowTest(unittest.TestCase):
         self.assertEqual([step_row.values() for step_row in window.step_rows], [("a", None, "00:00"), ("c", 2, "00:09")])
         self.assertEqual([step_row.number.text() for step_row in window.step_rows], ["1", "2"])
 
+    def test_a_row_taken_out_is_hidden_at_once_and_not_left_drawn_until_it_is_deleted(self):
+        window = self.window
+
+        window.tabs.setCurrentIndex(1)  # the rows are in view only on this tab
+        window.set_rows([("a", None, "00:00"), ("b", None, "00:00"), ("c", None, "00:00")])
+        self.pump(0.3)
+
+        old = list(window.step_rows)
+
+        self.assertTrue(all(step_row.isVisible() for step_row in old))  # (so that "not visible" below means something)
+
+        window.set_rows([("x", None, "00:00")])
+
+        self.assertFalse(any(step_row.isVisible() for step_row in old))  # without any event handled in between
+
+        window.set_rows([("a", None, "00:00"), ("b", None, "00:00")])
+        self.pump(0.3)
+
+        gone = window.step_rows[1]
+
+        self.assertTrue(gone.isVisible())
+
+        window.remove_step(gone)
+
+        self.assertFalse(gone.isVisible())
+
     def test_the_last_step_cannot_be_removed(self):
         window = self.window
 
@@ -575,6 +746,7 @@ class WindowTest(unittest.TestCase):
         self.assertEqual(state["keys"]["step"], 1)
         self.assertNotIn("phase_timers", state["keys"])
         self.assertNotIn("press", state["keys"])
+        self.assertNotIn("then", state["keys"])  # the other key is the right arrow and is not kept
 
         again = self.make_window()
 
@@ -599,6 +771,21 @@ class WindowTest(unittest.TestCase):
                          [("1", 2, "00:10"), ("2", 1, "00:05"), ("3", 1, "00:00"), ("4", 1, "00:20")])
         self.assertEqual(window.current_step, 2)  # the number it was at
         self.assertEqual(window.press_delays_field.text(), "0.4, 0.6")
+
+    def test_the_other_key_of_an_old_settings_file_is_not_read_and_the_right_arrow_is_pressed(self):
+        with open(self.state_file, "w") as file:
+            json.dump({"version": 1, "keys": {"then": "tab", "then_delays": "0.3"}}, file)
+
+        self.window = self.make_window()
+
+        self.window.set_rows([("1", None, "00:00")])
+        self.window.press_delays_field.setText("0.2")
+        self.window.keys_button.click()
+        self.pump(1.8)
+
+        self.assertEqual([key for key, _alt in self.new("key")][:2], ["1", "Right"])  # not Tab
+
+        self.window.keys_button.click()
 
     def test_a_state_file_with_nonsense_in_it_starts_as_a_first_run(self):
         with open(self.state_file, "w") as file:

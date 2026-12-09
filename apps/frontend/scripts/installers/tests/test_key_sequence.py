@@ -825,5 +825,48 @@ class StateRowsTest(unittest.TestCase):
             keys.parse_step(key, "none" if entry is None else keys.SHORTCUTS[entry][0], clock)
 
 
+class SpotsTest(unittest.TestCase):
+    ROWS = [("1", 1, "00:10"), ("2", 0, "00:20"), ("3", 1, "00:05"), ("4", None, "00:00")]
+
+    def test_each_shortcut_has_a_role_and_a_sentence(self):
+        self.assertEqual(keys.SHORTCUT_ROLES, ("next step", "click", "click"))
+        self.assertEqual(len(keys.SHORTCUT_ABOUT), len(keys.SHORTCUTS))
+        self.assertIn("next step", keys.SHORTCUT_ABOUT[keys.ADVANCE])  # the one that moves on says so
+        self.assertTrue(keys.SHORTCUTS[keys.ADVANCE][2])
+
+    def test_the_chip_says_the_role_and_where_the_spot_is(self):
+        self.assertEqual(keys.spot_text(0, (640, 360)), "next step   (640, 360)")
+        self.assertEqual(keys.spot_text(1, (0, 5)), "click   (0, 5)")
+        self.assertEqual(keys.spot_text(2, None), "click   not set")
+
+    def test_a_spot_on_another_screen_may_have_a_negative_coordinate(self):
+        self.assertEqual(keys.spot_text(1, (-1280, 200)), "click   (-1280, 200)")
+
+    def test_steps_are_named_in_words(self):
+        self.assertEqual(keys.step_list([2]), "step 2")
+        self.assertEqual(keys.step_list([1, 3]), "steps 1 and 3")
+        self.assertEqual(keys.step_list([1, 2, 4]), "steps 1, 2 and 4")
+
+    def test_opt_slash_is_used_at_the_end_of_every_step_and_by_the_steps_that_start_with_it(self):
+        self.assertEqual(keys.spot_users(self.ROWS, 0), "the end of every step, step 2 (on start)")
+        self.assertEqual(keys.spot_users([("1", None, "00:05")], 0), "the end of every step")
+
+    def test_the_other_shortcuts_are_used_by_the_steps_that_start_with_them(self):
+        self.assertEqual(keys.spot_users(self.ROWS, 1), "steps 1 and 3 (on start)")
+        self.assertEqual(keys.spot_users(self.ROWS, 2), "no step")
+
+    def test_a_shortcut_a_step_starts_with_and_that_has_no_spot_is_missing(self):
+        self.assertEqual(keys.missing_spots(self.ROWS, [(1, 1), None, None]), [(1, [1, 3])])
+        self.assertEqual(keys.missing_spots(self.ROWS, [None, None, None]), [(0, [2]), (1, [1, 3])])
+
+    def test_nothing_is_missing_when_the_spots_are_set_or_no_step_starts_with_them(self):
+        self.assertEqual(keys.missing_spots(self.ROWS, [(1, 1), (2, 2), (3, 3)]), [])
+        self.assertEqual(keys.missing_spots([("1", None, "00:05")], [None, None, None]), [])  # opt+/ at the end alone is no reason
+
+    def test_the_warning_names_the_steps(self):
+        self.assertEqual(keys.warning_text([2]), "\u26a0 step 2 uses it")
+        self.assertEqual(keys.warning_text([1, 3]), "\u26a0 steps 1 and 3 use it")
+
+
 if __name__ == "__main__":
     unittest.main()
