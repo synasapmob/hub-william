@@ -124,7 +124,7 @@ EXTENSIONS = {  # key: (icon, word, what it means for VoiceOver)
     "click_sound": ("speaker.wave.2", "Click", "Sound on click"),
     "camera_sound": ("speaker.wave.2", "Camera", "Sound when the camera turns on"),
     "ocr": ("text.viewfinder", "OCR", "Sound when the text in a region of the screen changes"),
-    "count": ("textformat.123", "Count", "Say aloud how many times the Then key has been pressed"),
+    "count": ("speaker.wave.2", "Count", "Say aloud how many times the right arrow has been pressed"),
 }
 APP_TITLE = "Auto GPLX"
 START_TEXT = "Start click"
@@ -407,16 +407,6 @@ def make_input(text, width, delegate):
     return field
 
 
-def make_caption(text, width):
-    """A small grey title that sits over an input of the same width."""
-    label = make_label(text, size=12, secondary=True)
-
-    label.setAlignment_(NSTextAlignmentCenter)
-    fix_width(label, width)
-
-    return label
-
-
 class StepRow:
     """The views of one row of the list of steps: its number (a click on it starts the keys there), its key, what it fires when it begins,
     its time, and the x that removes it. The buttons carry the index of the row as their tag, which the controller renumbers."""
@@ -632,14 +622,7 @@ class AutoGPLX(NSObject):
         self.add_button.setToolTip_("Add a step at the end of the list")
         fix_width(self.add_button, STEP_NUMBER_WIDTH + STEP_KEY_WIDTH + 2 * STEP_GAP + 40)
 
-        steps_block = NSStackView.stackViewWithViews_([
-            make_row([
-                make_caption("", STEP_NUMBER_WIDTH), make_caption("Key", STEP_KEY_WIDTH), make_caption("On start", STEP_ENTRY_WIDTH),
-                make_caption("Lasts", STEP_TIME_WIDTH),
-            ], STEP_GAP),
-            self.steps_stack,
-            self.add_button,
-        ])
+        steps_block = NSStackView.stackViewWithViews_([self.steps_stack, self.add_button])  # no titles over the columns: the tooltips say what each is
 
         steps_block.setOrientation_(NSUserInterfaceLayoutOrientationVertical)
         steps_block.setAlignment_(NSLayoutAttributeLeading)

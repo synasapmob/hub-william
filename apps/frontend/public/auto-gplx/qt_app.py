@@ -18,7 +18,7 @@ from PySide6.QtCore import QCoreApplication, QEvent, QPoint, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QGuiApplication, QPainter
 from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton,
-    QTabWidget, QVBoxLayout, QWidget,
+    QStyle, QTabWidget, QVBoxLayout, QWidget,
 )
 
 from app_state import as_bool, as_int, as_position, as_text, load_state, state_path, write_state
@@ -476,7 +476,6 @@ class Window(QWidget):
         self.add_button.clicked.connect(lambda: self.add_step())
 
         layout.addWidget(self.section("Steps"))
-        layout.addLayout(row(caption("", STEP_NUMBER_WIDTH), caption("Key", STEP_KEY_WIDTH), caption("On start", STEP_ENTRY_WIDTH), caption("Lasts", STEP_TIME_WIDTH), spacing=6))
         layout.addLayout(self.steps_layout)
         layout.addLayout(row(self.add_button))
 
@@ -541,6 +540,7 @@ class Window(QWidget):
 
         # the rest
         self.count_check = QCheckBox("Count")
+        self.count_check.setIcon(self.style().standardIcon(QStyle.SP_MediaVolume))  # a speaker: it says the count aloud
         self.count_check.setToolTip("Say aloud how many times the right arrow has been pressed")
         self.count_check.toggled.connect(self.count_toggled)
 

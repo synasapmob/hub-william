@@ -714,6 +714,22 @@ class WindowTest(unittest.TestCase):
 
         self.assertTrue(window.keys_button.isEnabled())
 
+    def test_the_columns_of_the_list_have_no_titles_over_them_and_the_tooltips_say_what_each_is(self):
+        from PySide6.QtWidgets import QLabel
+
+        window = self.window
+        texts = {label.text() for label in window.findChildren(QLabel)}
+        row = window.step_rows[0]
+
+        self.assertFalse({"Key", "On start", "Lasts"} & texts)
+        self.assertIn("key", row.key.toolTip().lower())
+        self.assertIn("fires", row.entry.toolTip())
+        self.assertIn("lasts", row.time.toolTip().lower())
+
+    def test_count_has_the_icon_of_a_speaker_because_it_speaks(self):
+        self.assertFalse(self.window.count_check.icon().isNull())
+        self.assertEqual(self.window.count_check.text(), "Count")
+
     def test_each_row_offers_none_and_the_three_entries(self):
         row = self.window.step_rows[0]
 
