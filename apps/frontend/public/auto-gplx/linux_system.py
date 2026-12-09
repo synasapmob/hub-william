@@ -28,6 +28,38 @@ PLAYERS = (("paplay",), ("pw-play",), ("aplay", "-q"))  # what plays a sound fil
 SPEAKERS = (("espeak-ng", "-s", "150"), ("espeak", "-s", "150"), ("spd-say", "-w"))  # what says a sentence
 
 
+WAYLAND_TEXT = (
+    "This is a Wayland session: the clicks and keys only reach the apps that run through XWayland, and the shortcuts are "
+    "not seen over the others. For every app, log out and choose an Xorg session on the login screen (Ubuntu on Xorg, Xfce)."
+)
+NO_DISPLAY_TEXT = "There is no screen to talk to: run this inside the desktop, not over ssh."
+
+
+def session_warning(environment=None):
+    """What the person should know about the session this app runs in, or None when it is one the app works in whole."""
+    environment = os.environ if environment is None else environment
+
+    if not environment.get("DISPLAY"):
+        return NO_DISPLAY_TEXT
+
+    if (environment.get("XDG_SESSION_TYPE") or "").lower() == "wayland" or environment.get("WAYLAND_DISPLAY"):
+        return WAYLAND_TEXT
+
+    return None
+
+
+def modifier_codes(keycode):
+    """The keycodes of Alt and of the other modifiers, from `keycode`, which gives the keycode of a keysym name (0 for none).
+
+    On some keymaps Meta shares the key of Alt (Ubuntu 22.04: Alt_L and Meta_L are both 64), so a key that is Alt is never
+    counted as another modifier: that is what keeps Alt, on its own, from looking like Alt together with something else.
+    """
+    alt = [code for code in dict.fromkeys(keycode(name) for name in ALT) if code]
+    others = [code for code in dict.fromkeys(keycode(name) for name in OTHER_MODIFIERS) if code and code not in alt]
+
+    return alt, others
+
+
 class X11System:
     """The system of the engine on X11. The engine's thread is the only one that calls the keys and clicks."""
 
@@ -38,8 +70,8 @@ class X11System:
         self.shown = show_number
         self.codes = {name: self.keycode(keysym) for name, keysym in KEYSYMS.items()}
         self.shortcut_codes = [self.keycode(name) for name in key_sequence.SHORTCUT_KEYS]
-        self.alt_codes = [self.keycode(name) for name in ALT]
-        self.other_codes = [self.keycode(name) for name in OTHER_MODIFIERS if self.keycode(name)]
+        self.alt_codes, self.other_codes = modifier_codes(self.keycode)
+        self.escape_code = self.keycode("Escape")
 
     def keycode(self, keysym):
         return self.display.keysym_to_keycode(XK.string_to_keysym(keysym))
@@ -79,14 +111,31 @@ class X11System:
 
             self.display.sync()
 
-    def click(self, x, y):
+    def click(self, x, y, count=1, gap=KEY_GAP):
+        """Click with the left button `count` times, `gap` seconds apart (2 is a double click)."""
         with self.lock:
             self.fake(X.MotionNotify, 0, x, y)
-            self.fake(X.ButtonPress, 1)
-            self.display.sync()
-            time.sleep(KEY_GAP)
-            self.fake(X.ButtonRelease, 1)
-            self.display.sync()
+
+            for number in range(count):
+                if number:
+                    time.sleep(gap)
+
+                self.fake(X.ButtonPress, 1)
+                self.display.sync()
+                time.sleep(KEY_GAP)
+                self.fake(X.ButtonRelease, 1)
+                self.display.sync()
+
+    def pointer(self):
+        """(x, y, whether the left button is down) of the pointer, on the whole screen."""
+        with self.lock:
+            reply = self.display.screen().root.query_pointer()
+
+        return reply.root_x, reply.root_y, bool(reply.mask & X.Button1Mask)
+
+    def escape_down(self):
+        with self.lock:
+            return self.escape_code in self.held()
 
     def shortcuts_down(self):
         """For each of SHORTCUTS, whether it is held now: its key together with Alt, and no other modifier."""
@@ -106,6 +155,10 @@ class X11System:
     def ping(self):
         if self.sounds:
             self.sounds.ping()
+
+    def stop_speaking(self):
+        if self.sounds:
+            self.sounds.stop()
 
     def say(self, words):
         if self.sounds:
@@ -161,12 +214,15 @@ class Sounds:
         if self.player:
             self.start([*self.player, self.click_path])
 
+    def stop(self):
+        if self.speech is not None and self.speech.poll() is None:
+            self.speech.terminate()
+
     def say(self, words):
         """Says the count now, however far the last one got: the number heard is the number of presses so far."""
         if not self.speaker:
             return
 
-        if self.speech is not None and self.speech.poll() is None:
-            self.speech.terminate()
+        self.stop()
 
         self.speech = self.start([*self.speaker, words])

@@ -88,7 +88,7 @@ class X11Test(unittest.TestCase):
         self.start = len(self.events())
 
     def tearDown(self):
-        for name in ("Alt_L", "Shift_L", "slash", "period", "comma"):
+        for name in ("Alt_L", "Shift_L", "slash", "period", "comma", "Escape"):
             self.press_by_hand(name, False)
 
     def events(self):
@@ -110,6 +110,35 @@ class X11Test(unittest.TestCase):
         self.system.click(321, 187)
 
         self.assertEqual(self.new("click")[-1], [321, 187])
+
+    def test_a_double_click_is_two_clicks_at_the_same_spot(self):
+        self.system.click(250, 150, 2, 0.05)
+
+        self.assertEqual(self.new("click"), [[250, 150], [250, 150]])
+
+    def test_the_pointer_and_its_button_are_read(self):
+        self.system.click(333, 222)
+
+        x, y, down = self.system.pointer()
+
+        self.assertEqual((x, y, down), (333, 222, False))
+
+        xtest.fake_input(self.hand, X.ButtonPress, 1)
+        self.hand.sync()
+
+        self.assertTrue(self.system.pointer()[2])
+
+        xtest.fake_input(self.hand, X.ButtonRelease, 1)
+        self.hand.sync()
+
+        self.assertFalse(self.system.pointer()[2])
+
+    def test_escape_is_seen_while_it_is_held(self):
+        self.assertFalse(self.system.escape_down())
+        self.press_by_hand("Escape", True)
+        self.assertTrue(self.system.escape_down())
+        self.press_by_hand("Escape", False)
+        self.assertFalse(self.system.escape_down())
 
     def test_every_key_the_app_can_press_arrives_by_its_name(self):
         names = sorted(keys.KEY_CODES)
@@ -191,6 +220,53 @@ class X11Test(unittest.TestCase):
         self.assertEqual([click for click in self.new("click") if click == [100, 110]], [[100, 110]])
         self.assertEqual(pressed[:3], ["2", "Right", "3"])  # the round began again with the number key, now 3
         self.assertFalse(any(alt for key, alt, _shift in arrived if key not in by_hand))  # none of them arrived with Alt
+
+
+@unittest.skipUnless(AVAILABLE, "needs python-xlib to import the module")
+class SessionTest(unittest.TestCase):
+    def test_an_xorg_session_has_nothing_to_warn_about(self):
+        self.assertIsNone(linux_system.session_warning({"DISPLAY": ":0", "XDG_SESSION_TYPE": "x11"}))
+        self.assertIsNone(linux_system.session_warning({"DISPLAY": ":0"}))  # a session that does not say what it is
+
+    def test_a_wayland_session_is_told_so_by_either_variable(self):
+        for environment in ({"DISPLAY": ":0", "XDG_SESSION_TYPE": "wayland"}, {"DISPLAY": ":0", "XDG_SESSION_TYPE": "Wayland"},
+                            {"DISPLAY": ":0", "WAYLAND_DISPLAY": "wayland-0"}):
+            self.assertEqual(linux_system.session_warning(environment), linux_system.WAYLAND_TEXT, environment)
+
+    def test_with_no_display_there_is_nothing_to_talk_to(self):
+        self.assertEqual(linux_system.session_warning({}), linux_system.NO_DISPLAY_TEXT)
+        self.assertEqual(linux_system.session_warning({"XDG_SESSION_TYPE": "wayland"}), linux_system.NO_DISPLAY_TEXT)
+
+
+@unittest.skipUnless(AVAILABLE, "needs python-xlib to import the module")
+class ModifierCodesTest(unittest.TestCase):
+    """The keymaps of different Ubuntu versions, as plain dictionaries: no X server is needed."""
+
+    KEYMAPS = {
+        "26.04: Meta on a key of its own": {"Alt_L": 64, "Alt_R": 108, "Shift_L": 50, "Control_L": 37, "Super_L": 133, "Meta_L": 205},
+        "22.04: Meta on the keys of Alt": {"Alt_L": 64, "Alt_R": 108, "Shift_L": 50, "Control_L": 37, "Super_L": 133, "Meta_L": 64, "Meta_R": 108},
+        "AltGr layout: no Alt_R, ISO_Level3_Shift on its key": {"Alt_L": 64, "Shift_L": 50, "Control_L": 37, "ISO_Level3_Shift": 108},
+    }
+
+    def test_alt_is_never_another_modifier_whatever_the_keymap(self):
+        for title, keymap in self.KEYMAPS.items():
+            alt, others = linux_system.modifier_codes(lambda name, keymap=keymap: keymap.get(name, 0))
+
+            self.assertTrue(alt, title)
+            self.assertFalse(set(alt) & set(others), title)
+            self.assertNotIn(0, alt + others, title)
+
+    def test_the_other_modifiers_are_still_found(self):
+        alt, others = linux_system.modifier_codes(lambda name: self.KEYMAPS["22.04: Meta on the keys of Alt"].get(name, 0))
+
+        self.assertEqual(alt, [64, 108])
+        self.assertEqual(sorted(others), [37, 50, 133])
+
+    def test_with_alt_and_a_shift_held_it_is_not_alt_on_its_own(self):
+        alt, others = linux_system.modifier_codes(lambda name: self.KEYMAPS["22.04: Meta on the keys of Alt"].get(name, 0))
+        held = {64, 50, 61}  # Alt_L, Shift_L, slash
+
+        self.assertTrue(any(code in held for code in alt) and any(code in held for code in others))
 
 
 class SoundsTest(unittest.TestCase):

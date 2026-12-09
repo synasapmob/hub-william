@@ -1,0 +1,677 @@
+"""Auto GPLX for Linux: the window (Qt) over the same engine, parsers and saved state as the Mac app.
+
+Clicks and keys go through the X server (see linux_system.py), so it works in an Xorg session (Ubuntu on Xorg, Xfce...).
+The shortcuts are Alt with / . or , where the Mac has Option.
+"""
+import json
+import sys
+import threading
+import time
+import traceback
+
+from PySide6.QtCore import QTimer, Signal
+from PySide6.QtWidgets import (
+    QApplication, QButtonGroup, QCheckBox, QComboBox, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton,
+    QTabWidget, QVBoxLayout, QWidget,
+)
+
+from app_state import as_bool, as_int, as_position, as_text, load_state, state_path, write_state
+from click_timing import (
+    ALWAYS, DEFAULT_FIRST_CLICKS, DEFAULT_TEXT, FIRST_CLICKS_GAP, HINT_TEXT, TIMER, next_deadline, parse_first_clicks,
+    parse_interval, save_title, wait_until,
+)
+from engine import KeysEngine
+from key_sequence import (
+    DEFAULT_PRESS, DEFAULT_PRESS_DELAYS, DEFAULT_THEN, DEFAULT_THEN_DELAYS, DEFAULT_TIMER, ENTRY, ENTRY_DELAY, MAX_NUMBER,
+    MIN_NUMBER, SAY_EVERY, SHORTCUTS, KeyCycle, Phases, SpokenCount, parse_clock, parse_delays, parse_key,
+    parse_number as parse_press_number,
+)
+from linux_system import Sounds, X11System, session_warning
+
+APP_TITLE = "Auto GPLX"
+START_TEXT = "Start click"
+CANCEL_TEXT = "Cancel (ESC)"
+START_KEYS_TEXT = "Start keys"
+REFRESH_TEXT = "Refresh"
+SAVE_TEXT = "Save position"
+TAB_CLICK, TAB_KEYBOARD = 0, 1
+WIDTH = 460
+KEY_FIELD_WIDTH, DELAYS_FIELD_WIDTH, PHASE_FIELD_WIDTH = 104, 136, 56
+REFRESH_WIDTH = 104
+STATE_SAVE_MS = 2000  # how often the app looks whether what it keeps for the next run has changed
+STOP_CHECK_MS = 100  # how often it looks whether the Esc watcher stopped the run
+CAPTURE_POLL_MS = 10
+CANCEL_STYLE = "QPushButton { background-color: #d93a2f; color: white; } QPushButton:disabled { background-color: #b9b9b9; }"
+SHORTCUT_NAMES = [name.replace("Opt+", "Alt+") for name, _key, _next in SHORTCUTS]  # the Mac's Option is Alt here
+
+
+def caption(text, width=None):
+    label = QLabel(text)
+
+    label.setStyleSheet("color: gray; font-size: 11px;")
+
+    if width:
+        label.setFixedWidth(width)
+
+    return label
+
+
+def field(text, width):
+    edit = QLineEdit(text)
+
+    edit.setFixedWidth(width)
+
+    return edit
+
+
+def row(*widgets, spacing=8):
+    box = QHBoxLayout()
+
+    box.setSpacing(spacing)
+    box.setContentsMargins(0, 0, 0, 0)
+
+    for widget in widgets:
+        box.addWidget(widget)
+
+    box.addStretch(1)
+
+    return box
+
+
+class Window(QWidget):
+    number_shown = Signal(int)  # the engine's thread says the number moved on; the window shows it
+
+    def __init__(self, sounds=None):
+        super().__init__()
+
+        self.sounds = sounds
+        self.system = X11System(sounds=sounds, show_number=self.number_shown.emit)
+        self.position = None  # where the clicks of the Click tab go
+        self.shortcut_positions = [None] * len(SHORTCUTS)  # where each shortcut clicks
+        self.capturing = False
+        self.capture_target = None  # the shortcut whose position is being saved; None for the spot of the clicks
+        self.capture_seen_up = False
+        self.capture_escape_was_down = False
+        self.capture_timer = QTimer(self)
+        self.cancel = None
+        self.window_hidden = False  # true while the keys run and this window is out of their way
+        self.click_sound_on = False
+        self.count_on = False
+        self.camera_kept = True  # the Mac app's Camera setting is not used here, but a state file carries it through
+        self.spoken = SpokenCount(SAY_EVERY)  # lives as long as the app: only a change of the Press number starts it again
+        self.refresh_requested = threading.Event()  # set by Refresh while the keys run; the run starts over when it sees it
+        self.state_file = state_path()
+
+        self.setWindowTitle(APP_TITLE)
+        self.setFixedWidth(WIDTH)
+        self.build()
+        self.number_shown.connect(lambda number: self.press_key_field.setText(str(int(number))))
+        self.apply_state(load_state(self.state_file))
+
+        self.saved_text = json.dumps(self.collect_state(), sort_keys=True)  # what the file holds now: written over only when this changes
+
+        self.refresh_start()
+        self.refresh_keys_start()
+        self.capture_timer.timeout.connect(self.poll_capture)
+        self.every(STOP_CHECK_MS, self.check_stopped)
+        self.every(STATE_SAVE_MS, self.save_state)
+
+    def every(self, milliseconds, callback):
+        timer = QTimer(self)
+
+        timer.timeout.connect(callback)
+        timer.start(milliseconds)
+
+    # ----- the window
+
+    def build(self):
+        layout = QVBoxLayout(self)
+        title = QLabel(APP_TITLE)
+
+        title.setStyleSheet("font-size: 22px; font-weight: bold;")
+        layout.addWidget(title)
+
+        warning = session_warning()
+
+        if warning:
+            note = QLabel(warning)
+
+            note.setWordWrap(True)
+            note.setStyleSheet("background: #fff3cd; color: #5c4600; border: 1px solid #e0c36a; border-radius: 4px; padding: 6px;")
+            layout.addWidget(note)
+
+        self.tabs = QTabWidget()
+
+        self.tabs.addTab(self.build_click_tab(), "Click")
+        self.tabs.addTab(self.build_keys_tab(), "Keyboard")
+        layout.addWidget(self.tabs)
+
+    def build_click_tab(self):
+        page = QWidget()
+        grid = QGridLayout()
+
+        self.mode_control = QComboBox()
+        self.mode_control.addItems(["Timer", "Always"])
+        self.mode_control.currentIndexChanged.connect(self.mode_changed)
+        self.time_field = field(DEFAULT_TEXT[TIMER], 110)
+        self.time_field.textChanged.connect(self.changed)
+        self.hint_label = caption(HINT_TEXT[TIMER])
+        self.click_buttons = [QPushButton("One-Click"), QPushButton("Double-Click")]
+        self.click_group = QButtonGroup(self)
+
+        for number, button in enumerate(self.click_buttons):
+            button.setCheckable(True)
+            self.click_group.addButton(button, number)
+
+        self.click_buttons[0].setChecked(True)
+
+        self.click_check = QCheckBox("Click")
+        self.click_check.setToolTip("Sound on click")
+        self.click_check.toggled.connect(lambda on: setattr(self, "click_sound_on", on))
+        self.first_clicks_field = field(DEFAULT_FIRST_CLICKS, 44)
+        self.first_clicks_field.setToolTip("Clicks made as soon as Start is pressed, before the timer begins")
+        self.first_clicks_field.textChanged.connect(self.changed)
+
+        self.save_button = QPushButton(SAVE_TEXT)
+        self.save_button.clicked.connect(lambda: self.begin_capture(None))
+        self.start_button = QPushButton(START_TEXT)
+        self.start_button.clicked.connect(self.start_clicked)
+
+        grid.addWidget(QLabel("Click every"), 0, 0)
+        grid.addLayout(row(self.mode_control, self.time_field, self.hint_label), 0, 1)
+        grid.addWidget(QLabel("Click type"), 1, 0)
+        grid.addLayout(row(*self.click_buttons, spacing=0), 1, 1)
+        grid.addWidget(QLabel("Extensions"), 2, 0)
+        grid.addLayout(row(self.click_check, QLabel("First clicks"), self.first_clicks_field, spacing=12), 2, 1)
+        grid.addWidget(self.save_button, 3, 0, 1, 2)
+        grid.setVerticalSpacing(12)
+
+        layout = QVBoxLayout(page)
+
+        layout.addLayout(grid)
+        layout.addWidget(self.start_button)
+        layout.addStretch(1)
+
+        return page
+
+    def build_keys_tab(self):
+        page = QWidget()
+        grid = QGridLayout()
+
+        self.press_key_field = field(DEFAULT_PRESS, KEY_FIELD_WIDTH)
+        self.press_key_field.setToolTip("The number key, 1 to 4: it goes on to the next one by itself")
+        self.press_delays_field = field(DEFAULT_PRESS_DELAYS, DELAYS_FIELD_WIDTH)
+        self.then_key_field = field(DEFAULT_THEN, KEY_FIELD_WIDTH)
+        self.then_delays_field = field(DEFAULT_THEN_DELAYS, DELAYS_FIELD_WIDTH)
+        self.press_delays_field.setToolTip("Seconds, picked at random from the list: 1.2, 1.5, 1.7")
+        self.then_delays_field.setToolTip("Seconds, picked at random from the list: 0.5, 0.8, 1")
+        self.shortcut_buttons = []
+
+        for index, (name, (_label, _code, next_number)) in enumerate(zip(SHORTCUT_NAMES, SHORTCUTS)):
+            button = QPushButton(SAVE_TEXT)
+
+            button.setFixedWidth(KEY_FIELD_WIDTH + 8 + DELAYS_FIELD_WIDTH)
+            button.setToolTip(f"{name} clicks here{' and moves to the next number' if next_number else ''}")
+            button.clicked.connect(lambda _checked=False, index=index: self.begin_capture(index))
+            self.shortcut_buttons.append(button)
+
+        self.phase_timer_fields = []
+
+        for number in range(MIN_NUMBER, MAX_NUMBER + 1):
+            edit = field(DEFAULT_TIMER, PHASE_FIELD_WIDTH)
+
+            edit.setToolTip(
+                f"Press {number}: {SHORTCUT_NAMES[ENTRY[number]]} fires {ENTRY_DELAY:g} s after it begins, and {SHORTCUT_NAMES[0]} when this time is up. "
+                "00:00 keeps it from moving on by itself; all four at 00:00 turn this off"
+            )
+            self.phase_timer_fields.append(edit)
+
+        for edit in (self.press_key_field, self.press_delays_field, self.then_key_field, self.then_delays_field, *self.phase_timer_fields):
+            edit.textChanged.connect(self.changed)
+
+        self.count_check = QCheckBox("Count")
+        self.count_check.setToolTip("Say aloud how many times the Then key has been pressed")
+        self.count_check.toggled.connect(self.count_toggled)
+
+        self.keys_button = QPushButton(START_KEYS_TEXT)
+        self.keys_button.clicked.connect(self.start_keys_clicked)
+        self.refresh_button = QPushButton(REFRESH_TEXT)
+        self.refresh_button.setFixedWidth(REFRESH_WIDTH)
+        self.refresh_button.setToolTip("Start over: Press back to 1, the count from one, and the times of the numbers from 0 s. What is typed stays")
+        self.refresh_button.clicked.connect(self.refresh_clicked)
+
+        grid.addLayout(row(caption("Key", KEY_FIELD_WIDTH), caption("Random delay (s)", DELAYS_FIELD_WIDTH)), 0, 1)
+        grid.addWidget(QLabel("Press"), 1, 0)
+        grid.addLayout(row(self.press_key_field, self.press_delays_field), 1, 1)
+        grid.addWidget(QLabel("Then"), 2, 0)
+        grid.addLayout(row(self.then_key_field, self.then_delays_field), 2, 1)
+
+        for index, (name, button) in enumerate(zip(SHORTCUT_NAMES, self.shortcut_buttons)):
+            grid.addWidget(QLabel(name), 3 + index, 0)
+            grid.addLayout(row(button), 3 + index, 1)
+
+        below = 3 + len(SHORTCUTS)
+
+        grid.addLayout(row(*[caption(f"Press {number}", PHASE_FIELD_WIDTH) for number in range(MIN_NUMBER, MAX_NUMBER + 1)]), below, 1)
+        grid.addWidget(QLabel(f"{SHORTCUT_NAMES[0]} after"), below + 1, 0)
+        grid.addLayout(row(*self.phase_timer_fields), below + 1, 1)
+        grid.addWidget(QLabel("Extensions"), below + 2, 0)
+        grid.addLayout(row(self.count_check), below + 2, 1)
+        grid.setVerticalSpacing(10)
+
+        layout = QVBoxLayout(page)
+
+        buttons = QHBoxLayout()
+
+        buttons.setSpacing(12)
+        buttons.addWidget(self.keys_button, 1)
+        buttons.addWidget(self.refresh_button)
+        layout.addLayout(grid)
+        layout.addLayout(buttons)
+        layout.addStretch(1)
+
+        return page
+
+    # ----- what is allowed now
+
+    def changed(self, *_):
+        self.refresh_start()
+        self.refresh_keys_start()
+
+    def mode_changed(self, mode):
+        self.time_field.setText(DEFAULT_TEXT[mode])
+        self.hint_label.setText(HINT_TEXT[mode])
+        self.refresh_start()
+
+    def start_blocker(self):
+        """Why Start is not available right now, or None."""
+        if self.position is None:
+            return "Save position first"
+
+        try:
+            parse_interval(self.time_field.text(), self.mode_control.currentIndex())
+            parse_first_clicks(self.first_clicks_field.text())
+        except ValueError as error:
+            return str(error)
+
+        return None
+
+    def refresh_start(self):
+        if self.cancel is not None:
+            return  # Start is the Cancel button right now
+
+        blocker = self.start_blocker()
+
+        self.start_button.setEnabled(blocker is None)
+        self.start_button.setToolTip(blocker or "")
+
+    def keys_blocker(self):
+        """Why Start keys is not available right now, or None."""
+        for name, parse, edit in (
+            ("Press", parse_press_number, self.press_key_field),
+            ("Press delay", parse_delays, self.press_delays_field),
+            ("Then", parse_key, self.then_key_field),
+            ("Then delay", parse_delays, self.then_delays_field),
+            *[(f"{SHORTCUT_NAMES[0]} after Press {number}", parse_clock, edit)
+              for number, edit in zip(range(MIN_NUMBER, MAX_NUMBER + 1), self.phase_timer_fields)],
+        ):
+            try:
+                parse(edit.text())
+            except ValueError as error:
+                return f"{name}: {error}"
+
+        return None
+
+    def refresh_keys_start(self):
+        if self.cancel is not None:
+            return  # Start keys is the Cancel button right now
+
+        blocker = self.keys_blocker()
+
+        self.keys_button.setEnabled(blocker is None)
+        self.keys_button.setToolTip(blocker or "")
+
+    def count_toggled(self, on):
+        self.count_on = on
+
+        if not on:
+            self.system.stop_speaking()
+
+    def set_inputs_enabled(self, enabled):
+        for control in (
+            self.mode_control, self.time_field, *self.click_buttons, self.first_clicks_field, self.click_check, self.save_button,
+            *self.shortcut_buttons, *self.phase_timer_fields, self.press_key_field, self.press_delays_field, self.then_key_field,
+            self.then_delays_field, self.count_check, self.tabs.tabBar(),
+        ):
+            control.setEnabled(enabled)
+
+    # ----- saved state
+
+    def collect_state(self):
+        """Everything worth keeping for the next run of the app, as the screen has it now."""
+        listed = lambda position: list(position) if position is not None else None
+
+        return {
+            "tab": self.tabs.currentIndex(),
+            "camera": self.camera_kept,
+            "click": {
+                "mode": self.mode_control.currentIndex(),
+                "time": self.time_field.text(),
+                "type": self.click_group.checkedId(),
+                "first_clicks": self.first_clicks_field.text(),
+                "position": listed(self.position),
+                "sound": self.click_check.isChecked(),
+            },
+            "keys": {
+                "press": self.press_key_field.text(),
+                "press_delays": self.press_delays_field.text(),
+                "then": self.then_key_field.text(),
+                "then_delays": self.then_delays_field.text(),
+                "positions": [listed(position) for position in self.shortcut_positions],
+                "phase_timers": [edit.text() for edit in self.phase_timer_fields],
+                "count": self.count_check.isChecked(),
+            },
+            "count": self.spoken.snapshot(),
+        }
+
+    def apply_state(self, saved):
+        """Puts back what was kept. Whatever is missing, or does not make sense, stays as on a first run."""
+        saved = saved if isinstance(saved, dict) else {}
+        click = saved.get("click") if isinstance(saved.get("click"), dict) else {}
+        keyboard = saved.get("keys") if isinstance(saved.get("keys"), dict) else {}
+
+        def valid(text, default, parse, *more):
+            """The text when the field would accept it, else what the field says on a first run."""
+            text = as_text(text, default)
+
+            try:
+                parse(text, *more)
+            except ValueError:
+                return default
+
+            return text
+
+        mode = as_int(click.get("mode"), TIMER, ALWAYS, TIMER)
+
+        self.mode_control.blockSignals(True)  # its change would put the default time over the saved one
+        self.mode_control.setCurrentIndex(mode)
+        self.mode_control.blockSignals(False)
+        self.hint_label.setText(HINT_TEXT[mode])
+        self.time_field.setText(valid(click.get("time"), DEFAULT_TEXT[mode], parse_interval, mode))
+        self.click_buttons[as_int(click.get("type"), 0, 1, 0)].setChecked(True)
+        self.first_clicks_field.setText(valid(click.get("first_clicks"), DEFAULT_FIRST_CLICKS, parse_first_clicks))
+        self.click_check.setChecked(as_bool(click.get("sound"), False))
+
+        position = as_position(click.get("position"))
+
+        if position is not None:
+            self.position = position
+
+            self.save_button.setText(save_title(*position))
+
+        self.camera_kept = as_bool(saved.get("camera"), True)
+        self.press_key_field.setText(valid(keyboard.get("press"), DEFAULT_PRESS, parse_press_number))
+        self.press_delays_field.setText(valid(keyboard.get("press_delays"), DEFAULT_PRESS_DELAYS, parse_delays))
+        self.then_key_field.setText(valid(keyboard.get("then"), DEFAULT_THEN, parse_key))
+        self.then_delays_field.setText(valid(keyboard.get("then_delays"), DEFAULT_THEN_DELAYS, parse_delays))
+
+        positions = keyboard.get("positions") if isinstance(keyboard.get("positions"), list) else []
+
+        for index in range(len(SHORTCUTS)):
+            position = as_position(positions[index]) if index < len(positions) else None
+
+            if position is not None:
+                self.shortcut_positions[index] = position
+
+                self.shortcut_buttons[index].setText(save_title(*position))
+
+        timers = keyboard.get("phase_timers") if isinstance(keyboard.get("phase_timers"), list) else []
+
+        for index, edit in enumerate(self.phase_timer_fields):
+            edit.setText(valid(timers[index] if index < len(timers) else None, DEFAULT_TIMER, parse_clock))
+
+        self.count_check.setChecked(as_bool(keyboard.get("count"), False))
+        self.count_on = self.count_check.isChecked()
+        self.spoken.restore(saved.get("count"))
+        self.tabs.setCurrentIndex(as_int(saved.get("tab"), TAB_CLICK, TAB_KEYBOARD, TAB_CLICK))
+
+    def save_state(self):
+        """Writes what is kept for the next run, when it is not what the file holds. Called often, so it costs nothing."""
+        state = self.collect_state()
+        text = json.dumps(state, sort_keys=True)
+
+        if text == self.saved_text:
+            return
+
+        try:
+            write_state(self.state_file, state)
+        except OSError:
+            traceback.print_exc()  # the next call tries again
+
+            return
+
+        self.saved_text = text
+
+    def closeEvent(self, event):
+        if self.cancel is not None:
+            self.cancel.set()
+
+        self.save_state()
+        event.accept()
+
+    # ----- saving a position
+
+    def begin_capture(self, shortcut):
+        """Waits for the next click on the screen and saves where it was: the spot of the clicks (None), or of a shortcut."""
+        self.capture_target = shortcut
+        self.capturing = True
+        self.capture_seen_up = False
+        self.capture_escape_was_down = self.system.escape_down()
+        self.showMinimized()  # out of the way, so the spot to click is in view
+        self.capture_timer.start(CAPTURE_POLL_MS)
+
+    def poll_capture(self):
+        escape_down = self.system.escape_down()
+
+        if escape_down and not self.capture_escape_was_down:
+            self.end_capture()
+
+            return
+
+        self.capture_escape_was_down = escape_down
+
+        x, y, down = self.system.pointer()
+
+        if not down:
+            self.capture_seen_up = True
+        elif self.capture_seen_up:
+            if self.capture_target is None:
+                self.position = (x, y)
+
+                self.save_button.setText(save_title(x, y))
+                self.refresh_start()
+            else:
+                self.shortcut_positions[self.capture_target] = (x, y)
+
+                self.shortcut_buttons[self.capture_target].setText(save_title(x, y))
+
+            self.end_capture()
+
+    def end_capture(self):
+        self.capturing = False
+
+        self.capture_timer.stop()
+        self.open_window()
+
+    def open_window(self):
+        self.showNormal()
+        self.raise_()
+        self.activateWindow()
+
+    # ----- the runs
+
+    def guarded(self, cancel, target, *arguments):
+        """Runs `target` in a thread of its own; if it fails the run is stopped, and the window shows it is over."""
+        try:
+            target(*arguments)
+        except Exception:
+            traceback.print_exc()
+
+            cancel.set()
+
+    def watch_escape(self, cancel):
+        """Stops the run on a fresh Esc press. Runs in its own thread so it works from any app."""
+        was_down = self.system.escape_down()
+
+        while not cancel.wait(0.01):
+            down = self.system.escape_down()
+
+            if down and not was_down:
+                cancel.set()
+
+                return
+
+            was_down = down
+
+    def check_stopped(self):
+        if self.cancel is not None and self.cancel.is_set():  # the Esc watcher thread stopped it, or the run failed
+            self.finish()
+
+    def start_clicked(self):
+        self.setFocus()
+
+        if self.cancel is not None:
+            self.finish()
+        else:
+            self.begin()
+
+    def begin(self):
+        if self.capturing or self.start_blocker() is not None:
+            return
+
+        mode = self.mode_control.currentIndex()
+        interval = parse_interval(self.time_field.text(), mode)
+        clicks = self.click_group.checkedId() + 1
+        first_clicks = parse_first_clicks(self.first_clicks_field.text())
+
+        self.set_inputs_enabled(False)
+        self.cancel = cancel = threading.Event()
+        self.start_button.setText(CANCEL_TEXT)
+        self.start_button.setStyleSheet(CANCEL_STYLE)
+        self.start_button.setEnabled(True)
+        self.start_button.setToolTip("")
+        threading.Thread(target=self.guarded, args=(cancel, self.run_clicks, interval, self.position, clicks, first_clicks, cancel), daemon=True).start()
+        threading.Thread(target=self.watch_escape, args=(cancel,), daemon=True).start()
+
+    def click(self, position, clicks, gap):
+        self.system.click(*position, clicks, gap)
+
+        if self.click_sound_on:
+            self.system.ping()
+
+    def run_clicks(self, interval, position, clicks, first_clicks, cancel):
+        gap = min(0.02, interval / 4)
+
+        # The first clicks come as Start is pressed, FIRST_CLICKS_GAP apart; the timer counts on from the last one.
+        for number in range(first_clicks):
+            if cancel.wait(FIRST_CLICKS_GAP) if number else cancel.is_set():
+                return
+
+            self.click(position, clicks, gap)
+
+        deadline = time.time() + interval
+
+        while wait_until(deadline, cancel):
+            self.click(position, clicks, gap)
+
+            deadline = next_deadline(deadline, interval, time.time())
+
+    def start_keys_clicked(self):
+        self.setFocus()
+
+        if self.cancel is not None:
+            self.finish()
+        else:
+            self.begin_keys()
+
+    def begin_keys(self):
+        if self.capturing or self.keys_blocker() is not None:
+            return
+
+        cycle = KeyCycle(
+            parse_press_number(self.press_key_field.text()), parse_delays(self.press_delays_field.text()),
+            parse_key(self.then_key_field.text()), parse_delays(self.then_delays_field.text()),
+        )
+        phases = Phases([parse_clock(edit.text()) for edit in self.phase_timer_fields])
+
+        self.set_inputs_enabled(False)
+        self.refresh_requested.clear()
+
+        self.cancel = cancel = threading.Event()
+        self.window_hidden = True
+
+        self.keys_button.setText(CANCEL_TEXT)
+        self.keys_button.setStyleSheet(CANCEL_STYLE)
+        self.keys_button.setEnabled(True)
+        self.keys_button.setToolTip("")
+        self.showMinimized()  # the keys go to the app that comes to the front, not to this one
+
+        keys = KeysEngine(self.system, cycle, list(self.shortcut_positions), phases, self.spoken, self.refresh_requested, lambda: self.count_on)
+
+        threading.Thread(target=self.guarded, args=(cancel, keys.run, cancel), daemon=True).start()
+        threading.Thread(target=self.watch_escape, args=(cancel,), daemon=True).start()
+
+    def refresh_clicked(self):
+        """Start over without typing anything again: Press back to 1, the count from one, the times from 0 s."""
+        self.press_key_field.setText(str(MIN_NUMBER))
+
+        if self.cancel is None:  # the keys are stopped: nothing runs, and a run starts from zero anyway
+            self.spoken.restart()
+            self.refresh_keys_start()
+            self.save_state()
+        else:  # they run: the run thread starts over where it is, and the field shows it at once
+            self.refresh_requested.set()
+
+    def finish(self):
+        if self.cancel is not None:
+            self.cancel.set()
+
+            self.cancel = None
+
+        self.system.stop_speaking()
+        self.save_state()
+        self.start_button.setText(START_TEXT)
+        self.start_button.setStyleSheet("")
+        self.keys_button.setText(START_KEYS_TEXT)
+        self.keys_button.setStyleSheet("")
+        self.set_inputs_enabled(True)
+        self.refresh_start()
+        self.refresh_keys_start()
+
+        if self.window_hidden:
+            self.window_hidden = False
+
+            self.open_window()
+
+
+def main():
+    app = QApplication(sys.argv)
+
+    app.setApplicationName(APP_TITLE)
+    app.setStyle("Fusion")
+
+    try:
+        window = Window(Sounds())
+    except Exception as error:  # no X server to talk to, or an X server with no XTEST
+        QMessageBox.critical(None, APP_TITLE, f"{APP_TITLE} cannot start: {error}")
+
+        return 1
+
+    app.aboutToQuit.connect(window.save_state)
+    window.show()
+
+    return app.exec()
+
+
+if __name__ == "__main__":
+    sys.exit(main())
