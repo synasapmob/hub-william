@@ -107,16 +107,15 @@ class ParseEntryTest(unittest.TestCase):
         for text in ("", "  ", "none", "None", "NONE", "-"):
             self.assertIsNone(keys.parse_entry(text), repr(text))
 
-    def test_the_two_entries_go_by_their_shortcuts_with_opt_or_alt_or_option(self):
+    def test_the_three_entries_go_by_their_shortcuts_with_opt_or_alt_or_option(self):
+        for text in ("Opt+/", "opt+/", "Alt+/", " Option+/ "):
+            self.assertEqual(keys.parse_entry(text), 0, text)
+
         for text in ("Opt+.", "opt+.", "Alt+.", "alt+.", "Option+.", " Opt+. "):
             self.assertEqual(keys.parse_entry(text), 1, text)
 
         for text in ("Opt+,", "Alt+,", "option+,"):
             self.assertEqual(keys.parse_entry(text), 2, text)
-
-    def test_the_shortcut_that_goes_on_to_the_next_step_is_not_an_entry(self):
-        with self.assertRaises(ValueError):
-            keys.parse_entry("Opt+/")
 
     def test_anything_else_is_refused_with_what_to_use(self):
         for text in ("x", "1", "Opt", "Opt+x", "Ctrl+."):
@@ -125,9 +124,14 @@ class ParseEntryTest(unittest.TestCase):
 
             self.assertIn("none", str(raised.exception))
 
-    def test_the_choices_are_the_shortcuts_that_stay_where_they_are(self):
-        self.assertEqual(keys.ENTRY_CHOICES, (None, 1, 2))
-        self.assertTrue(all(not keys.SHORTCUTS[index][2] for index in keys.ENTRY_CHOICES if index is not None))  # none of them moves on
+    def test_the_choices_are_none_and_each_of_the_three_shortcuts(self):
+        self.assertEqual(keys.ENTRY_CHOICES, (None, 0, 1, 2))
+        self.assertEqual(sorted(index for index in keys.ENTRY_CHOICES if index is not None), list(range(len(keys.SHORTCUTS))))
+
+    def test_the_entry_that_goes_on_to_the_next_step_is_the_one_that_moves_on(self):
+        self.assertTrue(keys.SHORTCUTS[0][2])
+        self.assertEqual(keys.ADVANCE, 0)
+        self.assertEqual(keys.parse_entry("Opt+/"), keys.ADVANCE)
 
 
 class ParseStepTest(unittest.TestCase):
@@ -534,7 +538,7 @@ class PhasesTest(unittest.TestCase):
     def test_which_shortcut_is_which(self):
         names = [name for name, _code, _next in keys.SHORTCUTS]
 
-        self.assertEqual([names[index] for index in keys.ENTRY_CHOICES if index is not None], ["Opt+.", "Opt+,"])
+        self.assertEqual([names[index] for index in keys.ENTRY_CHOICES if index is not None], ["Opt+/", "Opt+.", "Opt+,"])
         self.assertEqual(names[keys.ADVANCE], "Opt+/")
 
     def test_the_entry_waits_a_second_and_opt_slash_comes_when_the_time_is_up(self):
@@ -589,6 +593,22 @@ class PhasesTest(unittest.TestCase):
 
     def test_a_step_that_has_an_entry_fires_it_even_when_no_time_is_set(self):
         self.assertEqual(self.play([0, 0, 0, 0], until=60.0, start=2, step=1.0), [(1.0, 1)])  # the entry is what the person asked for
+
+    def test_an_entry_of_opt_slash_goes_on_to_the_next_step_a_second_after_the_step_begins(self):
+        fired = self.play([0, 0, 0], until=4.0, start=0, step=1.0, entries=(0, None, None))
+
+        self.assertEqual(fired, [(1.0, 0)])  # once, and the step it went on to has nothing to fire
+
+    def test_an_entry_of_opt_slash_does_not_go_on_twice_when_the_time_is_up_at_the_same_moment(self):
+        phases = keys.Phases(steps_of([1, 5], entries=(0, None)))
+
+        self.assertEqual(phases.due(0, 0, 0.0), [])
+        self.assertEqual(phases.due(0, 0, 1.0), [keys.ADVANCE])  # not [0, 0]
+
+    def test_a_list_of_steps_that_are_only_clicks_goes_down_the_list_one_a_second(self):
+        fired = self.play([0, 0, 0], until=6.0, start=0, step=1.0, entries=(0, 0, 0))
+
+        self.assertEqual(fired, [(1.0, 0), (2.0, 0), (3.0, 0), (4.0, 0), (5.0, 0), (6.0, 0)])
 
     def test_a_step_with_no_entry_fires_none(self):
         fired = self.play([4, 4], until=9.0, start=0, step=1.0, entries=(None, None))
@@ -744,13 +764,13 @@ class StateRowsTest(unittest.TestCase):
             self.assertEqual(keys.rows_from_state(state), list(keys.DEFAULT_ROWS), state)
 
     def test_a_row_that_makes_no_sense_is_left_out_and_the_rest_stay(self):
-        saved = [{"key": "1", "entry": None, "time": "00:10"}, {"key": "zz", "entry": None, "time": "00:10"}, {"key": "2", "entry": 0, "time": "00:10"},
+        saved = [{"key": "1", "entry": None, "time": "00:10"}, {"key": "zz", "entry": None, "time": "00:10"}, {"key": "2", "entry": 3, "time": "00:10"},
                  {"key": "3", "entry": 1, "time": "00:99"}, {"key": 3, "entry": 1, "time": "00:10"}, "x", {"key": "b", "entry": 2, "time": "00:20"}]
 
         self.assertEqual(keys.rows_from_state({"steps": saved}), [("1", None, "00:10"), ("b", 2, "00:20")])
 
     def test_an_entry_that_moves_on_is_not_accepted_and_nor_is_a_flag(self):
-        for entry in (0, 3, True, "Alt+.", 1.0):
+        for entry in (3, -1, True, "Alt+.", 1.0, 4):
             self.assertIsNone(keys.valid_row({"key": "1", "entry": entry, "time": "00:05"}), entry)
 
     def test_no_more_rows_than_the_limit_are_taken(self):

@@ -543,10 +543,10 @@ class WindowTest(unittest.TestCase):
 
         self.assertTrue(window.keys_button.isEnabled())
 
-    def test_each_row_offers_none_and_the_two_entries(self):
+    def test_each_row_offers_none_and_the_three_entries(self):
         row = self.window.step_rows[0]
 
-        self.assertEqual([row.entry.itemText(index) for index in range(row.entry.count())], ["none", "Alt+.", "Alt+,"])
+        self.assertEqual([row.entry.itemText(index) for index in range(row.entry.count())], ["none", "Alt+/", "Alt+.", "Alt+,"])
 
     # ----- what is kept
 

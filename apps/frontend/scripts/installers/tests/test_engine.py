@@ -427,6 +427,15 @@ class StepsTest(unittest.TestCase):
         # step 3 at 6: its entry (Alt+. = B) a second later and Opt+/ at 9
         self.assertEqual(whole(log, "click"), [(1, C), (3, A), (6, A), (7, B), (9, A)])
 
+    def test_a_step_that_starts_with_opt_slash_clicks_its_spot_and_goes_on_a_second_after_it_begins(self):
+        rows = [("1", "Alt+/", "00:00"), ("2", "none", "00:00"), ("3", "none", "00:00")]
+        log, index = run_steps(3.0, rows)
+
+        self.assertEqual(whole(log, "click"), [(1, A)])  # once
+        self.assertEqual([what for _t, what in of(log, "number")], [2])  # and the second step is where it stays
+        self.assertEqual(index, 1)
+        self.assertEqual(len(of(log, "ping")), 1)  # told by a click sound, as every command that fires by itself
+
     def test_an_entry_fires_even_when_the_step_has_no_time(self):
         log, _index = run_steps(6.0, [("1", "Alt+.", "00:00")])
 
