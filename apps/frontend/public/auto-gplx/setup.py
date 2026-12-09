@@ -6,7 +6,7 @@ setup(
     name="Auto GPLX",
     options={
         "py2app": {
-            "includes": ["objc", "AppKit", "Foundation", "Quartz", "ApplicationServices", "Vision", "app_state", "engine", "key_sequence", "screen_ocr", "screen_region"],
+            "includes": ["objc", "AppKit", "Foundation", "Quartz", "ApplicationServices", "Vision", "app_state", "click_timing", "engine", "key_sequence", "screen_ocr", "screen_region"],
             "plist": {
                 "CFBundleName": "Auto GPLX",
                 "CFBundleDisplayName": "Auto GPLX",

@@ -85,11 +85,19 @@ class FileTest(unittest.TestCase):
 
         self.assertEqual(state.load_state(self.path)["tab"], 0)
 
-    def test_the_file_is_where_the_app_keeps_things_unless_told_otherwise(self):
+    def test_the_folder_is_the_one_each_system_keeps_settings_in(self):
+        home = os.path.expanduser("~")
+
+        self.assertEqual(state.state_folder("darwin", {}), os.path.join(home, "Library/Application Support/Auto GPLX"))
+        self.assertEqual(state.state_folder("linux", {}), os.path.join(home, ".config/auto-gplx"))
+        self.assertEqual(state.state_folder("linux", {"XDG_CONFIG_HOME": "/data/config"}), "/data/config/auto-gplx")
+        self.assertEqual(state.state_folder("linux", {"XDG_CONFIG_HOME": ""}), os.path.join(home, ".config/auto-gplx"))  # empty is unset
+
+    def test_the_file_is_in_that_folder_unless_told_otherwise(self):
         with mock.patch.dict(os.environ, {}, clear=False):
             os.environ.pop("AUTO_GPLX_STATE", None)
 
-            self.assertTrue(state.state_path().endswith("Library/Application Support/Auto GPLX/state.json"))
+            self.assertEqual(state.state_path(), os.path.join(state.state_folder(), "state.json"))
 
         with mock.patch.dict(os.environ, {"AUTO_GPLX_STATE": "/tmp/elsewhere.json"}):
             self.assertEqual(state.state_path(), "/tmp/elsewhere.json")

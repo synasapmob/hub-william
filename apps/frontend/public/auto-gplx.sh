@@ -57,7 +57,7 @@ run() {
   fi
 }
 
-[ "$(uname -s)" = "Darwin" ] || fail "$APP_NAME only runs on macOS."
+[ "$(uname -s)" = "Darwin" ] || fail "$APP_NAME only runs on macOS here. On Linux: curl -fsSL $SITE_URL/auto-gplx-linux.sh | bash -s -- --url=$SITE_URL"
 command -v curl >/dev/null 2>&1 || fail "$APP_NAME needs curl."
 xcode-select -p >/dev/null 2>&1 || fail "Install the Xcode Command Line Tools first (run: xcode-select --install), then run this again."
 "$PYTHON" -c 'import sys; sys.exit(sys.version_info < (3, 9))' >/dev/null 2>&1 || fail "$APP_NAME needs Python 3.9 or newer; $PYTHON is not."
@@ -69,7 +69,7 @@ step "Downloading the source from $SITE_URL"
 rm -rf "$SOURCE_DIR"
 mkdir -p "$SOURCE_DIR"
 
-for file in autogplx.py app_state.py engine.py key_sequence.py screen_ocr.py screen_region.py setup.py requirements.txt; do
+for file in autogplx.py app_state.py click_timing.py engine.py key_sequence.py screen_ocr.py screen_region.py setup.py requirements.txt; do
   curl -fsSL "$SITE_URL/auto-gplx/$file" -o "$SOURCE_DIR/$file" || fail "Could not download $SITE_URL/auto-gplx/$file"
 done
 

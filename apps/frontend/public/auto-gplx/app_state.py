@@ -1,19 +1,31 @@
 """What Auto GPLX keeps from one run of the app to the next: a small JSON file, read when the app opens and written as
 things change. No macOS needed, so the tests run anywhere.
 
-The file is at ~/Library/Application Support/Auto GPLX/state.json (AUTO_GPLX_STATE names another one, for tests).
+The file is state.json in ~/Library/Application Support/Auto GPLX on macOS, and in ~/.config/auto-gplx on Linux
+(XDG_CONFIG_HOME moves that one). AUTO_GPLX_STATE names another file, for tests.
 Deleting it brings every setting back to what it is on a first run.
 """
 import json
 import os
+import sys
 
 VERSION = 1
-FOLDER = "~/Library/Application Support/Auto GPLX"
 FILE_NAME = "state.json"
 
 
+def state_folder(platform=None, environment=None):
+    """Where the file lives on a system: the place that system keeps the settings of an app."""
+    platform = sys.platform if platform is None else platform
+    environment = os.environ if environment is None else environment
+
+    if platform == "darwin":
+        return os.path.expanduser("~/Library/Application Support/Auto GPLX")
+
+    return os.path.join(environment.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "auto-gplx")
+
+
 def state_path():
-    return os.environ.get("AUTO_GPLX_STATE") or os.path.join(os.path.expanduser(FOLDER), FILE_NAME)
+    return os.environ.get("AUTO_GPLX_STATE") or os.path.join(state_folder(), FILE_NAME)
 
 
 def load_state(path):

@@ -5,7 +5,6 @@ Needs Accessibility permission for the app that runs Python (Terminal, iTerm...)
 """
 import ctypes
 import json
-import math
 import threading
 import time
 import traceback
@@ -81,6 +80,7 @@ from Quartz import (
 )
 
 from app_state import as_bool, as_int, as_position, as_text, load_state, state_path, write_state
+from click_timing import ALWAYS, DEFAULT_FIRST_CLICKS, DEFAULT_TEXT, FIRST_CLICKS_GAP, HINT_TEXT, TIMER, next_deadline, parse_first_clicks, parse_interval, save_title, wait_until
 from engine import KeysEngine
 from key_sequence import (
     DEFAULT_PRESS,
@@ -106,10 +106,7 @@ from key_sequence import (
 from screen_ocr import RegionPicker, capture_region, has_screen_access, image_bytes, recognize_text, request_screen_access, thumbnail
 from screen_region import COMPARE_SCREEN, COMPARE_TITLES, MODE_TITLES, Watcher, fingerprint, format_rect
 
-TIMER, ALWAYS = 0, 1  # items of the mode popup
 TAB_CLICK, TAB_KEYBOARD = 0, 1  # tabs under the title
-DEFAULT_TEXT = {TIMER: "00:00:10", ALWAYS: "100"}
-HINT_TEXT = {TIMER: "hh:mm:ss", ALWAYS: "ms"}
 EXTENSIONS = {  # key: (icon, word, what it means for VoiceOver)
     "click_sound": ("speaker.wave.2", "Click", "Sound on click"),
     "camera_sound": ("speaker.wave.2", "Camera", "Sound when the camera turns on"),
@@ -121,12 +118,7 @@ START_TEXT = "Start click"
 CANCEL_TEXT = "Cancel (ESC)"
 ESCAPE_KEY = 53  # kVK_Escape
 PERMISSION_WAIT_SECONDS = 120  # how long to wait for the Accessibility permission before quitting
-MIN_TIMER = 1.0  # shorter would yank the mouse away before the Cancel button can be pressed
-MIN_ALWAYS = 0.02
 FIRST_CLICKS_ICON = "hand.tap"
-FIRST_CLICKS_GAP = 0.5  # seconds between the clicks made as Start is pressed; the system sets it, nobody edits it
-MAX_FIRST_CLICKS = 99
-DEFAULT_FIRST_CLICKS = "1"
 SOUND_CLICK = "Tink"
 SOUND_CAMERA = "/System/Library/Components/CoreAudio.component/Contents/SharedSupport/SystemSounds/system/Screen Capture.aif"
 SOUND_CAMERA_FALLBACK = "Glass"
@@ -312,90 +304,6 @@ class MacSystem:
 
     def show_number(self, number):
         self.on_main("showNumber:", number)
-
-
-def parse_number(text):
-    try:
-        value = float(text.strip())
-    except ValueError:
-        raise ValueError("Time must be a number")
-
-    if not math.isfinite(value) or value < 0:
-        raise ValueError("Time must be a number")
-
-    return value
-
-
-def parse_timer(text):
-    """hh:mm:ss, mm:ss or ss to seconds."""
-    parts = text.strip().split(":")
-
-    if len(parts) > 3:
-        raise ValueError("Use hh:mm:ss")
-
-    seconds = 0
-
-    for part in parts:
-        seconds = seconds * 60 + parse_number(part)
-
-    if seconds < MIN_TIMER:
-        raise ValueError("Time must be at least 00:00:01")
-
-    return seconds
-
-
-def parse_always(text):
-    """Milliseconds to seconds."""
-    seconds = parse_number(text) / 1000
-
-    if seconds < MIN_ALWAYS:
-        raise ValueError("Always needs at least 20 ms between clicks")
-
-    return seconds
-
-
-def parse_interval(text, mode):
-    """Return the seconds between clicks, or raise ValueError with a readable message."""
-    return parse_always(text) if mode == ALWAYS else parse_timer(text)
-
-
-def parse_first_clicks(text):
-    """How many clicks to make as soon as Start is pressed (0 makes none)."""
-    try:
-        count = int(text.strip())
-    except ValueError:
-        raise ValueError("First clicks must be a whole number")
-
-    if not 0 <= count <= MAX_FIRST_CLICKS:
-        raise ValueError(f"First clicks go from 0 to {MAX_FIRST_CLICKS}")
-
-    return count
-
-
-def next_deadline(deadline, interval, now):
-    """The next click time: a steady cadence, but never a burst of catch-up clicks after the Mac slept."""
-    following = deadline + interval
-
-    return following if following > now else now + interval
-
-
-def wait_until(deadline, cancel):
-    """Sleep until the epoch `deadline`. Return False if `cancel` was set first."""
-    while True:
-        if cancel.is_set():
-            return False
-
-        remaining = deadline - time.time()
-
-        if remaining <= 0:
-            return True
-
-        if cancel.wait(min(remaining / 2, 0.5) if remaining > 0.02 else 0.0005):
-            return False
-
-
-def save_title(x, y):
-    return f"Save position (X={x:.0f}, Y={y:.0f})"
 
 
 def make_label(text, size=13, bold=False, secondary=False):
