@@ -4,9 +4,11 @@ Run: .venv/bin/python autogplx.py
 Needs Accessibility permission for the app that runs Python (Terminal, iTerm...) or for Auto GPLX.app.
 """
 import ctypes
+import json
 import math
 import threading
 import time
+import traceback
 
 import objc
 from AppKit import (
@@ -16,11 +18,13 @@ from AppKit import (
     NSButton,
     NSColor,
     NSControlSizeLarge,
+    NSControlStateValueOff,
     NSControlStateValueOn,
     NSFont,
     NSFontAttributeName,
     NSFontWeightMedium,
     NSForegroundColorAttributeName,
+    NSGridCell,
     NSGridCellPlacementCenter,
     NSGridView,
     NSImage,
@@ -35,6 +39,7 @@ from AppKit import (
     NSSegmentedControl,
     NSSegmentSwitchTrackingSelectOne,
     NSSound,
+    NSSpeechSynthesizer,
     NSStackView,
     NSStackViewDistributionFill,
     NSTextAlignmentCenter,
@@ -52,13 +57,20 @@ from ApplicationServices import AXIsProcessTrusted, AXIsProcessTrustedWithOption
 from Foundation import NSActivityUserInitiated, NSMutableAttributedString, NSAttributedString, NSObject, NSProcessInfo, NSRunLoop, NSRunLoopCommonModes, NSTimer
 from Quartz import (
     CGEventCreate,
+    CGEventCreateKeyboardEvent,
     CGEventCreateMouseEvent,
     CGEventGetLocation,
     CGEventPost,
+    CGEventSetFlags,
     CGEventSetIntegerValueField,
     CGEventSourceButtonState,
+    CGEventSourceFlagsState,
     CGEventSourceKeyState,
     CGWarpMouseCursorPosition,
+    kCGEventFlagMaskAlternate,
+    kCGEventFlagMaskCommand,
+    kCGEventFlagMaskControl,
+    kCGEventFlagMaskShift,
     kCGEventLeftMouseDown,
     kCGEventLeftMouseUp,
     kCGEventMouseMoved,
@@ -68,6 +80,32 @@ from Quartz import (
     kCGMouseEventClickState,
 )
 
+from app_state import as_bool, as_int, as_position, as_text, load_state, state_path, write_state
+from key_sequence import (
+    DEFAULT_PRESS,
+    DEFAULT_PRESS_DELAYS,
+    DEFAULT_THEN,
+    DEFAULT_THEN_DELAYS,
+    DEFAULT_TIMER,
+    ENTRY,
+    ENTRY_DELAY,
+    MAX_NUMBER,
+    MIN_NUMBER,
+    SAY_EVERY,
+    SHORTCUTS,
+    KeyCycle,
+    Phases,
+    SpokenCount,
+    fired,
+    number_words,
+    parse_clock,
+    parse_delays,
+    parse_key,
+    parse_number as parse_press_number,
+)
+from screen_ocr import RegionPicker, capture_region, has_screen_access, image_bytes, recognize_text, request_screen_access, thumbnail
+from screen_region import COMPARE_SCREEN, COMPARE_TITLES, MODE_TITLES, Watcher, fingerprint, format_rect
+
 TIMER, ALWAYS = 0, 1  # items of the mode popup
 TAB_CLICK, TAB_KEYBOARD = 0, 1  # tabs under the title
 DEFAULT_TEXT = {TIMER: "00:00:10", ALWAYS: "100"}
@@ -75,6 +113,8 @@ HINT_TEXT = {TIMER: "hh:mm:ss", ALWAYS: "ms"}
 EXTENSIONS = {  # key: (icon, word, what it means for VoiceOver)
     "click_sound": ("speaker.wave.2", "Click", "Sound on click"),
     "camera_sound": ("speaker.wave.2", "Camera", "Sound when the camera turns on"),
+    "ocr": ("text.viewfinder", "OCR", "Sound when the text in a region of the screen changes"),
+    "count": ("textformat.123", "Count", "Say aloud how many times the Then key has been pressed"),
 }
 APP_TITLE = "Auto GPLX"
 START_TEXT = "Start click"
@@ -91,6 +131,21 @@ SOUND_CLICK = "Tink"
 SOUND_CAMERA = "/System/Library/Components/CoreAudio.component/Contents/SharedSupport/SystemSounds/system/Screen Capture.aif"
 SOUND_CAMERA_FALLBACK = "Glass"
 CAMERA_CHECK_SECONDS = 0.5
+SOUND_OCR = "Ping"
+OCR_INTERVAL = 5.0  # seconds between two reads of the region
+OCR_FIRST_SCAN_DELAY = 1.0  # lets the animation that brings the window back end before the first capture, which is the baseline
+OCR_BLOCKED_TEXT = "Stop the run to choose a region"
+START_KEYS_TEXT = "Start keys"
+REFRESH_TEXT = "Refresh"
+REFRESH_WIDTH = 104
+KEYS_START_DELAY = 1.0  # seconds for the app that gets the keys to come to the front once this window steps aside
+KEY_GAP = 0.02  # between a key going down and coming up
+KEY_FIELD_WIDTH, DELAYS_FIELD_WIDTH = 104, 136
+PHASE_FIELD_WIDTH, PHASE_FIELD_GAP = 56, 8  # four of them side by side are as wide as the two fields above (248)
+PREFERRED_VOICES = ("Samantha", "Daniel", "Karen", "Moira", "Tessa")  # plain English voices, in the order tried
+STATE_SAVE_SECONDS = 2.0  # how often the app looks whether what it keeps for the next run has changed
+KEYS_POLL = 0.01  # seconds between two looks for the shortcuts while the keys run
+MODIFIERS_RELEASE_WAIT = 0.6  # the most a shortcut's click waits for Option to come up, so it is no Option-click
 WIDTH = 440
 CONTENT_WIDTH = WIDTH - 64
 TOP_INSET = 30
@@ -111,6 +166,34 @@ def left_button_down():
 
 def escape_pressed():
     return CGEventSourceKeyState(kCGEventSourceStateCombinedSessionState, ESCAPE_KEY)
+
+
+def english_voice():
+    """The identifier of the first PREFERRED_VOICES voice this Mac has, or None to speak with the system voice."""
+    voices = {
+        str(NSSpeechSynthesizer.attributesForVoice_(voice)["VoiceName"]): voice for voice in NSSpeechSynthesizer.availableVoices()
+    }
+
+    return next((voices[name] for name in PREFERRED_VOICES if name in voices), None)
+
+
+def option_down():
+    return bool(CGEventSourceFlagsState(kCGEventSourceStateCombinedSessionState) & kCGEventFlagMaskAlternate)
+
+
+def option_only():
+    """True while Option is held and no other modifier is, so a Command+Option or Shift+Option combination, which other
+    apps use for their own things, is not taken for a shortcut."""
+    others = kCGEventFlagMaskShift | kCGEventFlagMaskControl | kCGEventFlagMaskCommand | kCGEventFlagMaskAlternate
+
+    return (CGEventSourceFlagsState(kCGEventSourceStateCombinedSessionState) & others) == kCGEventFlagMaskAlternate
+
+
+def shortcuts_down():
+    """For each of SHORTCUTS, whether it is held now: its key together with Option, and no other modifier."""
+    held = option_only()
+
+    return [held and bool(CGEventSourceKeyState(kCGEventSourceStateCombinedSessionState, key)) for _name, key, _next in SHORTCUTS]
 
 
 class PropertyAddress(ctypes.Structure):
@@ -155,21 +238,42 @@ def play(sound):
     sound.play()
 
 
-def force_click(x, y, count=1, gap=0.02):
-    """Warp the cursor to (x, y) and click there `count` times, wherever the user's hand is."""
+def force_click(x, y, count=1, gap=0.02, flags=None):
+    """Warp the cursor to (x, y) and click there `count` times, wherever the user's hand is.
+
+    `flags` (0 for none) replaces the modifier keys the events carry; left out, they carry what the system gives them.
+    """
     point = (x, y)
+    moved = CGEventCreateMouseEvent(None, kCGEventMouseMoved, point, kCGMouseButtonLeft)
 
     CGWarpMouseCursorPosition(point)
-    CGEventPost(kCGHIDEventTap, CGEventCreateMouseEvent(None, kCGEventMouseMoved, point, kCGMouseButtonLeft))
+
+    if flags is not None:
+        CGEventSetFlags(moved, flags)
+
+    CGEventPost(kCGHIDEventTap, moved)
     time.sleep(gap)
 
     for number in range(1, count + 1):
         for kind in (kCGEventLeftMouseDown, kCGEventLeftMouseUp):
             event = CGEventCreateMouseEvent(None, kind, point, kCGMouseButtonLeft)
 
+            if flags is not None:
+                CGEventSetFlags(event, flags)
+
             CGEventSetIntegerValueField(event, kCGMouseEventClickState, number)
             CGEventPost(kCGHIDEventTap, event)
             time.sleep(gap)
+
+
+def press_key(code, gap=KEY_GAP):
+    """Press and release a key, whichever app is in front."""
+    for down in (True, False):
+        event = CGEventCreateKeyboardEvent(None, code, down)
+
+        CGEventSetFlags(event, 0)  # a modifier the person holds must not turn the key into a shortcut
+        CGEventPost(kCGHIDEventTap, event)
+        time.sleep(gap)
 
 
 def parse_number(text):
@@ -333,6 +437,26 @@ def fix_width(view, width):
     view.widthAnchor().constraintEqualToConstant_(width).setActive_(True)
 
 
+def make_input(text, width, delegate):
+    field = NSTextField.textFieldWithString_(text)
+
+    field.setAlignment_(NSTextAlignmentCenter)
+    field.setDelegate_(delegate)
+    fix_width(field, width)
+
+    return field
+
+
+def make_caption(text, width):
+    """A small grey title that sits over an input of the same width."""
+    label = make_label(text, size=12, secondary=True)
+
+    label.setAlignment_(NSTextAlignmentCenter)
+    fix_width(label, width)
+
+    return label
+
+
 class AutoGPLX(NSObject):
     @objc.python_method
     def setup(self):
@@ -356,13 +480,37 @@ class AutoGPLX(NSObject):
         self.camera_timer = None
         self.camera_was_on = False
         self.watch_activity = None
+        self.ocr_sound = NSSound.soundNamed_(SOUND_OCR)
+        self.ocr_picker = None
+        self.ocr_cancel = None
+        self.ocr_region = None
+        self.ocr_mode = None
+        self.ocr_compare = None
+        self.ocr_activity = None
+        self.window_hidden = False  # true while the keys run and this app is out of their way
+        self.refresh_requested = threading.Event()  # set by Refresh while the keys run; the run starts over when it sees it
+        self.count_on = False  # say the count aloud now and then, as the Then key is pressed
+        self.spoken = SpokenCount(SAY_EVERY)  # lives as long as the app: only a change of the Press number starts it again
+        self.speech = NSSpeechSynthesizer.alloc().init()
+        self.shortcut_positions = [None] * len(SHORTCUTS)  # where each shortcut clicks
+        self.capture_target = None  # the shortcut whose position is being saved; None for the spot of the clicks
 
         if self.camera_sound is None:
             self.camera_sound = NSSound.soundNamed_(SOUND_CAMERA_FALLBACK)
 
+        voice = english_voice()
+
+        if voice is not None:
+            self.speech.setVoice_(voice)
+
         self.build_window()
+        self.state_path = state_path()
+        self.apply_state(load_state(self.state_path))
+        self.saved_text = json.dumps(self.collect_state(), sort_keys=True)  # what the file holds now: written over only when this changes
         self.refresh_start()
+        self.refresh_keys_start()
         self.add_timer(0.1, self.check_stopped)
+        self.add_timer(STATE_SAVE_SECONDS, self.save_state)
 
     @objc.python_method
     def build_window(self):
@@ -393,7 +541,8 @@ class AutoGPLX(NSObject):
         self.hint_label = make_label(HINT_TEXT[TIMER], size=12, secondary=True)
         self.click_control = make_segmented(["One-Click", "Double-Click"])
         self.click_check = make_extension("click_sound", self, b"extensionToggled:")
-        self.camera_check = make_extension("camera_sound", self, b"extensionToggled:")
+        self.camera_check = make_extension("camera_sound", self, b"cameraToggled:")
+        self.ocr_check = make_extension("ocr", self, b"ocrToggled:")
         first_clicks, self.first_clicks_icon, self.first_clicks_field, self.first_clicks_label = make_first_clicks(self)
 
         self.camera_check.setState_(NSControlStateValueOn)
@@ -402,12 +551,13 @@ class AutoGPLX(NSObject):
             [make_label("Click every"), make_row([self.mode_control, self.time_field, self.hint_label], 8)],
             [make_label("Click type"), self.click_control],
             [make_label("Extensions"), make_row([self.click_check, self.camera_check, first_clicks], 12)],
+            [NSGridCell.emptyContentView(), self.ocr_check],
         ])
 
         form.setColumnSpacing_(16)
         form.setRowSpacing_(12)
 
-        for index in range(3):
+        for index in range(4):
             form.rowAtIndex_(index).setYPlacement_(NSGridCellPlacementCenter)
 
         self.save_button = NSButton.buttonWithTitle_target_action_(save_title(0, 0), self, b"saveClicked:")
@@ -428,25 +578,102 @@ class AutoGPLX(NSObject):
         self.tabs = make_segmented(["Click", "Keyboard"])
 
         self.tabs.setSelectedSegment_(TAB_CLICK)
-        self.tabs.setEnabled_forSegment_(False, TAB_KEYBOARD)  # its layout comes later
+        self.tabs.setTarget_(self)
+        self.tabs.setAction_(b"tabChanged:")
+
+        self.press_key_field = make_input(DEFAULT_PRESS, KEY_FIELD_WIDTH, self)
+        self.press_delays_field = make_input(DEFAULT_PRESS_DELAYS, DELAYS_FIELD_WIDTH, self)
+        self.then_key_field = make_input(DEFAULT_THEN, KEY_FIELD_WIDTH, self)
+        self.then_delays_field = make_input(DEFAULT_THEN_DELAYS, DELAYS_FIELD_WIDTH, self)
+
+        self.count_check = make_extension("count", self, b"countToggled:")
+        self.keys_camera_check = make_extension("camera_sound", self, b"cameraToggled:")  # the Camera of the Click tab, shown here too
+
+        self.keys_camera_check.setState_(NSControlStateValueOn)
+        self.shortcut_buttons = []
+
+        for index, (name, _key, next_number) in enumerate(SHORTCUTS):
+            button = NSButton.buttonWithTitle_target_action_(save_title(0, 0), self, b"saveShortcutClicked:")
+
+            button.setTag_(index)
+            button.setToolTip_(f"{name} clicks here{' and moves to the next number' if next_number else ''}")
+            fix_width(button, KEY_FIELD_WIDTH + 8 + DELAYS_FIELD_WIDTH)
+            self.shortcut_buttons.append(button)
+
+        self.phase_timer_fields = []
+
+        for number in range(MIN_NUMBER, MAX_NUMBER + 1):
+            field = make_input(DEFAULT_TIMER, PHASE_FIELD_WIDTH, self)
+
+            field.setToolTip_(
+                f"Press {number}: {SHORTCUTS[ENTRY[number]][0]} fires {ENTRY_DELAY:g} s after it begins, and {SHORTCUTS[0][0]} when this time is up. "
+                "00:00 keeps it from moving on by itself; all four at 00:00 turn this off"
+            )
+            self.phase_timer_fields.append(field)
+
+        keys_form = NSGridView.gridViewWithViews_([
+            [NSGridCell.emptyContentView(), make_row([make_caption("Key", KEY_FIELD_WIDTH), make_caption("Random delay (s)", DELAYS_FIELD_WIDTH)], 8)],
+            [make_label("Press"), make_row([self.press_key_field, self.press_delays_field], 8)],
+            [make_label("Then"), make_row([self.then_key_field, self.then_delays_field], 8)],
+            *[[make_label(name), button] for (name, _key, _next), button in zip(SHORTCUTS, self.shortcut_buttons)],
+            [
+                NSGridCell.emptyContentView(),
+                make_row([make_caption(f"Press {number}", PHASE_FIELD_WIDTH) for number in range(MIN_NUMBER, MAX_NUMBER + 1)], PHASE_FIELD_GAP),
+            ],
+            [make_label(f"{SHORTCUTS[0][0]} after"), make_row(self.phase_timer_fields, PHASE_FIELD_GAP)],
+            [make_label("Extensions"), make_row([self.count_check, self.keys_camera_check], 12)],
+        ])
+
+        keys_form.setColumnSpacing_(16)
+        keys_form.setRowSpacing_(12)
+
+        for index in range(6 + len(SHORTCUTS)):
+            keys_form.rowAtIndex_(index).setYPlacement_(NSGridCellPlacementCenter)
+
+        self.keys_button = NSButton.buttonWithTitle_target_action_(START_KEYS_TEXT, self, b"startKeysClicked:")
+
+        self.refresh_button = NSButton.buttonWithTitle_target_action_(REFRESH_TEXT, self, b"refreshClicked:")
+
+        for button in (self.keys_button, self.refresh_button):
+            button.setControlSize_(NSControlSizeLarge)
+            button.setFont_(NSFont.systemFontOfSize_(13))
+
+        self.refresh_button.setToolTip_(
+            "Start over: Press back to 1, the count from one, and the times of the numbers from 0 s. What is typed stays"
+        )
+        fix_width(self.refresh_button, REFRESH_WIDTH)
+        fix_width(self.keys_button, CONTENT_WIDTH - 12 - REFRESH_WIDTH)
+
+        keys_buttons = make_row([self.keys_button, self.refresh_button], 12)
+
+        keys_buttons.setDistribution_(NSStackViewDistributionFill)
+        fix_width(keys_buttons, CONTENT_WIDTH)
 
         header = NSStackView.stackViewWithViews_([logo, make_label(APP_TITLE, size=24, bold=True), self.tabs])
         controls = NSStackView.stackViewWithViews_([form, buttons])
+        keys_controls = NSStackView.stackViewWithViews_([keys_form, keys_buttons])
 
-        for section in (header, controls):
+        for section in (header, controls, keys_controls):
             section.setOrientation_(NSUserInterfaceLayoutOrientationVertical)
             section.setAlignment_(NSLayoutAttributeCenterX)
             section.setSpacing_(10)
             section.setTranslatesAutoresizingMaskIntoConstraints_(False)
 
         controls.setCustomSpacing_afterView_(22, form)
+        keys_controls.setCustomSpacing_afterView_(22, keys_form)
+        keys_controls.setHidden_(True)  # the Keyboard tab
+
+        self.click_controls = controls
+        self.keys_controls = keys_controls
 
         # Like flex "space-between": the header sticks to the top, the controls to the bottom, the gap flexes.
-        height = TOP_INSET + header.fittingSize().height + SECTION_GAP + controls.fittingSize().height + BOTTOM_INSET
+        taller = max(controls.fittingSize().height, keys_controls.fittingSize().height)
+        height = TOP_INSET + header.fittingSize().height + SECTION_GAP + taller + BOTTOM_INSET
         root = NSView.alloc().initWithFrame_(((0, 0), (WIDTH, height)))
 
         root.addSubview_(header)
         root.addSubview_(controls)
+        root.addSubview_(keys_controls)
 
         for constraint in (
             header.centerXAnchor().constraintEqualToAnchor_(root.centerXAnchor()),
@@ -454,6 +681,9 @@ class AutoGPLX(NSObject):
             controls.centerXAnchor().constraintEqualToAnchor_(root.centerXAnchor()),
             controls.bottomAnchor().constraintEqualToAnchor_constant_(root.bottomAnchor(), -BOTTOM_INSET),
             controls.topAnchor().constraintGreaterThanOrEqualToAnchor_constant_(header.bottomAnchor(), MIN_GAP),
+            keys_controls.centerXAnchor().constraintEqualToAnchor_(root.centerXAnchor()),
+            keys_controls.bottomAnchor().constraintEqualToAnchor_constant_(root.bottomAnchor(), -BOTTOM_INSET),
+            keys_controls.topAnchor().constraintGreaterThanOrEqualToAnchor_constant_(header.bottomAnchor(), MIN_GAP),
         ):
             constraint.setActive_(True)
 
@@ -544,10 +774,190 @@ class AutoGPLX(NSObject):
 
     def controlTextDidChange_(self, notification):
         self.refresh_start()
+        self.refresh_keys_start()
+
+    def countToggled_(self, sender):
+        self.count_on = self.count_check.state() == NSControlStateValueOn
+
+        if not self.count_on:
+            self.speech.stopSpeaking()
+
+    def sayCount_(self, words):
+        """Says the count now, however far the last one got: the number heard is the number of presses so far."""
+        self.speech.stopSpeaking()
+        self.speech.startSpeakingString_(words)
+
+    def tabChanged_(self, sender):
+        keyboard = sender.selectedSegment() == TAB_KEYBOARD
+
+        self.click_controls.setHidden_(keyboard)
+        self.keys_controls.setHidden_(not keyboard)
+        self.refresh_key_equivalents()
+
+    @objc.python_method
+    def refresh_key_equivalents(self):
+        """Return presses the Start button of the tab in view."""
+        keyboard = self.tabs.selectedSegment() == TAB_KEYBOARD
+
+        self.start_button.setKeyEquivalent_("" if keyboard else "\r")
+        self.keys_button.setKeyEquivalent_("\r" if keyboard else "")
+
+    @objc.python_method
+    def keys_blocker(self):
+        """Why Start keys is not available right now, or None."""
+        for name, parse, field in (
+            ("Press", parse_press_number, self.press_key_field),
+            ("Press delay", parse_delays, self.press_delays_field),
+            ("Then", parse_key, self.then_key_field),
+            ("Then delay", parse_delays, self.then_delays_field),
+            *[
+                (f"{SHORTCUTS[0][0]} after Press {number}", parse_clock, field)
+                for number, field in zip(range(MIN_NUMBER, MAX_NUMBER + 1), self.phase_timer_fields)
+            ],
+        ):
+            try:
+                parse(field.stringValue())
+            except ValueError as error:
+                return f"{name}: {error}"
+
+        return None
+
+    @objc.python_method
+    def refresh_keys_start(self):
+        if self.cancel is not None:
+            return  # Start keys is the Cancel button right now
+
+        blocker = self.keys_blocker()
+
+        self.keys_button.setEnabled_(blocker is None)
+        self.keys_button.setToolTip_(blocker)
 
     def extensionToggled_(self, sender):
         self.click_sound_on = self.click_check.state() == NSControlStateValueOn
+
+    def cameraToggled_(self, sender):
+        """Both tabs show the Camera extension, and it is one setting: the two checkboxes always agree."""
+        for check in (self.camera_check, self.keys_camera_check):
+            check.setState_(sender.state())
+
         self.sync_camera_watch()
+
+    @objc.python_method
+    def collect_state(self):
+        """Everything worth keeping for the next run of the app, as the screen has it now."""
+        on = NSControlStateValueOn
+        listed = lambda position: list(position) if position is not None else None
+
+        return {
+            "tab": int(self.tabs.selectedSegment()),
+            "camera": self.camera_check.state() == on,
+            "click": {
+                "mode": int(self.mode_control.indexOfSelectedItem()),
+                "time": str(self.time_field.stringValue()),
+                "type": int(self.click_control.selectedSegment()),
+                "first_clicks": str(self.first_clicks_field.stringValue()),
+                "position": listed(self.position),
+                "sound": self.click_check.state() == on,
+            },
+            "keys": {
+                "press": str(self.press_key_field.stringValue()),
+                "press_delays": str(self.press_delays_field.stringValue()),
+                "then": str(self.then_key_field.stringValue()),
+                "then_delays": str(self.then_delays_field.stringValue()),
+                "positions": [listed(position) for position in self.shortcut_positions],
+                "phase_timers": [str(field.stringValue()) for field in self.phase_timer_fields],
+                "count": self.count_check.state() == on,
+            },
+            "count": self.spoken.snapshot(),
+        }
+
+    @objc.python_method
+    def apply_state(self, saved):
+        """Puts back what was kept. Whatever is missing, or does not make sense, stays as on a first run."""
+        saved = saved if isinstance(saved, dict) else {}
+        click = saved.get("click") if isinstance(saved.get("click"), dict) else {}
+        keyboard = saved.get("keys") if isinstance(saved.get("keys"), dict) else {}
+        state = lambda on: NSControlStateValueOn if on else NSControlStateValueOff
+
+        def valid(text, default, parse, *more):
+            """The text when the field would accept it, else what the field says on a first run."""
+            text = as_text(text, default)
+
+            try:
+                parse(text, *more)
+            except ValueError:
+                return default
+
+            return text
+
+        mode = as_int(click.get("mode"), TIMER, ALWAYS, TIMER)
+
+        self.mode_control.selectItemAtIndex_(mode)
+        self.hint_label.setStringValue_(HINT_TEXT[mode])
+        self.time_field.setStringValue_(valid(click.get("time"), DEFAULT_TEXT[mode], parse_interval, mode))
+        self.click_control.setSelectedSegment_(as_int(click.get("type"), 0, 1, 0))
+        self.first_clicks_field.setStringValue_(valid(click.get("first_clicks"), DEFAULT_FIRST_CLICKS, parse_first_clicks))
+        self.click_sound_on = as_bool(click.get("sound"), False)
+        self.click_check.setState_(state(self.click_sound_on))
+
+        position = as_position(click.get("position"))
+
+        if position is not None:
+            self.position = position
+
+            self.save_button.setTitle_(save_title(*position))
+
+        camera = state(as_bool(saved.get("camera"), True))
+
+        self.camera_check.setState_(camera)
+        self.keys_camera_check.setState_(camera)
+
+        self.press_key_field.setStringValue_(valid(keyboard.get("press"), DEFAULT_PRESS, parse_press_number))
+        self.press_delays_field.setStringValue_(valid(keyboard.get("press_delays"), DEFAULT_PRESS_DELAYS, parse_delays))
+        self.then_key_field.setStringValue_(valid(keyboard.get("then"), DEFAULT_THEN, parse_key))
+        self.then_delays_field.setStringValue_(valid(keyboard.get("then_delays"), DEFAULT_THEN_DELAYS, parse_delays))
+
+        positions = keyboard.get("positions") if isinstance(keyboard.get("positions"), list) else []
+
+        for index in range(len(SHORTCUTS)):
+            position = as_position(positions[index]) if index < len(positions) else None
+
+            if position is not None:
+                self.shortcut_positions[index] = position
+
+                self.shortcut_buttons[index].setTitle_(save_title(*position))
+
+        timers = keyboard.get("phase_timers") if isinstance(keyboard.get("phase_timers"), list) else []
+
+        for index, field in enumerate(self.phase_timer_fields):
+            field.setStringValue_(valid(timers[index] if index < len(timers) else None, DEFAULT_TIMER, parse_clock))
+
+        self.count_on = as_bool(keyboard.get("count"), False)
+        self.count_check.setState_(state(self.count_on))
+        self.spoken.restore(saved.get("count"))
+        self.tabs.setSelectedSegment_(as_int(saved.get("tab"), TAB_CLICK, TAB_KEYBOARD, TAB_CLICK))
+        self.tabChanged_(self.tabs)
+
+    @objc.python_method
+    def save_state(self):
+        """Writes what is kept for the next run, when it is not what the file holds. Called often, so it costs nothing."""
+        state = self.collect_state()
+        text = json.dumps(state, sort_keys=True)
+
+        if text == self.saved_text:
+            return
+
+        try:
+            write_state(self.state_path, state)
+        except OSError:
+            traceback.print_exc()  # the next call tries again
+
+            return
+
+        self.saved_text = text
+
+    def applicationWillTerminate_(self, notification):
+        self.save_state()
 
     @objc.python_method
     def sync_camera_watch(self):
@@ -576,7 +986,118 @@ class AutoGPLX(NSObject):
 
         self.camera_was_on = on
 
+    def ocrToggled_(self, sender):
+        if self.ocr_check.state() == NSControlStateValueOn:
+            self.start_ocr_pick()
+        else:
+            self.stop_ocr_watch()
+
+    @objc.python_method
+    def start_ocr_pick(self):
+        """Ticking OCR asks for a region: the window steps aside and the person draws it with the mouse."""
+        if not has_screen_access():
+            request_screen_access()  # macOS explains the permission and offers the settings
+            self.ocr_check.setState_(NSControlStateValueOff)
+
+            return
+
+        self.window.miniaturize_(None)  # out of the way, so the screen is in view
+        NSApplication.sharedApplication().activateIgnoringOtherApps_(True)
+
+        self.ocr_picker = RegionPicker.alloc().init()
+        self.ocr_picker.start(self.finish_ocr_pick)
+
+    @objc.python_method
+    def finish_ocr_pick(self, result):
+        """The region was confirmed (result is the region and the mode) or cancelled with Esc (None)."""
+        self.ocr_picker = None
+        self.window.deminiaturize_(None)
+        NSApplication.sharedApplication().activateIgnoringOtherApps_(True)
+
+        if result is None:
+            self.ocr_check.setState_(NSControlStateValueOff)
+
+            return
+
+        self.start_ocr_watch(*result)
+
+    @objc.python_method
+    def start_ocr_watch(self, region, mode, compare):
+        self.ocr_cancel = threading.Event()
+        self.ocr_region = region
+        self.ocr_mode = mode
+        self.ocr_compare = compare
+        self.ocr_activity = NSProcessInfo.processInfo().beginActivityWithOptions_reason_(NSActivityUserInitiated, "Watching the text of a region")
+        self.refresh_ocr_check()
+        threading.Thread(target=self.ocr_loop, args=(region, mode, compare, self.ocr_cancel), daemon=True).start()
+
+    @objc.python_method
+    def stop_ocr_watch(self):
+        if self.ocr_cancel is not None:
+            self.ocr_cancel.set()
+            NSProcessInfo.processInfo().endActivity_(self.ocr_activity)
+
+        self.ocr_cancel = None
+        self.ocr_region = None
+        self.ocr_mode = None
+        self.ocr_compare = None
+        self.ocr_activity = None
+        self.refresh_ocr_check()
+
+    @objc.python_method
+    def refresh_ocr_check(self):
+        """The tooltip is the only place that says what is watched; a region cannot be drawn while the clicks run."""
+        watching = self.ocr_cancel is not None
+        blocked = self.cancel is not None and not watching
+
+        self.ocr_check.setEnabled_(not blocked)
+
+        if blocked:
+            self.ocr_check.setToolTip_(OCR_BLOCKED_TEXT)
+        elif watching:
+            self.ocr_check.setToolTip_(f"Watching {format_rect(self.ocr_region)} · {MODE_TITLES[self.ocr_mode]} · {COMPARE_TITLES[self.ocr_compare]}")
+        else:
+            self.ocr_check.setToolTip_(None)
+
+    @objc.python_method
+    def ocr_loop(self, region, mode, compare, cancel):
+        watcher = Watcher(mode, compare)
+        delay = OCR_FIRST_SCAN_DELAY
+
+        while not cancel.wait(delay):
+            delay = OCR_INTERVAL
+
+            try:
+                if self.scan_region(watcher, region):
+                    self.performSelectorOnMainThread_withObject_waitUntilDone_("playOcr:", None, False)
+            except Exception:
+                traceback.print_exc()  # the next scan tries again
+
+    @objc.python_method
+    def scan_region(self, watcher, region):
+        with objc.autorelease_pool():
+            image = capture_region(region)
+
+            if image is None:
+                return False
+
+            read = thumbnail if watcher.compare == COMPARE_SCREEN else recognize_text
+
+            return watcher.scan(fingerprint(image_bytes(image)), lambda: read(image))
+
+    def playOcr_(self, _):
+        play(self.ocr_sound)
+
     def saveClicked_(self, sender):
+        self.begin_capture(None)
+
+    def saveShortcutClicked_(self, sender):
+        self.begin_capture(sender.tag())
+
+    @objc.python_method
+    def begin_capture(self, shortcut):
+        """Waits for the next click on the screen and saves where it was: the spot of the clicks (None), or of a shortcut."""
+        self.capture_target = shortcut
         self.capturing = True
         self.seen_up = False
         self.capture_escape_was_down = escape_pressed()
@@ -611,10 +1132,16 @@ class AutoGPLX(NSObject):
         if not left_button_down():
             self.seen_up = True
         elif self.seen_up:
-            x, y = self.position = cursor_position()
+            x, y = cursor_position()
 
-            self.save_button.setTitle_(save_title(x, y))
-            self.refresh_start()
+            if self.capture_target is None:
+                self.position = (x, y)
+                self.save_button.setTitle_(save_title(x, y))
+                self.refresh_start()
+            else:
+                self.shortcut_positions[self.capture_target] = (x, y)
+                self.shortcut_buttons[self.capture_target].setTitle_(save_title(x, y))
+
             self.end_capture()
 
     @objc.python_method
@@ -628,7 +1155,7 @@ class AutoGPLX(NSObject):
 
     @objc.python_method
     def begin(self):
-        if self.capturing or self.start_blocker() is not None:
+        if self.capturing or self.ocr_picker is not None or self.start_blocker() is not None:
             return
 
         if not AXIsProcessTrusted():
@@ -652,6 +1179,7 @@ class AutoGPLX(NSObject):
         self.cancel = threading.Event()
         self.keep_awake("Auto clicking")
         self.sync_camera_watch()
+        self.refresh_ocr_check()
         self.start_button.setTitle_(CANCEL_TEXT)
         self.start_button.setBezelColor_(NSColor.systemRedColor())
         self.start_button.setEnabled_(True)
@@ -683,6 +1211,144 @@ class AutoGPLX(NSObject):
             self.click(position, clicks, gap)
             self.deadline = next_deadline(self.deadline, interval, time.time())
 
+    def refreshClicked_(self, sender):
+        """Start over without typing anything again: Press back to 1, the count from one, the times from 0 s."""
+        if self.cancel is None:  # the keys are stopped: nothing runs, and a run starts from zero anyway
+            self.press_key_field.setStringValue_(str(MIN_NUMBER))
+            self.spoken.restart()
+            self.refresh_keys_start()
+            self.save_state()
+        else:  # they run: the run thread starts over where it is, and the field shows it at once
+            self.press_key_field.setStringValue_(str(MIN_NUMBER))
+            self.refresh_requested.set()
+
+    def startKeysClicked_(self, sender):
+        self.window.makeFirstResponder_(None)  # commit the field that is still being edited
+
+        if self.cancel is not None:
+            self.finish()
+        else:
+            self.begin_keys()
+
+    @objc.python_method
+    def begin_keys(self):
+        if self.capturing or self.ocr_picker is not None or self.keys_blocker() is not None:
+            return
+
+        if not AXIsProcessTrusted():
+            AXIsProcessTrustedWithOptions({kAXTrustedCheckOptionPrompt: True})
+
+            return
+
+        cycle = KeyCycle(
+            parse_press_number(self.press_key_field.stringValue()), parse_delays(self.press_delays_field.stringValue()),
+            parse_key(self.then_key_field.stringValue()), parse_delays(self.then_delays_field.stringValue()),
+        )
+
+        self.set_inputs_enabled(False)
+
+        self.refresh_requested.clear()
+        self.cancel = threading.Event()
+        self.window_hidden = True
+        self.keep_awake("Pressing keys")
+        self.sync_camera_watch()
+        self.refresh_ocr_check()
+        self.keys_button.setTitle_(CANCEL_TEXT)
+        self.keys_button.setBezelColor_(NSColor.systemRedColor())
+        self.keys_button.setEnabled_(True)
+        self.keys_button.setToolTip_(None)
+        NSApplication.sharedApplication().hide_(None)  # the keys go to the app that comes to the front, not to this one
+        phases = Phases([parse_clock(field.stringValue()) for field in self.phase_timer_fields])
+
+        threading.Thread(target=self.run_keys, args=(cycle, list(self.shortcut_positions), phases, self.cancel), daemon=True).start()
+        threading.Thread(target=self.watch_escape, args=(self.cancel,), daemon=True).start()
+
+    @objc.python_method
+    def run_keys(self, cycle, positions, phases, cancel):
+        """Round and round: each key waits its own delay, picked at random from its list, and is then pressed.
+
+        A delay counts from the moment it is that key's turn, so the delay of one key never adds to the next one's.
+        The shortcuts (Option with /, . or ,), looked for all the while, each click the spot saved for
+        them (when there is one) and leave the round as it is; the first also moves to the next number and starts
+        the round again with the number key. They also fire by themselves, by the number of the number key
+        (`phases`): its entry command a second after the number begins, and Opt+/ when the time of the number is up.
+        That is told by a click sound, and keys pressed by hand are not.
+        """
+        if cancel.wait(KEYS_START_DELAY):
+            return
+
+        was_down = shortcuts_down()
+
+        while True:
+            code, delay = cycle.upcoming()
+            deadline = time.time() + delay
+            restart = False
+
+            while not restart and time.time() < deadline:
+                if cancel.wait(min(KEYS_POLL, max(deadline - time.time(), 0))):
+                    return
+
+                down = shortcuts_down()
+                triggered = fired(down, was_down)
+                by_phase = phases.due(cycle.number, time.time())
+
+                if by_phase:
+                    triggered = list(dict.fromkeys(triggered + by_phase))  # a shortcut pressed by hand as it fires is not run twice
+                    self.performSelectorOnMainThread_withObject_waitUntilDone_("playClick:", None, False)
+
+                for index in triggered:
+                    if not self.press_shortcut(index, cycle, positions[index], cancel):
+                        return
+
+                    restart = restart or SHORTCUTS[index][2]
+
+                was_down = down
+
+                if self.refresh_requested.is_set():  # Refresh: the round and the numbers begin again, the times from zero
+                    self.refresh_requested.clear()
+
+                    cycle.number = MIN_NUMBER
+                    cycle.then_next = False
+                    restart = True
+
+                    phases.restart()
+                    self.spoken.restart()
+                    self.performSelectorOnMainThread_withObject_waitUntilDone_("showNumber:", MIN_NUMBER, False)
+
+            if not restart:
+                press_key(code)
+
+                if cycle.pressed():  # the other key: counted every time, said now and then
+                    count = self.spoken.pressed(cycle.number)
+
+                    if count is not None and self.count_on:
+                        self.performSelectorOnMainThread_withObject_waitUntilDone_("sayCount:", number_words(count), False)
+
+    @objc.python_method
+    def press_shortcut(self, index, cycle, position, cancel):
+        """Click the spot saved for a shortcut once Option is up (so it is no Option-click).
+
+        The shortcut that moves on then shows the next number. False when the run was cancelled while waiting.
+        """
+        if position is not None:
+            deadline = time.time() + MODIFIERS_RELEASE_WAIT
+
+            while option_down() and time.time() < deadline:
+                if cancel.wait(KEYS_POLL):
+                    return False
+
+            force_click(*position, 1, flags=0)
+
+        if SHORTCUTS[index][2]:
+            number = cycle.advance()  # a new number: the count, which belongs to the number, starts again by itself
+
+            self.performSelectorOnMainThread_withObject_waitUntilDone_("showNumber:", number, False)
+
+        return True
+
+    def showNumber_(self, number):
+        self.press_key_field.setStringValue_(str(int(number)))  # the window is hidden now, and shows it again when the run ends
+
     @objc.python_method
     def watch_escape(self, cancel):
         """Stops the clicking on a fresh Esc press. Runs in its own thread so it works from any app."""
@@ -707,17 +1373,30 @@ class AutoGPLX(NSObject):
             self.cancel.set()
             self.cancel = None
 
+        self.speech.stopSpeaking()
+        self.save_state()
         self.sync_camera_watch()
+        self.refresh_ocr_check()
         self.let_sleep()
         self.start_button.setTitle_(START_TEXT)
-        self.start_button.setKeyEquivalent_("\r")
         self.start_button.setBezelColor_(None)
+        self.keys_button.setTitle_(START_KEYS_TEXT)
+        self.keys_button.setBezelColor_(None)
+        self.refresh_key_equivalents()
         self.set_inputs_enabled(True)
         self.refresh_start()
+        self.refresh_keys_start()
+
+        if self.window_hidden:
+            self.window_hidden = False
+            self.open_window()
 
     @objc.python_method
     def set_inputs_enabled(self, enabled):
-        for control in (self.mode_control, self.time_field, self.click_control, self.first_clicks_field, self.save_button):
+        for control in (
+            self.mode_control, self.time_field, self.click_control, self.first_clicks_field, self.save_button,
+            *self.shortcut_buttons, *self.phase_timer_fields, self.press_key_field, self.press_delays_field, self.then_key_field, self.then_delays_field, self.tabs,
+        ):
             control.setEnabled_(enabled)
 
         for part in (self.first_clicks_icon, self.first_clicks_label):  # only the field can be disabled; dim the rest with it
