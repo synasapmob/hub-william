@@ -224,18 +224,31 @@ class X11Test(unittest.TestCase):
 
 @unittest.skipUnless(AVAILABLE, "needs python-xlib to import the module")
 class SessionTest(unittest.TestCase):
-    def test_an_xorg_session_has_nothing_to_warn_about(self):
-        self.assertIsNone(linux_system.session_warning({"DISPLAY": ":0", "XDG_SESSION_TYPE": "x11"}))
+    def test_an_xorg_session_sends_through_the_x_server_with_nothing_to_warn_about(self):
+        environment = {"DISPLAY": ":0", "XDG_SESSION_TYPE": "x11"}
+
+        self.assertEqual(linux_system.input_mode(environment), "x11")
+        self.assertIsNone(linux_system.session_warning(environment))
         self.assertIsNone(linux_system.session_warning({"DISPLAY": ":0"}))  # a session that does not say what it is
 
-    def test_a_wayland_session_is_told_so_by_either_variable(self):
-        for environment in ({"DISPLAY": ":0", "XDG_SESSION_TYPE": "wayland"}, {"DISPLAY": ":0", "XDG_SESSION_TYPE": "Wayland"},
-                            {"DISPLAY": ":0", "WAYLAND_DISPLAY": "wayland-0"}):
-            self.assertEqual(linux_system.session_warning(environment), linux_system.WAYLAND_TEXT, environment)
+    def test_a_wayland_session_uses_the_virtual_devices_by_either_variable(self):
+        for environment in ({"DISPLAY": ":0", "XDG_SESSION_TYPE": "wayland"}, {"XDG_SESSION_TYPE": "Wayland"}, {"WAYLAND_DISPLAY": "wayland-0"}):
+            self.assertEqual(linux_system.input_mode(environment), "uinput", environment)
+            self.assertIsNone(linux_system.session_warning(environment), environment)  # it needs no X server
 
-    def test_with_no_display_there_is_nothing_to_talk_to(self):
+    def test_the_mode_can_be_forced_whatever_the_session(self):
+        self.assertEqual(linux_system.input_mode({"XDG_SESSION_TYPE": "wayland", "AUTO_GPLX_INPUT": "x11"}), "x11")
+        self.assertEqual(linux_system.input_mode({"DISPLAY": ":0", "AUTO_GPLX_INPUT": "UINPUT"}), "uinput")
+        self.assertEqual(linux_system.input_mode({"DISPLAY": ":0", "AUTO_GPLX_INPUT": "nonsense"}), "x11")
+
+    def test_x_forced_on_a_wayland_session_is_told_so(self):
+        environment = {"DISPLAY": ":0", "XDG_SESSION_TYPE": "wayland", "AUTO_GPLX_INPUT": "x11"}
+
+        self.assertEqual(linux_system.session_warning(environment), linux_system.WAYLAND_TEXT)
+
+    def test_with_no_display_the_x_server_has_nothing_to_talk_to(self):
         self.assertEqual(linux_system.session_warning({}), linux_system.NO_DISPLAY_TEXT)
-        self.assertEqual(linux_system.session_warning({"XDG_SESSION_TYPE": "wayland"}), linux_system.NO_DISPLAY_TEXT)
+        self.assertIsNone(linux_system.session_warning({"XDG_SESSION_TYPE": "wayland"}))
 
 
 @unittest.skipUnless(AVAILABLE, "needs python-xlib to import the module")

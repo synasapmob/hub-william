@@ -47,7 +47,7 @@ class LinuxInstallerTest(unittest.TestCase):
         self.os_release.write_text('PRETTY_NAME="Ubuntu 24.04 LTS"\nVERSION_CODENAME=noble\n')
 
     def run_installer(self, *arguments, system="Linux", python_ok=True, packages_installed=True, curl_status=0, with_apt=True,
-                      apt_status=0, python_missing=False):
+                      apt_status=0, python_missing=False, extra_environment=None):
         """Run the installer with a stand-in for each command that touches the system."""
         stand_in(self.bin, "uname", f"echo {system}")
         stand_in(self.bin, "curl", f"exit {curl_status}")
@@ -70,6 +70,7 @@ class LinuxInstallerTest(unittest.TestCase):
             "AUTO_GPLX_MENU": str(self.root / "menu"),
             "AUTO_GPLX_PYTHON": str(python),
             "AUTO_GPLX_OS_RELEASE": str(self.os_release),
+            **(extra_environment or {}),
         }
 
         return subprocess.run(["bash", str(INSTALLER), *arguments], capture_output=True, env=environment, text=True, timeout=30)
@@ -133,6 +134,42 @@ class LinuxInstallerTest(unittest.TestCase):
         self.assertIn("apt could not reach http://vn.archive.ubuntu.com", result.stderr)
         self.assertIn("Main server", result.stderr)
         self.assertFalse((self.root / "bin-out").exists())
+
+    def test_on_wayland_a_udev_rule_and_the_uinput_module_are_set_up_and_the_person_is_told_what_it_allows(self):
+        result = self.run_installer("--url=https://example.test", curl_status=22, extra_environment={"XDG_SESSION_TYPE": "wayland"})
+        asked = self.asked_the_system_for()
+
+        self.assertIn("sudo install -D -m 0644", asked)
+        self.assertIn("/etc/udev/rules.d/61-auto-gplx.rules", asked)
+        self.assertIn("/etc/modules-load.d/auto-gplx.conf", asked)
+        self.assertIn("sudo modprobe uinput", asked)
+        self.assertIn("sudo udevadm trigger", asked)
+        self.assertIn("see which keys are pressed", result.stdout)  # what the rule also allows, said plainly
+        self.assertIn("sudo rm /etc/udev/rules.d/61-auto-gplx.rules", result.stdout)  # and how to take it back
+        self.assertIn("Could not download", result.stderr)  # it went on to the source
+
+    def test_the_rule_is_for_uinput_and_the_keyboards_and_for_the_person_who_is_logged_in(self):
+        rules = re.search(r"cat >\"\$rule\" <<'RULES'\n(.*?)\nRULES", INSTALLER.read_text(), re.DOTALL).group(1)
+
+        self.assertIn('KERNEL=="uinput"', rules)
+        self.assertIn('ENV{ID_INPUT_KEYBOARD}=="1"', rules)
+        self.assertEqual(rules.count('TAG+="uaccess"'), 2)  # logind gives the person at the machine the use, no group is needed
+        self.assertNotIn("MODE=", rules)  # nobody else is given anything
+
+    def test_no_apt_gives_no_permission_either(self):
+        self.run_installer("--no-apt", "--url=https://example.test", curl_status=22, extra_environment={"XDG_SESSION_TYPE": "wayland"})
+
+        self.assertEqual(self.asked_the_system_for(), "")
+
+    def test_without_wayland_no_rule_is_written(self):
+        self.run_installer("--url=https://example.test", curl_status=22, extra_environment={"XDG_SESSION_TYPE": "x11"})
+
+        self.assertNotIn("61-auto-gplx", self.asked_the_system_for())
+
+    def test_the_wayland_rule_is_written_before_the_source_is_got(self):
+        script = INSTALLER.read_text()
+
+        self.assertLess(script.index("setup_input_access\nfi"), script.index('step "Getting the source"'))
 
     def test_nothing_is_asked_of_the_system_when_it_has_everything(self):
         self.run_installer("--url=https://example.test", curl_status=22)

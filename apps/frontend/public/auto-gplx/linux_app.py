@@ -1,15 +1,19 @@
 """Auto GPLX for Linux: the window (Qt) over the same engine, parsers and saved state as the Mac app.
 
-Clicks and keys go through the X server (see linux_system.py), so it works in an Xorg session (Ubuntu on Xorg, Xfce...).
-The shortcuts are Alt with / . or , where the Mac has Option.
+In an Xorg session the clicks and keys go through the X server (linux_system.py). In a Wayland session, which does not let an
+app do that, they go through a virtual keyboard and mouse the app makes (uinput_system.py), and the spot of a click is chosen on a
+clear layer laid over the screen. `auto-gplx --check` tells whether this machine lets it. The shortcuts are Alt with / . or ,
+where the Mac has Option.
 """
 import json
+import os
 import sys
 import threading
 import time
 import traceback
 
-from PySide6.QtCore import QTimer, Signal
+from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QGuiApplication, QPainter
 from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QCheckBox, QComboBox, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton,
     QTabWidget, QVBoxLayout, QWidget,
@@ -26,7 +30,9 @@ from key_sequence import (
     MIN_NUMBER, SAY_EVERY, SHORTCUTS, KeyCycle, Phases, SpokenCount, parse_clock, parse_delays, parse_key,
     parse_number as parse_press_number,
 )
-from linux_system import Sounds, X11System, session_warning
+from linux_system import Sounds, X11System, input_mode, session_warning
+from uinput_system import InputSystem, InputUnavailable
+from uinput_system import check as uinput_check
 
 APP_TITLE = "Auto GPLX"
 START_TEXT = "Start click"
@@ -78,14 +84,77 @@ def row(*widgets, spacing=8):
     return box
 
 
+class PickOverlay(QWidget):
+    """A clear layer over one screen: the first click on it is the spot to save, and Esc or the right button gives it up."""
+
+    picked = Signal(int, int)  # where, on the whole desktop
+    cancelled = Signal()
+
+    def __init__(self, screen):
+        super().__init__(None, Qt.Window | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
+
+        self.setAttribute(Qt.WA_TranslucentBackground)
+        self.setCursor(Qt.CrossCursor)
+        self.setGeometry(screen.geometry())
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+
+        painter.fillRect(self.rect(), QColor(0, 0, 0, 70))
+        painter.setPen(QColor(255, 255, 255))
+        painter.drawText(self.rect(), Qt.AlignCenter, "Click where it should click   ·   Esc to cancel")
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.LeftButton:
+            point = event.globalPosition().toPoint()
+
+            self.picked.emit(point.x(), point.y())
+        else:
+            self.cancelled.emit()
+
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key_Escape:
+            self.cancelled.emit()
+
+
+def run_check():
+    """`auto-gplx --check`: what this machine lets the app do, in lines a person can read and send."""
+    mode = input_mode()
+
+    print(f"session: {os.environ.get('XDG_SESSION_TYPE') or 'unknown'}; keys and clicks are sent {'by a virtual keyboard and mouse (Wayland)' if mode == 'uinput' else 'through the X server'}")
+
+    if mode == "uinput":
+        lines = uinput_check()
+    else:
+        lines = [session_warning(mode=mode) or "the X server: allowed"]
+
+    for line in lines:
+        print(line)
+
+    return 0 if not any("NOT" in line for line in lines) else 1
+
+
 class Window(QWidget):
     number_shown = Signal(int)  # the engine's thread says the number moved on; the window shows it
 
-    def __init__(self, sounds=None):
+    def __init__(self, sounds=None, mode=None):
         super().__init__()
 
         self.sounds = sounds
-        self.system = X11System(sounds=sounds, show_number=self.number_shown.emit)
+        self.mode = mode or input_mode()
+        self.problem = None  # why the keys and clicks cannot be sent here, in words for the person
+        self.desktop = (0, 0, 1, 1)  # the whole desktop in the pixels of the positions (kept here: the engine's thread reads it)
+        self.overlays = []
+        self.update_desktop()
+
+        try:
+            if self.mode == "uinput":
+                self.system = InputSystem(lambda: self.desktop, sounds=sounds, show_number=self.number_shown.emit)
+            else:
+                self.system = X11System(sounds=sounds, show_number=self.number_shown.emit)
+        except InputUnavailable as error:
+            self.problem = f"Cannot send keys and clicks: {error}."
+            self.system = None
         self.position = None  # where the clicks of the Click tab go
         self.shortcut_positions = [None] * len(SHORTCUTS)  # where each shortcut clicks
         self.capturing = False
@@ -131,7 +200,7 @@ class Window(QWidget):
         title.setStyleSheet("font-size: 22px; font-weight: bold;")
         layout.addWidget(title)
 
-        warning = session_warning()
+        warning = self.problem or session_warning(mode=self.mode)
 
         if warning:
             note = QLabel(warning)
@@ -285,6 +354,9 @@ class Window(QWidget):
 
     def start_blocker(self):
         """Why Start is not available right now, or None."""
+        if self.problem:
+            return self.problem
+
         if self.position is None:
             return "Save position first"
 
@@ -307,6 +379,9 @@ class Window(QWidget):
 
     def keys_blocker(self):
         """Why Start keys is not available right now, or None."""
+        if self.problem:
+            return self.problem
+
         for name, parse, edit in (
             ("Press", parse_press_number, self.press_key_field),
             ("Press delay", parse_delays, self.press_delays_field),
@@ -335,7 +410,7 @@ class Window(QWidget):
         self.count_on = on
 
         if not on:
-            self.system.stop_speaking()
+            self.stop_speaking()
 
     def set_inputs_enabled(self, enabled):
         for control in (
@@ -452,11 +527,28 @@ class Window(QWidget):
 
         self.saved_text = text
 
+    def stop_speaking(self):
+        if self.system is not None:
+            self.system.stop_speaking()
+        elif self.sounds is not None:
+            self.sounds.stop()
+
+    def update_desktop(self):
+        """The whole desktop, in the pixels a position is in: Qt's own, which on Wayland are those of the screen's layout."""
+        box = QGuiApplication.primaryScreen().virtualGeometry() if QGuiApplication.primaryScreen() else None
+
+        if box is not None and box.width() > 0 and box.height() > 0:
+            self.desktop = (box.x(), box.y(), box.width(), box.height())
+
     def closeEvent(self, event):
         if self.cancel is not None:
             self.cancel.set()
 
         self.save_state()
+
+        if self.system is not None and hasattr(self.system, "close"):
+            self.system.close()
+
         event.accept()
 
     # ----- saving a position
@@ -465,10 +557,43 @@ class Window(QWidget):
         """Waits for the next click on the screen and saves where it was: the spot of the clicks (None), or of a shortcut."""
         self.capture_target = shortcut
         self.capturing = True
+
+        if self.mode == "uinput":  # the pointer cannot be looked at from here: a clear layer over each screen takes the click
+            self.begin_overlay_capture()
+
+            return
+
         self.capture_seen_up = False
         self.capture_escape_was_down = self.system.escape_down()
         self.showMinimized()  # out of the way, so the spot to click is in view
         self.capture_timer.start(CAPTURE_POLL_MS)
+
+    def begin_overlay_capture(self):
+        self.update_desktop()
+
+        for screen in QGuiApplication.screens():
+            overlay = PickOverlay(screen)
+
+            overlay.picked.connect(self.save_picked)
+            overlay.cancelled.connect(self.end_capture)
+            self.overlays.append(overlay)
+            overlay.showFullScreen()
+
+        if self.overlays:
+            self.overlays[0].activateWindow()
+
+    def save_picked(self, x, y):
+        if self.capture_target is None:
+            self.position = (x, y)
+
+            self.save_button.setText(save_title(x, y))
+            self.refresh_start()
+        else:
+            self.shortcut_positions[self.capture_target] = (x, y)
+
+            self.shortcut_buttons[self.capture_target].setText(save_title(x, y))
+
+        self.end_capture()
 
     def poll_capture(self):
         escape_down = self.system.escape_down()
@@ -485,22 +610,18 @@ class Window(QWidget):
         if not down:
             self.capture_seen_up = True
         elif self.capture_seen_up:
-            if self.capture_target is None:
-                self.position = (x, y)
-
-                self.save_button.setText(save_title(x, y))
-                self.refresh_start()
-            else:
-                self.shortcut_positions[self.capture_target] = (x, y)
-
-                self.shortcut_buttons[self.capture_target].setText(save_title(x, y))
-
-            self.end_capture()
+            self.save_picked(x, y)
 
     def end_capture(self):
         self.capturing = False
 
         self.capture_timer.stop()
+
+        for overlay in self.overlays:
+            overlay.close()
+
+        self.overlays = []
+
         self.open_window()
 
     def open_window(self):
@@ -554,6 +675,7 @@ class Window(QWidget):
         clicks = self.click_group.checkedId() + 1
         first_clicks = parse_first_clicks(self.first_clicks_field.text())
 
+        self.update_desktop()
         self.set_inputs_enabled(False)
         self.cancel = cancel = threading.Event()
         self.start_button.setText(CANCEL_TEXT)
@@ -604,6 +726,7 @@ class Window(QWidget):
         )
         phases = Phases([parse_clock(edit.text()) for edit in self.phase_timer_fields])
 
+        self.update_desktop()
         self.set_inputs_enabled(False)
         self.refresh_requested.clear()
 
@@ -638,7 +761,7 @@ class Window(QWidget):
 
             self.cancel = None
 
-        self.system.stop_speaking()
+        self.stop_speaking()
         self.save_state()
         self.start_button.setText(START_TEXT)
         self.start_button.setStyleSheet("")
@@ -655,6 +778,9 @@ class Window(QWidget):
 
 
 def main():
+    if "--check" in sys.argv:
+        return run_check()
+
     app = QApplication(sys.argv)
 
     app.setApplicationName(APP_TITLE)

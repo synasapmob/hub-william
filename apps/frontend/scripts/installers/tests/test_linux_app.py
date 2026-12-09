@@ -5,6 +5,7 @@ where one is missing (the macOS machine, CI). Run them in Ubuntu: apt install xv
 """
 
 from pathlib import Path
+import atexit
 import json
 import os
 import shutil
@@ -13,10 +14,12 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 SOURCE = Path(__file__).resolve().parents[3] / "public" / "auto-gplx"
 
 sys.path.insert(0, str(SOURCE))
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # the helpers of the uinput tests
 
 try:
     import tkinter  # noqa: F401
@@ -27,6 +30,8 @@ try:
     AVAILABLE = shutil.which("Xvfb") is not None
 except ImportError:
     AVAILABLE = False
+
+import test_uinput_system as uinput_tests  # noqa: E402
 
 TARGET = r'''
 import json, os, sys, tkinter as tk
@@ -45,6 +50,26 @@ dump()
 root.mainloop()
 '''
 SPOT, ENTRY_SPOT = (300, 200), (200, 150)
+SERVER = {}
+
+
+def x_server():
+    """The name of one X server for every test of this file, kept until the process ends: a Qt application talks to only one."""
+    if not SERVER:
+        name = ":%d" % (80 + os.getpid() % 9)
+        process = subprocess.Popen(["Xvfb", name, "-screen", "0", "1280x800x24"], stderr=subprocess.DEVNULL)
+
+        atexit.register(process.terminate)
+
+        for _ in range(100):
+            if os.path.exists("/tmp/.X11-unix/X%s" % name[1:]):
+                break
+
+            time.sleep(0.05)
+
+        SERVER["name"] = name
+
+    return SERVER["name"]
 
 
 @unittest.skipUnless(AVAILABLE, "needs Xvfb, tkinter, python-xlib and PySide6")
@@ -52,14 +77,7 @@ class WindowTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.folder = tempfile.mkdtemp()
-        cls.name = ":%d" % (80 + os.getpid() % 9)
-        cls.xvfb = subprocess.Popen(["Xvfb", cls.name, "-screen", "0", "1280x800x24"], stderr=subprocess.DEVNULL)
-
-        for _ in range(100):
-            if os.path.exists("/tmp/.X11-unix/X%s" % cls.name[1:]):
-                break
-
-            time.sleep(0.05)
+        cls.name = x_server()
 
         os.environ["DISPLAY"] = cls.name
         os.environ.pop("XDG_SESSION_TYPE", None)
@@ -79,9 +97,7 @@ class WindowTest(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         cls.target.terminate()
-        cls.xvfb.terminate()
         cls.target.wait()
-        cls.xvfb.wait()
         shutil.rmtree(cls.folder, ignore_errors=True)
 
     def setUp(self):
@@ -193,6 +209,67 @@ class WindowTest(unittest.TestCase):
 
         self.assertEqual(window.shortcut_positions, [None, None, ENTRY_SPOT])
         self.assertEqual(window.shortcut_buttons[2].text(), "Save position (X=200, Y=150)")
+
+    # ----- Wayland: a clear layer takes the click, and the window says when the keys and clicks cannot be sent
+
+    def test_the_layer_over_the_screen_takes_the_click_as_the_spot(self):
+        window = self.window
+
+        window.mode = "uinput"  # the way of choosing a spot that Wayland needs, on this X server
+        window.begin_capture(None)
+        self.pump(0.3)
+
+        self.assertEqual(len(window.overlays), 1)
+
+        self.hand_click_at(*SPOT)
+        self.pump(0.3)
+
+        self.assertEqual(window.position, SPOT)
+        self.assertEqual(window.save_button.text(), "Save position (X=300, Y=200)")
+        self.assertEqual(window.overlays, [])
+        self.assertFalse(window.capturing)
+
+    def test_the_layer_is_given_up_with_escape_and_saves_nothing(self):
+        window = self.window
+
+        window.mode = "uinput"
+        window.begin_capture(1)
+        self.pump(0.3)
+        xtest.fake_input(self.hand, X.MotionNotify, False, X.CurrentTime, X.NONE, 400, 300)  # the keys go to the window under the pointer
+        self.hand.sync()
+        self.pump(0.2)
+        self.by_hand("Escape", True)
+        self.pump(0.2)
+        self.by_hand("Escape", False)
+        self.pump(0.2)
+
+        self.assertEqual(window.overlays, [])
+        self.assertEqual(window.shortcut_positions, [None, None, None])
+        self.assertFalse(window.capturing)
+
+    def test_without_the_permission_the_window_says_so_and_nothing_can_be_started(self):
+        refused = self.module.InputUnavailable("this user may not use /dev/uinput (to send keys and clicks); run the installer again, it gives the permission")
+
+        with mock.patch.object(self.module, "InputSystem", side_effect=refused):
+            window = self.module.Window(None, mode="uinput")
+
+        self.windows.append(window)
+
+        self.assertIn("run the installer again", window.problem)
+        self.assertFalse(window.keys_button.isEnabled())
+        self.assertFalse(window.start_button.isEnabled())
+        self.assertEqual(window.keys_button.toolTip(), window.problem)
+
+        window.position = SPOT
+        window.refresh_start()
+
+        self.assertFalse(window.start_button.isEnabled())  # a saved spot does not make it possible
+
+    def test_the_mode_follows_the_session(self):
+        self.assertEqual(self.window.mode, "x11")  # this test runs in an X session
+
+        with mock.patch.dict(os.environ, {"XDG_SESSION_TYPE": "wayland"}):
+            self.assertEqual(self.module.input_mode(), "uinput")
 
     # ----- the clicks
 
@@ -376,6 +453,70 @@ class WindowTest(unittest.TestCase):
         self.assertEqual(window.press_key_field.text(), "1")
         self.assertEqual(window.time_field.text(), "00:00:10")
         self.assertEqual(window.shortcut_positions, [None, None, None])
+
+
+@unittest.skipUnless(AVAILABLE and uinput_tests.can_use_uinput() and os.getuid() == 0, "needs a privileged container: /dev/uinput and root")
+class WaylandWindowTest(unittest.TestCase):
+    """The window in the Wayland mode with the real virtual devices of the kernel: what it clicks is read off the device."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.folder = tempfile.mkdtemp()
+        cls.name = x_server()
+
+        os.environ["DISPLAY"] = cls.name
+        cls.app = QApplication.instance() or QApplication([])
+
+        import linux_app
+
+        cls.module = linux_app
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.folder, ignore_errors=True)
+
+    def test_a_click_run_clicks_the_spot_on_the_desktop_through_the_virtual_mouse(self):
+        os.environ["AUTO_GPLX_STATE"] = os.path.join(self.folder, "state.json")
+
+        window = self.module.Window(None, mode="uinput")
+
+        try:
+            self.assertIsNone(window.problem)
+
+            uinput_tests.make_nodes(self.folder)
+
+            reader = uinput_tests.Reader(uinput_tests.node_of(self.folder, "Auto GPLX virtual pointer"))
+
+            try:
+                window.show()
+                window.save_picked(640, 400)  # the middle of the 1280 by 800 screen
+
+                self.assertEqual(window.position, (640, 400))
+
+                window.first_clicks_field.setText("1")
+                window.time_field.setText("1")
+                window.refresh_start()
+                window.start_button.click()
+
+                end = time.monotonic() + 1.0
+
+                while time.monotonic() < end:
+                    self.app.processEvents()
+                    time.sleep(0.01)
+
+                window.start_button.click()
+
+                events = reader.events()
+                x, y = [value for kind, code, value in events if kind == uinput_tests.uinput.EV_ABS][:2]
+
+                self.assertEqual(x, uinput_tests.uinput.to_absolute(640, 0, 1280))
+                self.assertEqual(y, uinput_tests.uinput.to_absolute(400, 0, 800))
+                self.assertIn((uinput_tests.uinput.EV_KEY, uinput_tests.uinput.BTN_LEFT, 1), events)
+                self.assertIn((uinput_tests.uinput.EV_KEY, uinput_tests.uinput.BTN_LEFT, 0), events)
+            finally:
+                reader.close()
+        finally:
+            window.close()
 
 
 if __name__ == "__main__":

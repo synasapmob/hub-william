@@ -7,7 +7,8 @@
 #
 # Options:   --url=ORIGIN  where the source is downloaded from (default: https://hub-william.site)
 #            --source=DIR  install the files of this folder, download nothing
-#            --no-apt      do not install system packages (the ones missing are only listed)
+#            --no-apt      change nothing of the system: no packages are installed (the missing ones are only listed) and no
+#                          permission is given for Wayland
 #            --no-open     do not open the app once it is installed
 # Settings:  AUTO_GPLX_HOME    where the app and its Python live (default: ~/.local/share/auto-gplx)
 #            AUTO_GPLX_BIN     where the auto-gplx command goes (default: ~/.local/bin)
@@ -15,8 +16,9 @@
 #            AUTO_GPLX_PYTHON  the Python that makes the venv (default: python3)
 #            AUTO_GPLX_OS_RELEASE  the file that names the Ubuntu release (default: /etc/os-release)
 #
-# Works on Ubuntu 22.04 and newer in an Xorg session (Ubuntu on Xorg, Xfce...): it needs Python 3.10 or newer.
-# The only time it asks for administrator rights is `apt-get install`, for what the app needs and the system lacks.
+# Works on Ubuntu 22.04 and newer, in an Xorg session or a Wayland one: it needs Python 3.10 or newer.
+# It asks for administrator rights twice at most: `apt-get install`, for what the app needs and the system lacks, and, in a
+# Wayland session, one udev rule (see setup_input_access) so the app may send keys and clicks there.
 set -euo pipefail
 
 SITE_URL="https://hub-william.site"
@@ -49,6 +51,8 @@ APP_DIR="$HOME_DIR/app"
 VENV_DIR="$HOME_DIR/venv"
 LOG_FILE="$HOME_DIR/install.log"
 COMMAND_FILE="$BIN_DIR/auto-gplx"
+RULE_FILE="/etc/udev/rules.d/61-auto-gplx.rules"
+MODULES_FILE="/etc/modules-load.d/auto-gplx.conf"
 MENU_FILE="$MENU_DIR/auto-gplx.desktop"
 # The libraries Qt needs to open its window, which a desktop Ubuntu has and a minimal one may not.
 QT_PACKAGES="libglib2.0-0 libxcb-cursor0 libxkbcommon-x11-0 libegl1 libgl1 libfontconfig1 libdbus-1-3 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1"
@@ -226,13 +230,63 @@ SOURCES
   "$PYTHON" -c 'import venv, ensurepip' >/dev/null 2>&1 || fail "python3-venv is not installed and could not be. $(network_hint) Later: sudo apt-get install python3-venv"
 fi
 
+# ---- Wayland: permission to send keys and clicks
+
+# Wayland does not let an app send keys and clicks to other apps, nor see which keys they get. The app does it one level down, with a
+# virtual keyboard and mouse made through /dev/uinput and the keys held read from the keyboards in /dev/input; a udev rule gives the
+# person who is logged in at this machine the use of both. Said plainly: it also lets the programs that person runs see which keys
+# are pressed on the keyboards of this machine.
+setup_input_access() {
+  local sudo_cmd="" rule
+  if [ "$(id -u)" != 0 ]; then
+    if ! command -v sudo >/dev/null 2>&1; then
+      echo "On Wayland the app needs a udev rule that gives it /dev/uinput; run this as root, or see $RULE_FILE in the docs." >&2
+      return 0
+    fi
+    sudo_cmd="sudo"
+  fi
+
+  step "Letting the app send keys and clicks on Wayland (it may ask for your password)"
+  echo "  This session is Wayland, which does not let an app do that by itself. The app makes a virtual keyboard and mouse,"
+  echo "  and reads which keys are held (for the shortcuts). A rule in $RULE_FILE gives you the use of /dev/uinput and"
+  echo "  of the keyboards; it also lets the programs you run see which keys are pressed on this computer."
+  echo "  To take it back: sudo rm $RULE_FILE $MODULES_FILE"
+
+  rule="$(mktemp)"
+  cat >"$rule" <<'RULES'
+# Auto GPLX: the person logged in at this machine may use /dev/uinput (to send keys and clicks) and read the keyboards (to see the
+# keys held), which Wayland does not let an app do by itself. Remove this file to take it back.
+KERNEL=="uinput", SUBSYSTEM=="misc", OPTIONS+="static_node=uinput", TAG+="uaccess"
+SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_KEYBOARD}=="1", TAG+="uaccess"
+RULES
+  $sudo_cmd install -D -m 0644 "$rule" "$RULE_FILE" >>"$LOG_FILE" 2>&1 || echo "  Could not write $RULE_FILE; see $LOG_FILE" >&2
+  rm -f "$rule"
+
+  # uinput is a kernel module that is not always loaded, and it must be loaded again at each start.
+  printf 'uinput\n' >"$rule"
+  $sudo_cmd install -D -m 0644 "$rule" "$MODULES_FILE" >>"$LOG_FILE" 2>&1 || true
+  rm -f "$rule"
+  $sudo_cmd modprobe uinput >>"$LOG_FILE" 2>&1 || echo "  Could not load the uinput module; see $LOG_FILE" >&2
+  $sudo_cmd udevadm control --reload-rules >>"$LOG_FILE" 2>&1 || true
+  $sudo_cmd udevadm trigger --subsystem-match=input --subsystem-match=misc --action=change >>"$LOG_FILE" 2>&1 || true
+}
+
+wayland_session=0
+if [ "${XDG_SESSION_TYPE:-}" = "wayland" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; then
+  wayland_session=1
+fi
+
+if [ "$wayland_session" = 1 ] && [ "$USE_APT" = 1 ]; then
+  setup_input_access
+fi
+
 # ---- the app
 
 step "Getting the source"
 rm -rf "$APP_DIR"
 mkdir -p "$APP_DIR"
 
-for file in linux_app.py linux_system.py engine.py key_sequence.py click_timing.py app_state.py requirements-linux.txt; do
+for file in linux_app.py linux_system.py uinput_system.py engine.py key_sequence.py click_timing.py app_state.py requirements-linux.txt; do
   if [ -n "$SOURCE" ]; then
     cp "$SOURCE/$file" "$APP_DIR/$file" || fail "Could not copy $SOURCE/$file"
   else
@@ -303,13 +357,20 @@ if [ "${#unavailable[@]}" -gt 0 ]; then
   echo "  When it works: sudo apt-get install ${unavailable[*]}"
 fi
 
-if [ "${XDG_SESSION_TYPE:-}" = "wayland" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; then
+if [ "$wayland_session" = 1 ]; then
   echo
-  echo "This is a Wayland session: the clicks and keys only reach the apps that run through XWayland."
-  echo "For every app, log out and choose an Xorg session on the login screen (Ubuntu on Xorg, Xfce)."
+  echo "What this machine lets the app do on Wayland (auto-gplx --check):"
+  check_failed=0
+  check_output="$("$COMMAND_FILE" --check 2>&1)" || check_failed=1
+  echo "$check_output" | sed 's/^/  /'
+  if [ "$check_failed" = 1 ]; then
+    echo "  If it says NOT allowed, log out and in again (the permission is given to the session that starts after the rule),"
+    echo "  then run: $COMMAND_FILE --check. If it still says so, send these lines."
+  fi
 fi
 
 echo "To remove it: rm -rf \"$HOME_DIR\" \"$COMMAND_FILE\" \"$MENU_FILE\""
+[ "$wayland_session" != 1 ] || echo "              and, for Wayland: sudo rm $RULE_FILE $MODULES_FILE"
 
 if [ "$OPEN_APP" = 1 ] && [ -n "${DISPLAY:-}" ]; then
   nohup "$COMMAND_FILE" >>"$LOG_FILE" 2>&1 &

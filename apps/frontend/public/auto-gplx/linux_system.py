@@ -29,20 +29,44 @@ SPEAKERS = (("espeak-ng", "-s", "150"), ("espeak", "-s", "150"), ("spd-say", "-w
 
 
 WAYLAND_TEXT = (
-    "This is a Wayland session: the clicks and keys only reach the apps that run through XWayland, and the shortcuts are "
-    "not seen over the others. For every app, log out and choose an Xorg session on the login screen (Ubuntu on Xorg, Xfce)."
+    "This is a Wayland session, and the keys and clicks are sent through the X server, so they only reach the apps that run "
+    "through XWayland. Leave AUTO_GPLX_INPUT unset to use the keyboard and mouse the app makes itself, or log in to an Xorg session."
 )
 NO_DISPLAY_TEXT = "There is no screen to talk to: run this inside the desktop, not over ssh."
 
 
-def session_warning(environment=None):
+def is_wayland(environment=None):
+    environment = os.environ if environment is None else environment
+
+    return (environment.get("XDG_SESSION_TYPE") or "").lower() == "wayland" or bool(environment.get("WAYLAND_DISPLAY"))
+
+
+def input_mode(environment=None):
+    """How the keys and clicks are sent: "x11" (through the X server) or "uinput" (a virtual keyboard and mouse, for Wayland).
+
+    AUTO_GPLX_INPUT names one of them to be used whatever the session is.
+    """
+    environment = os.environ if environment is None else environment
+    forced = (environment.get("AUTO_GPLX_INPUT") or "").lower()
+
+    if forced in ("x11", "uinput"):
+        return forced
+
+    return "uinput" if is_wayland(environment) else "x11"
+
+
+def session_warning(environment=None, mode=None):
     """What the person should know about the session this app runs in, or None when it is one the app works in whole."""
     environment = os.environ if environment is None else environment
+    mode = mode or input_mode(environment)
+
+    if mode == "uinput":
+        return None  # nothing of the screen is talked to: the devices say for themselves whether they may be made
 
     if not environment.get("DISPLAY"):
         return NO_DISPLAY_TEXT
 
-    if (environment.get("XDG_SESSION_TYPE") or "").lower() == "wayland" or environment.get("WAYLAND_DISPLAY"):
+    if is_wayland(environment):
         return WAYLAND_TEXT
 
     return None
