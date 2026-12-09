@@ -6,16 +6,15 @@ X11 session (Xorg, Xfce, GNOME on Xorg) and for the windows of XWayland, but not
 """
 import os
 import shutil
-import struct
 import subprocess
 import threading
 import time
-import wave
 
 from Xlib import X, XK, display
 from Xlib.ext import xtest
 
 import key_sequence
+from click_sound import click_wave  # noqa: F401
 
 KEY_GAP = 0.02  # between a key going down and coming up
 KEYSYMS = {  # the name of a key (see KEY_NAMES) in the names X11 knows
@@ -191,24 +190,6 @@ class X11System:
     def show_number(self, number):
         if self.shown:
             self.shown(number)
-
-
-def click_wave(path, rate=22050):
-    """A short, soft click: a tone that dies away in a few hundredths of a second."""
-    frames = bytearray()
-
-    for index in range(int(rate * 0.06)):
-        level = int(9000 * (1 - index / (rate * 0.06)) ** 3 * (1 if (index * 1300 // rate) % 2 == 0 else -1))
-
-        frames += struct.pack("<h", level)
-
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-
-    with wave.open(path, "wb") as sound:
-        sound.setnchannels(1)
-        sound.setsampwidth(2)
-        sound.setframerate(rate)
-        sound.writeframes(bytes(frames))
 
 
 class Sounds:

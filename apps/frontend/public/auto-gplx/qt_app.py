@@ -1,8 +1,10 @@
-"""Auto GPLX for Linux: the window (Qt) over the same engine, parsers and saved state as the Mac app.
+"""Auto GPLX for Linux and Windows: the window (Qt) over the same engine, parsers and saved state as the Mac app.
 
-In an Xorg session the clicks and keys go through the X server (linux_system.py). In a Wayland session, which does not let an
-app do that, they go through a virtual keyboard and mouse the app makes (uinput_system.py), and the spot of a click is chosen on a
-clear layer laid over the screen. `auto-gplx --check` tells whether this machine lets it. The shortcuts are Alt with / . or ,
+What differs by system is the `system` the engine is given (what sends the keys and clicks and reads the keys held):
+  Windows               windows_system.py   SendInput and GetAsyncKeyState
+  Linux, Xorg session   linux_system.py     the X server (XTEST)
+  Linux, Wayland        uinput_system.py    a virtual keyboard and mouse; the spot of a click is chosen on a clear layer over the screen
+Only the one that is used is imported. `auto-gplx --check` tells whether this machine lets it. The shortcuts are Alt with / . or ,
 where the Mac has Option.
 """
 import json
@@ -24,15 +26,14 @@ from click_timing import (
     ALWAYS, DEFAULT_FIRST_CLICKS, DEFAULT_TEXT, FIRST_CLICKS_GAP, HINT_TEXT, TIMER, next_deadline, parse_first_clicks,
     parse_interval, save_title, wait_until,
 )
-from engine import KeysEngine
+from engine import InputUnavailable, KeysEngine
 from key_sequence import (
     DEFAULT_PRESS, DEFAULT_PRESS_DELAYS, DEFAULT_THEN, DEFAULT_THEN_DELAYS, DEFAULT_TIMER, ENTRY, ENTRY_DELAY, MAX_NUMBER,
     MIN_NUMBER, SAY_EVERY, SHORTCUTS, KeyCycle, Phases, SpokenCount, parse_clock, parse_delays, parse_key,
     parse_number as parse_press_number,
 )
-from linux_system import Sounds, X11System, input_mode, session_warning
-from uinput_system import InputSystem, InputUnavailable
-from uinput_system import check as uinput_check
+
+WINDOWS = sys.platform == "win32"
 
 APP_TITLE = "Auto GPLX"
 START_TEXT = "Start click"
@@ -84,6 +85,52 @@ def row(*widgets, spacing=8):
     return box
 
 
+def input_mode():
+    """"win32", "x11" or "uinput": how the keys and clicks are sent on this machine."""
+    if WINDOWS:
+        return "win32"
+
+    from linux_system import input_mode as linux_input_mode
+
+    return linux_input_mode()
+
+
+def session_notice(mode):
+    """What the person should know about the session, or None."""
+    if mode == "win32":
+        return None
+
+    from linux_system import session_warning
+
+    return session_warning(mode=mode)
+
+
+def make_sounds(mode):
+    if mode == "win32":
+        from windows_system import Sounds
+    else:
+        from linux_system import Sounds
+
+    return Sounds()
+
+
+def make_system(mode, desktop, sounds, show_number):
+    """The system of the engine for `mode`. Raises InputUnavailable, with what to do, when this machine does not let it."""
+    if mode == "win32":
+        from windows_system import WindowsSystem
+
+        return WindowsSystem(sounds=sounds, show_number=show_number)
+
+    if mode == "uinput":
+        from uinput_system import InputSystem
+
+        return InputSystem(desktop, sounds=sounds, show_number=show_number)
+
+    from linux_system import X11System
+
+    return X11System(sounds=sounds, show_number=show_number)
+
+
 class PickOverlay(QWidget):
     """A clear layer over one screen: the first click on it is the spot to save, and Esc or the right button gives it up."""
 
@@ -121,12 +168,22 @@ def run_check():
     """`auto-gplx --check`: what this machine lets the app do, in lines a person can read and send."""
     mode = input_mode()
 
-    print(f"session: {os.environ.get('XDG_SESSION_TYPE') or 'unknown'}; keys and clicks are sent {'by a virtual keyboard and mouse (Wayland)' if mode == 'uinput' else 'through the X server'}")
+    if mode == "win32":
+        from windows_system import check as windows_check
 
-    if mode == "uinput":
+        print("system: Windows; keys and clicks are sent by SendInput")
+
+        lines = windows_check()
+    elif mode == "uinput":
+        from uinput_system import check as uinput_check
+
+        print(f"session: {os.environ.get('XDG_SESSION_TYPE') or 'unknown'}; keys and clicks are sent by a virtual keyboard and mouse (Wayland)")
+
         lines = uinput_check()
     else:
-        lines = [session_warning(mode=mode) or "the X server: allowed"]
+        print(f"session: {os.environ.get('XDG_SESSION_TYPE') or 'unknown'}; keys and clicks are sent through the X server")
+
+        lines = [session_notice(mode) or "the X server: allowed"]
 
     for line in lines:
         print(line)
@@ -148,10 +205,7 @@ class Window(QWidget):
         self.update_desktop()
 
         try:
-            if self.mode == "uinput":
-                self.system = InputSystem(lambda: self.desktop, sounds=sounds, show_number=self.number_shown.emit)
-            else:
-                self.system = X11System(sounds=sounds, show_number=self.number_shown.emit)
+            self.system = make_system(self.mode, lambda: self.desktop, sounds, self.number_shown.emit)
         except InputUnavailable as error:
             self.problem = f"Cannot send keys and clicks: {error}."
             self.system = None
@@ -200,7 +254,7 @@ class Window(QWidget):
         title.setStyleSheet("font-size: 22px; font-weight: bold;")
         layout.addWidget(title)
 
-        warning = self.problem or session_warning(mode=self.mode)
+        warning = self.problem or session_notice(self.mode)
 
         if warning:
             note = QLabel(warning)
@@ -784,10 +838,12 @@ def main():
     app = QApplication(sys.argv)
 
     app.setApplicationName(APP_TITLE)
-    app.setStyle("Fusion")
+
+    if not WINDOWS:
+        app.setStyle("Fusion")  # the same look on every desktop; Windows has its own
 
     try:
-        window = Window(Sounds())
+        window = Window(make_sounds(input_mode()))
     except Exception as error:  # no X server to talk to, or an X server with no XTEST
         QMessageBox.critical(None, APP_TITLE, f"{APP_TITLE} cannot start: {error}")
 

@@ -1,4 +1,4 @@
-"""Tests for the window of Auto GPLX on Linux (linux_app.py): the real window, the real clock, a real X server.
+"""Tests for the window of Auto GPLX (qt_app.py) in a Linux session: the real window, the real clock, a real X server.
 
 A window of Tk records the clicks and keys that reach it. They need Xvfb, tkinter, python-xlib and PySide6, and are skipped
 where one is missing (the macOS machine, CI). Run them in Ubuntu: apt install xvfb python3-tk, pip install python-xlib PySide6-Essentials.
@@ -88,9 +88,9 @@ class WindowTest(unittest.TestCase):
         cls.hand = display.Display(cls.name)
         cls.app = QApplication.instance() or QApplication([])
 
-        import linux_app
+        import qt_app
 
-        cls.module = linux_app
+        cls.module = qt_app
 
         time.sleep(1.5)
 
@@ -250,7 +250,7 @@ class WindowTest(unittest.TestCase):
     def test_without_the_permission_the_window_says_so_and_nothing_can_be_started(self):
         refused = self.module.InputUnavailable("this user may not use /dev/uinput (to send keys and clicks); run the installer again, it gives the permission")
 
-        with mock.patch.object(self.module, "InputSystem", side_effect=refused):
+        with mock.patch("uinput_system.InputSystem", side_effect=refused):  # the window loads the system of its mode when it needs it
             window = self.module.Window(None, mode="uinput")
 
         self.windows.append(window)
@@ -467,9 +467,9 @@ class WaylandWindowTest(unittest.TestCase):
         os.environ["DISPLAY"] = cls.name
         cls.app = QApplication.instance() or QApplication([])
 
-        import linux_app
+        import qt_app
 
-        cls.module = linux_app
+        cls.module = qt_app
 
     @classmethod
     def tearDownClass(cls):

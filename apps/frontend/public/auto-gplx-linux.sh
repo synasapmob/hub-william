@@ -286,7 +286,7 @@ step "Getting the source"
 rm -rf "$APP_DIR"
 mkdir -p "$APP_DIR"
 
-for file in linux_app.py linux_system.py uinput_system.py engine.py key_sequence.py click_timing.py app_state.py requirements-linux.txt; do
+for file in qt_app.py linux_system.py uinput_system.py engine.py key_sequence.py click_timing.py click_sound.py app_state.py requirements-linux.txt; do
   if [ -n "$SOURCE" ]; then
     cp "$SOURCE/$file" "$APP_DIR/$file" || fail "Could not copy $SOURCE/$file"
   else
@@ -323,7 +323,7 @@ step "Adding the command and the menu entry"
 mkdir -p "$BIN_DIR" "$MENU_DIR"
 cat >"$COMMAND_FILE" <<EOF
 #!/bin/sh
-exec "$VENV_DIR/bin/python" "$APP_DIR/linux_app.py" "\$@"
+exec "$VENV_DIR/bin/python" "$APP_DIR/qt_app.py" "\$@"
 EOF
 chmod +x "$COMMAND_FILE"
 cat >"$MENU_FILE" <<EOF

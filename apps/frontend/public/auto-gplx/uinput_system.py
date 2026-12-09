@@ -13,6 +13,7 @@ import threading
 import time
 
 import key_sequence
+from engine import InputUnavailable  # noqa: F401  (raised here, and the name is kept for whoever imports it from here)
 
 EV_SYN, EV_KEY, EV_ABS = 0, 1, 3
 SYN_REPORT = 0
@@ -73,10 +74,6 @@ def bit_set(state, code):
 def to_absolute(value, origin, size):
     """Where `value` pixels of a desktop that starts at `origin` and is `size` wide are on the 0 to ABS_MAX axis."""
     return max(0, min(ABS_MAX, int((value - origin + 0.5) / size * ABS_MAX)))
-
-
-class InputUnavailable(Exception):
-    """The virtual devices cannot be made: the message says what to do, in words the person can use."""
 
 
 class VirtualDevice:

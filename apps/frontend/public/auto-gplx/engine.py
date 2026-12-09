@@ -15,6 +15,12 @@ with a clock that is not real. `system` has these methods (all of them may be ca
 """
 from key_sequence import KEY_NAMES, MIN_NUMBER, SHORTCUTS, fired, number_words
 
+
+
+class InputUnavailable(Exception):
+    """A system cannot send keys and clicks here: the message says what to do, in words the person can use."""
+
+
 START_DELAY = 1.0  # seconds for the app that gets the keys to come to the front before the first one is pressed
 POLL = 0.01  # seconds between two looks for the shortcuts
 MODIFIER_WAIT = 0.6  # the most a click waits for the modifier to come up, so that it is not a modified click

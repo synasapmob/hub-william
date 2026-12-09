@@ -193,7 +193,7 @@ class LinuxInstallerTest(unittest.TestCase):
         result = self.run_installer("--url=https://example.test/", curl_status=22)
 
         self.assertEqual(result.returncode, 1)
-        self.assertIn("Could not download https://example.test/auto-gplx/linux_app.py", result.stderr)
+        self.assertIn("Could not download https://example.test/auto-gplx/qt_app.py", result.stderr)
         self.assertFalse((self.root / "bin-out").exists())
 
     def test_a_source_folder_that_lacks_a_file_names_it(self):
@@ -214,7 +214,7 @@ class LinuxInstallerTest(unittest.TestCase):
     def test_every_installed_file_is_published(self):
         files = listed_files()
 
-        self.assertIn("linux_app.py", files)
+        self.assertIn("qt_app.py", files)
         self.assertIn("requirements-linux.txt", files)
 
         for name in files:
@@ -223,7 +223,7 @@ class LinuxInstallerTest(unittest.TestCase):
     def test_every_module_the_app_imports_from_its_folder_is_installed(self):
         installed = {name[:-3] for name in listed_files() if name.endswith(".py")}
         shipped = {path.stem for path in (PUBLIC / "auto-gplx").glob("*.py")}
-        pending = ["linux_app"]
+        pending = ["qt_app"]
         needed = set()
 
         while pending:
@@ -235,8 +235,8 @@ class LinuxInstallerTest(unittest.TestCase):
             needed.add(module)
             source = (PUBLIC / "auto-gplx" / f"{module}.py").read_text()
 
-            for imported in re.findall(r"^(?:from|import) (\w+)", source, re.MULTILINE):
-                if imported in shipped:
+            for imported in re.findall(r"^\s*(?:from|import) (\w+)", source, re.MULTILINE):  # also the ones loaded inside a function
+                if imported in shipped and imported != "windows_system":  # the one for the other system is not for this one
                     pending.append(imported)
 
         self.assertEqual(needed - installed, set())
