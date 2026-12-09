@@ -24,10 +24,23 @@ for file in $FILES; do
   cp "$PUBLIC/auto-gplx/$file" "$STAGE/auto-gplx-windows/files/$file"
 done
 
+# A double click on install.ps1 opens it in Notepad, and Windows will not run a script by itself, so install.cmd is the file to
+# double click: it runs install.ps1 and keeps its window open until a key is pressed. (CRLF line ends, as cmd likes them.)
+cat >"$STAGE/auto-gplx-windows/install.cmd" <<'CMD'
+@echo off
+title Auto GPLX installer
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0install.ps1"
+echo.
+pause
+CMD
+sed -i.bak 's/$/\r/' "$STAGE/auto-gplx-windows/install.cmd" && rm "$STAGE/auto-gplx-windows/install.cmd.bak"
+
 cat >"$STAGE/auto-gplx-windows/README.txt" <<'TEXT'
 Auto GPLX for Windows (Windows 10 or newer)
 
-In PowerShell, in this folder:
+Double click install.cmd. (install.ps1 is the script it runs: a double click on it only opens Notepad.)
+
+From PowerShell, in this folder, it is the same as:
 
   powershell -ExecutionPolicy Bypass -File .\install.ps1
 

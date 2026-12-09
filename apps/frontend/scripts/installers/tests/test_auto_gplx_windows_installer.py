@@ -184,9 +184,23 @@ class PackageTest(unittest.TestCase):
         with zipfile.ZipFile(self.path) as archive:
             names = {name for name in archive.namelist() if not name.endswith("/")}
 
-        expected = {"auto-gplx-windows/install.ps1", "auto-gplx-windows/README.txt", *(f"auto-gplx-windows/files/{name}" for name in listed_files())}
+        expected = {"auto-gplx-windows/install.ps1", "auto-gplx-windows/install.cmd", "auto-gplx-windows/README.txt", *(f"auto-gplx-windows/files/{name}" for name in listed_files())}
 
         self.assertEqual(names, expected)
+
+    def test_a_double_click_on_install_cmd_runs_the_installer_and_keeps_the_window_open(self):
+        with zipfile.ZipFile(self.path) as archive:
+            command = archive.read("auto-gplx-windows/install.cmd").decode("ascii")
+
+        self.assertIn('powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0install.ps1"', command)  # next to itself, wherever it is unpacked
+        self.assertTrue(command.rstrip().endswith("pause"))
+        self.assertTrue(command.replace("\r\n", "").count("\n") == 0, "every line of a .cmd ends with CRLF")  # no bare LF
+
+    def test_the_readme_says_to_double_click_install_cmd(self):
+        with zipfile.ZipFile(self.path) as archive:
+            readme = archive.read("auto-gplx-windows/README.txt").decode("ascii")
+
+        self.assertIn("Double click install.cmd", readme)
 
     def test_the_files_in_it_are_the_published_ones(self):
         with zipfile.ZipFile(self.path) as archive:
