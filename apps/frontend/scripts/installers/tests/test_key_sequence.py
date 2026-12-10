@@ -814,18 +814,18 @@ class SpotsTest(unittest.TestCase):
     ROWS = [("1", 1, "00:10"), ("2", 0, "00:20"), ("3", 1, "00:05"), ("4", None, "00:00")]
 
     def test_each_shortcut_has_a_role_and_a_sentence(self):
-        self.assertEqual(keys.SHORTCUT_ROLES, ("next step", "click", "click"))
+        self.assertEqual(keys.SHORTCUT_ROLES, ("next step", "do wrong", "do all"))
         self.assertEqual(len(keys.SHORTCUT_ABOUT), len(keys.SHORTCUTS))
         self.assertIn("next step", keys.SHORTCUT_ABOUT[keys.ADVANCE])  # the one that moves on says so
         self.assertTrue(keys.SHORTCUTS[keys.ADVANCE][2])
 
     def test_the_chip_says_the_role_and_where_the_spot_is(self):
-        self.assertEqual(keys.spot_text(0, (640, 360)), "next step   (640, 360)")
-        self.assertEqual(keys.spot_text(1, (0, 5)), "click   (0, 5)")
-        self.assertEqual(keys.spot_text(2, None), "click   not set")
+        self.assertEqual(keys.spot_text(0, (640, 360)), "next step - X=640, Y=360")
+        self.assertEqual(keys.spot_text(1, (0, 5)), "do wrong - X=0, Y=5")
+        self.assertEqual(keys.spot_text(2, None), "do all - X=0, Y=0")  # a spot that is not set still shows its numbers
 
     def test_a_spot_on_another_screen_may_have_a_negative_coordinate(self):
-        self.assertEqual(keys.spot_text(1, (-1280, 200)), "click   (-1280, 200)")
+        self.assertEqual(keys.spot_text(1, (-1280, 200)), "do wrong - X=-1280, Y=200")
 
     def test_steps_are_named_in_words(self):
         self.assertEqual(keys.step_list([2]), "step 2")

@@ -74,9 +74,9 @@ export default function ExtensionsAutoGplxRoute() {
 
         <div className="max-w-xl space-y-6 px-5 pb-8 sm:px-6">
           <img
-            alt="The Auto GPLX window, light, with its icon and name over centred Click and Keyboard tabs, on its Keyboard tab: a list of steps with the key, what each fires when it begins, how long it lasts, an x that removes it and a grip that moves it, an Add step button, the three click spots with where each clicks, the Press and Navigate delays, the Count and Camera extensions, and the Start keys and Refresh buttons."
+            alt="The Auto GPLX window, light, with its icon and name over centred Click and Keyboard tabs, on its Keyboard tab: a list of steps with the key, what each does when it begins, how long it lasts, an x that removes it and a grip that moves it, an Add button at the end of the Steps heading, the three clicks with where each clicks, the Press and Navigate delays, the Count and Camera extensions, and the Start keys and Refresh buttons."
             className="w-full rounded-xl border border-slate-200 shadow-sm"
-            height={1422}
+            height={1378}
             src={`${import.meta.env.BASE_URL}assets/auto-gplx-overview.png`}
             width={920}
           />
@@ -122,18 +122,19 @@ export default function ExtensionsAutoGplxRoute() {
             <p className={label()}>Keyboard</p>
 
             <p className={text()}>
-              The Keyboard tab runs a list of steps from the top down. Add a
-              step for each key you want (a letter, a number, an arrow...), say
-              what it fires when it begins and how long it lasts, and it moves
-              on to the next step when the time is up, then starts again from
-              the first. Drag the grip at the end of a row to move a step up or
-              down: the one on top runs first. A step presses its key and then
-              the right arrow, round and round, each after a random delay (Press
-              and Navigate). While the keys run, Opt+/, Opt+. and Opt+, click
-              the spots you set under Click spots: pick one on the screen or
-              type its coordinates. Opt+/ also moves to the next step. Count
-              says how many times the arrow was pressed, now and then; Refresh
-              starts over from the first step. Esc stops.
+              The Keyboard tab runs a list of steps from the top down. Press +
+              Add for each step you want and give it a key (a letter, a number,
+              an arrow...), what it does when it begins (none, next step, do
+              wrong or do all) and how long it lasts. When the time is up it
+              runs next step and moves on, then starts again from the first.
+              Drag the grip at the end of a row to move a step up or down: the
+              one on top runs first. A step presses its key and then the right
+              arrow, round and round, each after a random delay (Press and
+              Navigate). Under Clicks you set where each one clicks: Opt+/ is
+              next step, Opt+. is do wrong and Opt+, is do all. Pick a spot on
+              the screen or type its X and Y. Count says how many times the
+              arrow was pressed, now and then; Refresh starts over from the
+              first step. Esc stops.
             </p>
           </div>
 

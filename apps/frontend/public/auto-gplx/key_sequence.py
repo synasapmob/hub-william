@@ -408,15 +408,16 @@ def state_from_rows(rows):
     return [{"key": key, "entry": entry, "time": clock} for key, entry, clock in rows]
 
 
-SHORTCUT_ROLES = ("next step", "click", "click")  # what each of SHORTCUTS is, in a word, for the chip of its spot
+SHORTCUT_ROLES = ("next step", "do wrong", "do all")  # what each of SHORTCUTS is called: on the chip of its spot, and in the list of what a step starts with
 SHORTCUT_ABOUT = ("Clicks its spot, then goes on to the next step", "Clicks its spot", "Clicks its spot")  # and in a sentence, for its popover
 
 
 def spot_text(index, position):
-    """What the chip of the spot of a shortcut says: its role and where the spot is, or that there is none yet."""
-    where = f"({position[0]}, {position[1]})" if position is not None else "not set"
+    """What the chip of the spot of a shortcut says: its role and where the spot is. The numbers are always there: a spot that is not set
+    shows X=0, Y=0 (the warning under the chip says when a step needs it)."""
+    x, y = position if position is not None else (0, 0)
 
-    return f"{SHORTCUT_ROLES[index]}   {where}"
+    return f"{SHORTCUT_ROLES[index]} - X={x}, Y={y}"
 
 
 def step_list(numbers):

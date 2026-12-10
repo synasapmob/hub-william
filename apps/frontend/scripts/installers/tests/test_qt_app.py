@@ -37,7 +37,7 @@ class WindowTest(MacWindowCase):
     def test_the_chips_say_the_role_of_each_shortcut_and_that_no_spot_is_set(self):
         window = self.window
 
-        self.assertEqual([chip.text() for chip in window.spot_chips], ["next step   not set", "click   not set", "click   not set"])
+        self.assertEqual([chip.text() for chip in window.spot_chips], ["next step - X=0, Y=0", "do wrong - X=0, Y=0", "do all - X=0, Y=0"])  # the numbers are there before a spot is set
         self.assertEqual(window.spot_chips[0].toolTip(), "Opt+/: Clicks its spot, then goes on to the next step")
 
     def test_a_click_on_a_chip_opens_the_popover_for_that_shortcut(self):
@@ -101,7 +101,7 @@ class WindowTest(MacWindowCase):
         self.type_spot("640", "420")
 
         self.assertEqual(window.shortcut_positions[1], (640, 420))
-        self.assertTrue(window.spot_chips[1].text().startswith("click   (640, 420)"))
+        self.assertEqual(window.spot_chips[1].text(), "do wrong - X=640, Y=420")
 
     def test_a_coordinate_alone_or_not_a_number_leaves_the_spot_as_it_was(self):
         window = self.window
@@ -135,7 +135,7 @@ class WindowTest(MacWindowCase):
 
         self.assertIsNone(window.shortcut_positions[1])
         self.assertEqual((window.spot_popover.x_field.text(), window.spot_popover.y_field.text()), ("", ""))
-        self.assertTrue(window.spot_chips[1].text().startswith("click   not set"))
+        self.assertEqual(window.spot_chips[1].text(), "do wrong - X=0, Y=0")  # cleared: the numbers are those of no spot
 
     def test_a_spot_is_not_edited_while_the_keys_run(self):
         window = self.window
@@ -170,7 +170,7 @@ class WindowTest(MacWindowCase):
     def test_the_warning_follows_a_change_of_the_entry_of_a_row(self):
         window = self.window
 
-        window.step_rows[0].entry.setCurrentIndex(window.step_rows[0].entry.findText("Opt+,"))
+        window.step_rows[0].entry.setCurrentIndex(window.step_rows[0].entry.findText("do all"))
 
         self.assertEqual(window.spot_warnings[2].text(), "\u26a0 step 1 uses it")
 
@@ -389,10 +389,10 @@ class WindowTest(MacWindowCase):
         window.tabs.setCurrentIndex(1)
         self.pump(0.4)
 
-        spots_heading = [label for label in window.findChildren(self.module.QLabel) if label.text() == "Click spots"][0]
+        spots_heading = [label for label in window.findChildren(self.module.QLabel) if label.text() == "Clicks"][0]
         delays_heading = [label for label in window.findChildren(self.module.QLabel) if label.text() == "Delays"][0]
 
-        self.assertGreaterEqual(self.top_of(window, spots_heading) - self.bottom_of(window, window.add_button), self.module.SECTION_GAP)
+        self.assertGreaterEqual(self.top_of(window, spots_heading) - self.bottom_of(window, window.step_rows[-1]), self.module.SECTION_GAP)
         self.assertGreaterEqual(self.top_of(window, delays_heading) - self.bottom_of(window, window.spot_chips[-1]), self.module.SECTION_GAP)
 
     def test_each_tab_is_as_tall_as_it_wants_and_the_short_one_has_no_gap_left_at_the_foot(self):
@@ -745,17 +745,54 @@ class WindowTest(MacWindowCase):
 
         self.assertFalse({"Key", "On start", "Lasts"} & texts)
         self.assertIn("key", row.key.toolTip().lower())
-        self.assertIn("fires", row.entry.toolTip())
+        self.assertIn("does", row.entry.toolTip())
+        self.assertIn("do wrong: Opt+.", row.entry.toolTip())  # the keys of each are in the tooltip, not in the list
         self.assertIn("lasts", row.time.toolTip().lower())
 
     def test_count_has_the_icon_of_a_speaker_because_it_speaks(self):
         self.assertFalse(self.window.count_check.icon().isNull())
         self.assertEqual(self.window.count_check.text(), "Count")
 
+    def test_the_steps_heading_has_its_name_at_the_left_and_the_add_button_at_the_right_end(self):
+        window = self.window
+
+        window.tabs.setCurrentIndex(1)
+        self.pump(0.4)
+
+        name = [label for label in window.findChildren(self.module.QLabel) if label.text() == "Steps"][0]
+        add = window.add_button
+        right_end = add.mapTo(window, add.rect().topRight()).x()
+
+        self.assertEqual(add.text(), "+ Add")
+        self.assertLess(name.mapTo(window, name.rect().topRight()).x(), add.mapTo(window, add.rect().topLeft()).x())
+        self.assertGreater(window.width() - right_end, 0)
+        self.assertLessEqual(window.width() - right_end, self.module.MARGIN_SIDE + 20)  # as far right as the content goes
+        self.assertLess(abs(self.top_of(window, add) + add.height() // 2 - (self.top_of(window, name) + name.height() // 2)), 6)  # and in the line of the name
+        self.assertLess(self.bottom_of(window, add), self.top_of(window, window.step_rows[0]))  # over the list and not under it
+
+    def test_the_click_sound_is_off_on_a_first_run_and_a_saved_choice_is_kept(self):
+        window = self.window
+
+        self.assertFalse(window.click_check.isChecked())
+        self.assertFalse(window.click_sound_on)
+
+        window.click_check.setChecked(True)
+        window.save_state()
+
+        again = self.make_window()
+
+        self.assertTrue(again.click_check.isChecked())  # what was chosen comes back; only a first run is off
+
+    def test_the_name_of_a_spot_row_is_its_keys_and_the_chip_says_what_it_does(self):
+        window = self.window
+
+        self.assertEqual(self.module.SHORTCUT_NAMES, ["Opt+/", "Opt+.", "Opt+,"])  # the label of the row: what to press
+        self.assertEqual([chip.text().split(" - ")[0] for chip in window.spot_chips], ["next step", "do wrong", "do all"])  # the chip: what it does
+
     def test_each_row_offers_none_and_the_three_entries(self):
         row = self.window.step_rows[0]
 
-        self.assertEqual([row.entry.itemText(index) for index in range(row.entry.count())], ["none", "Opt+/", "Opt+.", "Opt+,"])
+        self.assertEqual([row.entry.itemText(index) for index in range(row.entry.count())], ["none", "next step", "do wrong", "do all"])  # by what each does, not by its keys
 
     def test_what_is_typed_and_saved_is_there_in_the_next_window(self):
         window = self.window

@@ -27,7 +27,7 @@ from click_timing import (
 from engine import InputUnavailable, KeysEngine
 from key_sequence import (
     DEFAULT_PRESS_DELAYS, DEFAULT_ROWS, DEFAULT_THEN, DEFAULT_THEN_DELAYS, DEFAULT_TIMER, ENTRY_CHOICES, ENTRY_DELAY, MAX_STEPS, SAY_EVERY,
-    SHORTCUT_ABOUT, SHORTCUTS, KeyCycle, Phases, SpokenCount, Step, missing_spots, parse_clock, parse_delays, parse_key, rows_from_state,
+    SHORTCUT_ABOUT, SHORTCUT_ROLES, SHORTCUTS, KeyCycle, Phases, SpokenCount, Step, missing_spots, parse_clock, parse_delays, parse_key, rows_from_state,
     spot_text, spot_users, state_from_rows, warning_text,
 )
 
@@ -43,7 +43,7 @@ SAVE_TEXT = "Save position"
 TAB_CLICK, TAB_KEYBOARD = 0, 1
 WIDTH = 460
 DELAYS_FIELD_WIDTH = 150
-SHORTCUT_NAME_WIDTH, SPOT_CHIP_WIDTH, SPOT_ARROW_WIDTH, COORDINATE_WIDTH = 44, 196, 34, 72
+SHORTCUT_NAME_WIDTH, SPOT_CHIP_WIDTH, SPOT_ARROW_WIDTH, COORDINATE_WIDTH = 44, 236, 34, 72
 SPOT_WARNING_STYLE = "color: #b45309; font-size: 11px;"
 SECTION_STYLE = "font-weight: bold;"
 MARGIN_TOP, MARGIN_SIDE, MARGIN_BOTTOM = 28, 24, 22  # between the window and what is in it
@@ -51,6 +51,7 @@ SECTION_GAP = 18  # between the sections of a tab (Steps, Click spots, Delays)
 BLOCK_GAP = 26  # the least space between the form of a tab and its buttons; a taller window gives them more
 ICON_SIZE = 56
 STEP_KEY_WIDTH, STEP_ENTRY_WIDTH, STEP_TIME_WIDTH, STEP_REMOVE_WIDTH, STEP_HANDLE_WIDTH, STEP_GAP = 84, 104, 84, 28, 28, 8
+ADD_WIDTH = 72  # the + Add button, at the right end of the heading of the steps
 GRIP_HELD_STYLE = "QPushButton { color: #2f81f7; }"  # the grip while it is held: only its icon takes the colour, the row does not
 REFRESH_WIDTH = 104
 CAMERA_CHECK_MS = 500  # how often the camera is looked at, on a Mac, while the keys or the clicks run
@@ -405,12 +406,12 @@ class StepRow(QWidget):
         self.key = field(key, STEP_KEY_WIDTH)
         self.key.setToolTip("The key this step presses: a letter, a number, an arrow (arrow-right), space, return or tab")
         self.entry = QComboBox()
-        self.entry.addItems(["none"] + [SHORTCUT_NAMES[index] for index in ENTRY_CHOICES if index is not None])
+        self.entry.addItems(["none"] + [SHORTCUT_ROLES[index] for index in ENTRY_CHOICES if index is not None])  # by what each does, not by its keys
         self.entry.setFixedWidth(STEP_ENTRY_WIDTH)
         self.entry.setCurrentIndex(ENTRY_CHOICES.index(entry) if entry in ENTRY_CHOICES else 0)
-        self.entry.setToolTip(f"What fires {ENTRY_DELAY:g} s after this step begins")
+        self.entry.setToolTip(f"What it does {ENTRY_DELAY:g} s after this step begins ({', '.join(f'{SHORTCUT_ROLES[index]}: {SHORTCUT_NAMES[index]}' for index in ENTRY_CHOICES if index is not None)})")
         self.time = field(clock, STEP_TIME_WIDTH)
-        self.time.setToolTip(f"How long this step lasts. When it is up {SHORTCUT_NAMES[0]} fires and the next step begins; 00:00 keeps it until you press {SHORTCUT_NAMES[0]}")
+        self.time.setToolTip(f"How long this step lasts. When it is up, {SHORTCUT_ROLES[0]} runs ({SHORTCUT_NAMES[0]}) and the next step begins; 00:00 keeps it until you press {SHORTCUT_NAMES[0]}")
         self.remove = QPushButton("x")
         self.remove.setFixedWidth(STEP_REMOVE_WIDTH)
         self.remove.setToolTip("Remove this step")
@@ -635,14 +636,18 @@ class Window(QWidget):
         # Steps
         self.steps_layout = QVBoxLayout()
         self.steps_layout.setSpacing(6)  # as far apart as the click spots below
-        self.add_button = QPushButton("+ Add step")
-        self.add_button.setFixedWidth(STEP_KEY_WIDTH + STEP_ENTRY_WIDTH // 2)
+        self.add_button = QPushButton("+ Add")
+        self.add_button.setFixedWidth(ADD_WIDTH)
         self.add_button.setToolTip("Add a step at the end of the list")
         self.add_button.clicked.connect(lambda: self.add_step())
 
-        layout.addWidget(self.section("Steps"))
+        heading = QHBoxLayout()  # the name at one end and the button at the other
+
+        heading.addWidget(self.section("Steps"))
+        heading.addStretch(1)
+        heading.addWidget(self.add_button)
+        layout.addLayout(heading)
         layout.addLayout(self.steps_layout)
-        layout.addLayout(row(self.add_button))
 
         # Click spots: a box each with its role and where it is, and a box beside it with an arrow; either opens the popover
         self.spot_chips = []
@@ -654,7 +659,7 @@ class Window(QWidget):
         self.spot_popover.picking.connect(self.begin_capture)
 
         layout.addSpacing(SECTION_GAP)
-        layout.addWidget(self.section("Click spots"))
+        layout.addWidget(self.section("Clicks"))
 
         for index, name in enumerate(SHORTCUT_NAMES):
             chip = QPushButton()
