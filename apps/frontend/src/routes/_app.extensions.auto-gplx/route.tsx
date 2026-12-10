@@ -1,8 +1,7 @@
 import { ChevronLeft } from "lucide-react";
+import { useState } from "react";
 import { Link } from "react-router";
-import { tv } from "tailwind-variants";
 
-import CopyCommand from "@/components/copy-command";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -11,181 +10,202 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
-import { catalogService } from "@/services/catalog/catalog-service";
 import useSiteOrigin from "@/utils/utils.site-origin";
 
-const page = tv({
-  slots: {
-    section: "space-y-2",
-    label: "text-sm font-medium",
-    text: "text-sm text-muted-foreground",
-  },
-});
+import AutoGplxGuide from "./auto-gplx-guide";
+import AutoGplxInstall from "./auto-gplx-install";
+import AutoGplxTour from "./auto-gplx-tour";
+import type { SimOs, SimTab } from "./auto-gplx-timeline";
+
+const BADGES = [
+  "One window, three tabs",
+  "Random waits of 1.3, 1.6 or 1.9 s",
+  "Settings kept between runs",
+];
+
+function SectionHead({
+  children,
+  id,
+  title,
+}: {
+  children: string;
+  id: string;
+  title: string;
+}) {
+  return (
+    <div className="mb-5 space-y-1.5">
+      <h2 id={id} className="text-2xl font-bold tracking-tight">
+        {title}
+      </h2>
+      <p className="max-w-2xl text-sm text-muted-foreground">{children}</p>
+    </div>
+  );
+}
 
 /**
- * The Auto GPLX Mac app: what it does, how it looks and the command that
- * builds it on the visitor's own Mac.
+ * The Auto GPLX app (macOS and Windows): what it does, a tour of each of its
+ * tabs that plays on the page, the command that installs it, and how to use
+ * it, in words.
  */
 export default function ExtensionsAutoGplxRoute() {
   const siteOrigin = useSiteOrigin();
-  const { section, label, text } = page();
+  const [tab, setTab] = useState<SimTab>("click");
+  const [os, setOs] = useState<SimOs>("mac");
 
   return (
     <section
       aria-labelledby="auto-gplx-title"
       className="canvas-grid-dots flex min-h-0 flex-1 flex-col overflow-hidden bg-slate-50"
     >
-      <h2 id="auto-gplx-title" className="sr-only">
-        Auto GPLX
-      </h2>
+      <div className="relative isolate min-h-0 flex-1 overflow-y-auto">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-140 bg-[radial-gradient(900px_440px_at_10%_-10%,rgba(59,130,246,0.28),transparent_60%),radial-gradient(800px_440px_at_92%_0%,rgba(139,92,246,0.24),transparent_60%),radial-gradient(700px_380px_at_50%_40%,rgba(56,189,248,0.12),transparent_70%)]"
+        />
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <header className="space-y-2 px-5 pt-5 pb-4 sm:px-6">
-          <Breadcrumb>
-            <BreadcrumbList className="font-mono text-xs">
-              <BreadcrumbSeparator>
-                <ChevronLeft />
-              </BreadcrumbSeparator>
+        <div className="mx-auto w-full max-w-6xl space-y-14 px-5 pt-5 pb-14 sm:px-6">
+          <header className="space-y-8">
+            <Breadcrumb>
+              <BreadcrumbList className="font-mono text-xs">
+                <BreadcrumbSeparator>
+                  <ChevronLeft />
+                </BreadcrumbSeparator>
 
-              <BreadcrumbItem>
-                <BreadcrumbLink asChild>
-                  <Link to="/extensions">Extensions</Link>
-                </BreadcrumbLink>
-              </BreadcrumbItem>
+                <BreadcrumbItem>
+                  <BreadcrumbLink asChild>
+                    <Link to="/extensions">Extensions</Link>
+                  </BreadcrumbLink>
+                </BreadcrumbItem>
 
-              <BreadcrumbSeparator>
-                <ChevronLeft />
-              </BreadcrumbSeparator>
+                <BreadcrumbSeparator>
+                  <ChevronLeft />
+                </BreadcrumbSeparator>
 
-              <BreadcrumbItem>
-                <BreadcrumbPage className="font-medium">
-                  Auto GPLX
-                </BreadcrumbPage>
-              </BreadcrumbItem>
-            </BreadcrumbList>
-          </Breadcrumb>
+                <BreadcrumbItem>
+                  <BreadcrumbPage className="font-medium">
+                    Auto GPLX
+                  </BreadcrumbPage>
+                </BreadcrumbItem>
+              </BreadcrumbList>
+            </Breadcrumb>
 
-          <p className="max-w-xl text-sm text-muted-foreground">
-            A Mac app that moves the mouse to a spot you save on your screen and
-            clicks it, on a timer or non-stop, and presses keys or clicks
-            positions on a schedule you set.
-          </p>
-        </header>
+            <div className="max-w-3xl space-y-5 pt-2">
+              <p className="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-white/70 px-3 py-1 text-xs font-medium text-blue-700">
+                <span
+                  aria-hidden="true"
+                  className="size-1.5 rounded-full bg-blue-500"
+                />
+                Auto GPLX · macOS and Windows
+              </p>
 
-        <div className="max-w-xl space-y-6 px-5 pb-8 sm:px-6">
-          <img
-            alt="The Auto GPLX window, light, with its icon and name over centred Click, Keyboard and Pointer tabs, on its Keyboard tab: a list of steps with titles over its columns (Shortcut, Action and Times), the key, what each does when it begins and its Times as the presses made so far in silver and the number to make, an x that removes it, an Add button at the end of the Steps heading, the three clicks, each with what it does, its keys and where it clicks, the Extensions Count and Camera, a small arrow of refreshing beside Shortcut, and the Start Auto button."
-            className="w-full rounded-xl border border-slate-200 shadow-sm"
-            height={1268}
-            src={`${import.meta.env.BASE_URL}assets/auto-gplx-overview.png`}
-            width={920}
-          />
+              <h2
+                id="auto-gplx-title"
+                className="font-bold tracking-tight text-balance text-4xl/tight sm:text-5xl"
+              >
+                Click, type and point on a schedule.
+              </h2>
 
-          <div className={section()}>
-            <p className={label()}>Install</p>
+              <p className="max-w-2xl text-base text-muted-foreground">
+                Auto GPLX moves the mouse to a spot you save on your screen and
+                clicks it, on a timer or non-stop, and presses keys or clicks
+                positions in the order and at the pace you set. Save a position,
+                set your steps, press Start Auto, and press Esc to stop, from
+                any app.
+              </p>
 
-            <p className={text()}>
-              Builds the app on your Mac, which takes a few minutes the first
-              time, and puts it in <code>~/Applications</code>. It needs the
-              Xcode Command Line Tools (<code>xcode-select --install</code>).
-            </p>
+              <div className="flex flex-wrap gap-3">
+                <a
+                  href="#install"
+                  className="rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-slate-700 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 focus-visible:outline-hidden"
+                >
+                  Install
+                </a>
 
-            <CopyCommand
-              command={`curl -fsSL ${catalogService.autoGplxInstallerUrl(siteOrigin)} | bash -s -- --url=${siteOrigin}`}
+                <a
+                  href="#tour"
+                  className="rounded-xl border border-slate-300 bg-white/70 px-5 py-2.5 text-sm font-semibold transition-colors hover:bg-white focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 focus-visible:outline-hidden"
+                >
+                  See how it works
+                </a>
+              </div>
+
+              <ul className="flex flex-wrap gap-2 pt-1">
+                {BADGES.map((badge) => (
+                  <li
+                    key={badge}
+                    className="rounded-full border border-slate-200 bg-white/70 px-3 py-1 text-xs text-muted-foreground"
+                  >
+                    {badge}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </header>
+
+          <section
+            aria-labelledby="tour-title"
+            className="scroll-mt-4"
+            id="tour"
+          >
+            <SectionHead id="tour-title" title="See how it works">
+              A short simulated tour of each tab, playing on a loop. The guide
+              below tells you how to set it up.
+            </SectionHead>
+
+            <AutoGplxTour
+              os={os}
+              tab={tab}
+              onOsChange={setOs}
+              onTabChange={setTab}
             />
-          </div>
+          </section>
 
-          <div className={section()}>
-            <p className={label()}>Use it</p>
+          <section
+            aria-labelledby="install-title"
+            className="scroll-mt-4"
+            id="install"
+          >
+            <SectionHead id="install-title" title="Install">
+              One command for each system. Everything the app reads or keeps
+              stays on your computer.
+            </SectionHead>
 
-            <ol className={text({ className: "list-decimal space-y-1 pl-5" })}>
-              <li>
-                Open Auto GPLX. The first time, macOS asks for the Accessibility
-                permission: allow it under System Settings, Privacy &amp;
-                Security, Accessibility. The app starts working as soon as you
-                do.
-              </li>
+            <AutoGplxInstall siteOrigin={siteOrigin} />
+          </section>
 
-              <li>
-                Press Save position and click the spot on your screen. The
-                window steps aside and comes back with the position.
-              </li>
+          <section
+            aria-labelledby="guide-title"
+            className="scroll-mt-4"
+            id="guide"
+          >
+            <SectionHead id="guide-title" title="How to use it">
+              The guide of the tab above. Pick another tab to read its guide.
+            </SectionHead>
 
-              <li>
-                Pick Timer (hh:mm:ss) or Always (milliseconds between clicks),
-                then press Start Auto. Press Esc to stop.
-              </li>
-            </ol>
-          </div>
+            <div className="space-y-4">
+              <AutoGplxGuide os={os} tab={tab} />
 
-          <div className={section()}>
-            <p className={label()}>Keyboard</p>
+              <div className="rounded-2xl border border-slate-200 bg-white/80 p-5 shadow-xs">
+                <h3 className="mb-2 text-base font-semibold">Your settings</h3>
 
-            <p className={text()}>
-              The Keyboard tab runs a list of steps from the top down. Press +
-              Add for each step you want and give it a key (a letter, a number,
-              an arrow...), what it does when it begins (none, Retry or
-              Practice) and how many times it presses its key. Times reads like
-              0 / 100: the presses made so far, in silver and counting up by
-              itself, and the number you set (0 keeps the step until you press
-              Done). It all goes one click or key at a time, and nothing is
-              counted while another waits. Every wait is one of 1.3, 1.6 or 1.9
-              seconds, picked at random each time: a step waits and clicks its
-              action, waits and presses its key, waits and presses the right
-              arrow, and so on again and again. When it has made its presses and
-              pressed the arrow of the last, it waits and clicks Done, and the
-              next step begins; after the last it is the first again. Under
-              Actions, each shortcut has its keys and the spot it clicks: Opt+/
-              is Done, Opt+. is Retry and Opt+, is Practice. Press the keys of
-              one and then the keys you want instead (with Opt, Shift, Ctrl or
-              Cmd), and pick a spot on the screen or type its X and Y. Count
-              says how many times the key was pressed, now and then; the arrow
-              beside Shortcut starts over from the first step with every count
-              at 0. The key of the step under way is always in orange: it is the
-              first one before anything runs, it goes down the list while the
-              keys run, and it stays where it was when you cancel: Start Auto
-              goes on from there, counting that step again from 0. The steps
-              cannot be moved, only added and taken out. Esc stops.
-            </p>
-          </div>
+                <p className="text-sm text-muted-foreground">
+                  The app keeps them in{" "}
+                  <code>
+                    ~/Library/Application Support/Auto GPLX/state.json
+                  </code>{" "}
+                  on a Mac and in <code>%APPDATA%\Auto GPLX\state.json</code> on
+                  Windows, and puts them back when it opens. Delete the file to
+                  start from scratch.
+                </p>
+              </div>
+            </div>
+          </section>
 
-          <div className={section()}>
-            <p className={label()}>Pointer</p>
-
-            <p className={text()}>
-              The Pointer tab works like the Keyboard tab, for the places that
-              do not take keys: a step clicks a position instead of pressing a
-              key. Press + Add for each step, press its Position to pick it on
-              the screen or type its X and Y, give it what it does when it
-              begins (none, Retry or Practice) and how many times it clicks.
-              Times reads like 0 / 100: the clicks made so far, in silver and
-              counting up by itself, and the number you set (0 keeps the step
-              until you press Done). It all goes one click at a time, and
-              nothing is counted while another click waits. Every wait is one of
-              1.3, 1.6 or 1.9 seconds, picked at random each time: a step waits
-              and clicks its action, waits and clicks its position, waits and
-              presses the right arrow, and so on again and again. When it has
-              made its clicks and pressed the arrow of the last, it waits and
-              clicks Done, and the next step begins; after the last it is the
-              first again. Its Actions, shortcuts and positions are its own, not
-              the Keyboard tab&apos;s, and its steps cannot be moved, only added
-              and taken out. Count says how many times it has clicked. The
-              number of the step under way is in orange, and the arrow beside
-              Step starts over from the first step with every count at 0. Only
-              one tab runs at a time, and Esc stops it.
-            </p>
-          </div>
-
-          <div className={section()}>
-            <p className={label()}>Your settings</p>
-
-            <p className={text()}>
-              The app keeps them in{" "}
-              <code>~/Library/Application Support/Auto GPLX/state.json</code>{" "}
-              and puts them back when it opens. Delete the file to start from
-              scratch.
-            </p>
-          </div>
+          <p className="text-xs text-muted-foreground">
+            The tour shows what the app does (the same order of things and the
+            same waits), not a screen recording. A real run is a few
+            milliseconds late.
+          </p>
         </div>
       </div>
     </section>
