@@ -4,6 +4,8 @@ import math
 import random
 import re
 
+from app_state import as_position
+
 DEFAULT_PRESS_DELAYS = "1.2, 1.4"  # how long the key of a step waits (seconds, one picked at random): not shown, not kept, not changed
 DEFAULT_THEN, DEFAULT_THEN_DELAYS = "arrow-right", "1.2, 1.4"  # the other key of every step, and how long it waits: the same, and not shown either
 DEFAULT_TIMER = "00:00"  # the step stays until Opt+/ is pressed by hand
@@ -300,6 +302,25 @@ class KeyCycle:
         return self.index
 
 
+class PointerCycle(KeyCycle):
+    """The round the Pointer tab runs: the position of the step is clicked, over and over, each time after one of the delays, chosen at random.
+
+    The code of a step here is where it clicks, (x, y). It moves on and starts again exactly as the round of the keys does, and every click
+    counts (there is no other key).
+    """
+
+    def __init__(self, steps, delays, index=0, rng=random):
+        super().__init__(steps, delays, None, delays, index, rng)
+
+    def upcoming(self):
+        """The position whose turn it is, and how long it waits before it is clicked: ((x, y), seconds)."""
+        return self.steps[self.index].code, pick_delay(self.step_delays, self.rng)
+
+    def pressed(self):
+        """The position that was upcoming has been clicked. Always True: every click is counted."""
+        return True
+
+
 class SpokenCount:
     """How many times the other key has been pressed, and which of those counts are said aloud.
 
@@ -477,6 +498,46 @@ def rows_from_state(keyboard):
 def state_from_rows(rows):
     """The rows (key, entry, time) as they are kept in the settings."""
     return [{"key": key, "entry": entry, "time": clock} for key, entry, clock in rows]
+
+
+DEFAULT_POINTER_ROWS = ((None, None, DEFAULT_TIMER), (None, None, DEFAULT_TIMER))  # the list of the Pointer tab on a first run: (position, entry, time)
+
+
+def valid_pointer_row(item):
+    """One saved row of the Pointer tab as (position, entry, time) when it would be accepted, else None. The position may be missing (None)."""
+    if not isinstance(item, dict):
+        return None
+
+    entry, clock = item.get("entry"), item.get("time")
+
+    if not isinstance(clock, str) or type(entry) not in (int, type(None)) or entry not in ENTRY_CHOICES:
+        return None
+
+    try:
+        parse_clock(clock)
+    except ValueError:
+        return None
+
+    return as_position(item.get("position")), entry, clock.strip()
+
+
+def pointer_rows_from_state(pointer):
+    """The list of steps of the Pointer tab kept in the settings, as rows (position, entry, time): what makes no sense is left out, and no row at all gives
+    the first-run list."""
+    pointer = pointer if isinstance(pointer, dict) else {}
+    saved = pointer.get("steps")
+
+    if isinstance(saved, list):
+        rows = [row for row in (valid_pointer_row(item) for item in saved[:MAX_STEPS]) if row is not None]
+
+        return rows or list(DEFAULT_POINTER_ROWS)
+
+    return list(DEFAULT_POINTER_ROWS)
+
+
+def state_from_pointer_rows(rows):
+    """The rows (position, entry, time) of the Pointer tab as they are kept in the settings."""
+    return [{"position": list(position) if position is not None else None, "entry": entry, "time": clock} for position, entry, clock in rows]
 
 
 SHORTCUT_ROLES = ("Done", "Retry", "Practice")  # what each of SHORTCUTS is called: on the chip of its spot, and in the list of what a step starts with

@@ -30,7 +30,7 @@ class MacWindowTest(MacWindowCase):
         self.assertEqual(qt_app.input_mode(), "mac")
         self.assertEqual(self.window.mode, "mac")
         self.assertEqual(qt_app.SHORTCUT_NAMES, ["Opt+/", "Opt+.", "Opt+,"])
-        self.assertEqual([self.window.step_rows[0].entry.itemText(index) for index in range(self.window.step_rows[0].entry.count())], ["none", "Retry", "Practice"])
+        self.assertEqual([self.window.keyboard.step_rows[0].entry.itemText(index) for index in range(self.window.keyboard.step_rows[0].entry.count())], ["none", "Retry", "Practice"])
         self.assertIsInstance(self.window.system, mac_system.MacSystem)
 
     def test_the_sounds_of_a_mac_are_those_of_mac_system(self):
@@ -53,8 +53,8 @@ class MacWindowTest(MacWindowCase):
         self.assertTrue(window.note.isVisible())
         self.assertIn("Accessibility", window.note.text())
         self.assertFalse(window.start_button.isEnabled())
-        self.assertFalse(window.keys_button.isEnabled())
-        self.assertIn("Accessibility", window.keys_button.toolTip())
+        self.assertFalse(window.keyboard.button.isEnabled())
+        self.assertIn("Accessibility", window.keyboard.button.toolTip())
 
     def test_the_moment_it_is_allowed_the_notice_goes_and_the_buttons_come(self):
         self.allowed = False
@@ -69,7 +69,7 @@ class MacWindowTest(MacWindowCase):
         self.assertTrue(self.wait_for(lambda: not window.note.isVisible(), 3))  # the timer of the window sees it
         self.assertIsNone(window.problem)
         self.assertTrue(window.start_button.isEnabled())
-        self.assertTrue(window.keys_button.isEnabled())
+        self.assertTrue(window.keyboard.button.isEnabled())
         self.assertFalse(window.permission_timer.isActive())
 
     def test_a_permission_turned_off_while_the_app_is_open_stops_the_start_and_says_so(self):
@@ -91,7 +91,7 @@ class MacWindowTest(MacWindowCase):
         self.assertEqual(self.clicked, [])
         self.assertTrue(window.note.isVisible())
 
-        window.keys_button.click()
+        window.keyboard.button.click()
 
         self.assertIsNone(window.cancel)
 
@@ -133,12 +133,12 @@ class MacWindowTest(MacWindowCase):
     def test_a_shortcut_position_is_saved_for_that_shortcut(self):
         window = self.window
 
-        window.begin_capture(1)
+        window.keyboard.pick_spot(1)  # (what Pick on screen does for the second shortcut)
         window.poll_capture()
         self.pointer.update(x=11.0, y=22.0, down=True)
         window.poll_capture()
 
-        self.assertEqual(window.shortcut_positions, [None, (11, 22), None])
+        self.assertEqual(window.keyboard.shortcut_positions, [None, (11, 22), None])
 
     # ----- the clicks
 
@@ -179,17 +179,17 @@ class MacWindowTest(MacWindowCase):
     def test_the_keys_press_the_first_step_and_the_app_steps_aside_and_comes_back(self):
         window = self.window
 
-        window.set_rows([("a", None, "00:00"), ("b", None, "00:00")])
-        window.press_delays = "0.2"
-        window.then_delays = "0.3"
-        window.keys_button.click()
+        window.keyboard.set_rows([("a", None, "00:00"), ("b", None, "00:00")])
+        window.keyboard.press_delays = "0.2"
+        window.keyboard.then_delays = "0.3"
+        window.keyboard.button.click()
 
         self.assertEqual(self.hidden, ["hide"])  # the keys go to the app behind, not to this one
         self.assertIn(("keep", "Pressing keys"), self.awake)
         self.assertTrue(self.wait_for(lambda: KEY_CODES["a"] in self.pressed, 8))
         self.assertNotIn(KEY_CODES["b"], self.pressed)  # the first step, the one on top, and 00:00 keeps it there
 
-        window.keys_button.click()  # Cancel
+        window.keyboard.button.click()  # Cancel
 
         self.assertIsNone(window.cancel)
         self.assertEqual(self.hidden, ["hide", "show"])
@@ -198,28 +198,28 @@ class MacWindowTest(MacWindowCase):
     def test_the_keys_start_at_the_step_on_top_whatever_the_order(self):
         window = self.window
 
-        window.set_rows([("b", None, "00:00"), ("a", None, "00:00")])
-        window.press_delays = "0.2"
-        window.then_delays = "0.3"
-        window.keys_button.click()
+        window.keyboard.set_rows([("b", None, "00:00"), ("a", None, "00:00")])
+        window.keyboard.press_delays = "0.2"
+        window.keyboard.then_delays = "0.3"
+        window.keyboard.button.click()
 
         self.assertTrue(self.wait_for(lambda: bool(self.pressed), 8))
         self.assertEqual(self.pressed[0], KEY_CODES["b"])
 
-        window.keys_button.click()
+        window.keyboard.button.click()
 
     def test_a_shortcut_click_has_no_modifier(self):
         window = self.window
 
-        window.set_rows([("a", 1, "00:00")])  # Opt+. at the start of the step: it clicks the spot of Opt+.
-        window.shortcut_positions[1] = (640, 360)
-        window.press_delays = "0.2"
-        window.keys_button.click()
+        window.keyboard.set_rows([("a", 1, "00:00")])  # Opt+. at the start of the step: it clicks the spot of Opt+.
+        window.keyboard.shortcut_positions[1] = (640, 360)
+        window.keyboard.press_delays = "0.2"
+        window.keyboard.button.click()
 
         self.assertTrue(self.wait_for(lambda: bool(self.clicked), 8))
         self.assertEqual(self.clicked[0], (640, 360, 1, 0))
 
-        window.keys_button.click()
+        window.keyboard.button.click()
 
     # ----- the camera
 
@@ -227,14 +227,14 @@ class MacWindowTest(MacWindowCase):
         window = self.window
 
         self.assertTrue(window.camera_check.isChecked())  # on, as in the first run of the old app
-        self.assertTrue(window.keys_camera_check.isChecked())
+        self.assertTrue(window.keyboard.camera_check.isChecked())
 
         window.camera_check.setChecked(False)
 
-        self.assertFalse(window.keys_camera_check.isChecked())
+        self.assertFalse(window.keyboard.camera_check.isChecked())
         self.assertFalse(window.camera_kept)
 
-        window.keys_camera_check.setChecked(True)
+        window.keyboard.camera_check.setChecked(True)
 
         self.assertTrue(window.camera_check.isChecked())
         self.assertTrue(window.camera_kept)
@@ -301,7 +301,7 @@ class MacWindowTest(MacWindowCase):
         window = self.window
 
         window.camera_check.setChecked(False)
-        window.set_rows([("a", 1, "01:30"), ("space", None, "00:00")])
+        window.keyboard.set_rows([("a", 1, "01:30"), ("space", None, "00:00")])
         window.position = (5, 6)
         window.save_state()
 
@@ -311,8 +311,8 @@ class MacWindowTest(MacWindowCase):
         again = self.make_window()
 
         self.assertFalse(again.camera_check.isChecked())
-        self.assertFalse(again.keys_camera_check.isChecked())
-        self.assertEqual([step_row.values() for step_row in again.step_rows], [("a", 1, "01:30"), ("space", None, "00:00")])
+        self.assertFalse(again.keyboard.camera_check.isChecked())
+        self.assertEqual([step_row.values() for step_row in again.keyboard.step_rows], [("a", 1, "01:30"), ("space", None, "00:00")])
         self.assertEqual(again.position, (5, 6))
 
     def test_the_state_file_of_the_old_mac_app_is_read_and_what_it_had_for_ocr_is_let_be(self):
@@ -338,11 +338,11 @@ class MacWindowTest(MacWindowCase):
         self.assertEqual(window.position, (640, 360))
         self.assertEqual(window.time_field.text(), "00:07")
         self.assertEqual(window.click_group.checkedId(), 1)
-        self.assertEqual([step_row.values() for step_row in window.step_rows], [("1", 2, "03:00"), ("2", None, "04:00")])
-        self.assertEqual(window.shortcut_positions[0], (10, 20))
-        self.assertTrue(window.count_check.isChecked())
+        self.assertEqual([step_row.values() for step_row in window.keyboard.step_rows], [("1", 2, "03:00"), ("2", None, "04:00")])
+        self.assertEqual(window.keyboard.shortcut_positions[0], (10, 20))
+        self.assertTrue(window.keyboard.count_check.isChecked())
 
-        window.count_check.setChecked(False)  # a change, so that it is written (it is written over only when something changed)
+        window.keyboard.count_check.setChecked(False)  # a change, so that it is written (it is written over only when something changed)
         window.save_state()  # and it writes its own, without the parts nothing reads
 
         with open(self.state_file) as file:

@@ -24,23 +24,23 @@ from click_timing import (
     ALWAYS, DEFAULT_FIRST_CLICKS, DEFAULT_TEXT, FIRST_CLICKS_GAP, HINT_TEXT, TIMER, next_deadline, parse_first_clicks,
     parse_interval, save_title, wait_until,
 )
-from engine import InputUnavailable, KeysEngine
+from engine import InputUnavailable, KeysEngine, PointerEngine
 from key_sequence import (
-    DEFAULT_PRESS_DELAYS, DEFAULT_ROWS, DEFAULT_THEN, DEFAULT_THEN_DELAYS, DEFAULT_TIMER, ENTRY_CHOICES, ENTRY_DELAY, MAX_STEPS, SAY_EVERY,
-    DEFAULT_BINDINGS, MODIFIER_LABELS, MODIFIERS, SHORTCUT_ABOUT, SHORTCUT_KEY_NAMES, SHORTCUT_ROLES, SHORTCUTS, Binding, KeyCycle, Phases, SpokenCount, Step, binding_error,
-    bindings_from_state, missing_spots, parse_clock, parse_delays, parse_key, position_text, rows_from_state, spot_users, state_from_bindings,
-    state_from_rows, warning_text,
+    DEFAULT_PRESS_DELAYS, DEFAULT_POINTER_ROWS, DEFAULT_ROWS, DEFAULT_THEN, DEFAULT_THEN_DELAYS, DEFAULT_TIMER, ENTRY_CHOICES, ENTRY_DELAY, MAX_STEPS,
+    SAY_EVERY, DEFAULT_BINDINGS, MODIFIER_LABELS, MODIFIERS, SHORTCUT_ABOUT, SHORTCUT_KEY_NAMES, SHORTCUT_ROLES, SHORTCUTS, Binding, KeyCycle, Phases,
+    PointerCycle, SpokenCount, Step, binding_error, bindings_from_state, missing_spots, parse_clock, parse_delays, parse_key, pointer_rows_from_state,
+    position_text, rows_from_state, spot_users, state_from_bindings, state_from_pointer_rows, state_from_rows, warning_text,
 )
 
 WINDOWS = sys.platform == "win32"
 MAC = sys.platform == "darwin"
 
 APP_TITLE = "Auto GPLX"
-START_TEXT = "Start Auto"  # both tabs have one: the clicks start from the Click tab and the keys from the Keyboard tab
+START_TEXT = "Start Auto"  # each tab has one: the clicks start from the Click tab, the keys from the Keyboard tab and the pointer from the Pointer tab
 CANCEL_TEXT = "Cancel (ESC)"
 START_KEYS_TEXT = START_TEXT
 SAVE_TEXT = "Save position"
-TAB_CLICK, TAB_KEYBOARD = 0, 1
+TAB_CLICK, TAB_KEYBOARD, TAB_POINTER = 0, 1, 2
 WIDTH = 460
 ROLE_WIDTH, KEYS_WIDTH, WHERE_WIDTH, COORDINATE_WIDTH = 88, 104, 128, 72  # the boxes of a row of Clicks, each apart: what it does, its keys, where
 SPOT_WARNING_STYLE = "color: #b45309; font-size: 11px;"
@@ -51,6 +51,7 @@ BLOCK_GAP = 26  # the least space between the form of a tab and its buttons; a t
 ICON_SIZE = 56
 STEP_KEY_WIDTH, STEP_ENTRY_WIDTH, STEP_TIME_WIDTH, STEP_REMOVE_WIDTH, STEP_HANDLE_WIDTH, STEP_GAP = 84, 104, 84, 28, 28, 8
 ADD_WIDTH = 72  # the + Add button, at the right end of the heading of the steps
+POINTER_NUMBER_WIDTH, POINTER_ENTRY_WIDTH, POINTER_WHERE_WIDTH, POINTER_TIME_WIDTH, POINTER_BUTTON_WIDTH, POINTER_GAP = 44, 84, 128, 56, 26, 4  # a row of the Pointer tab
 GRIP_HELD_STYLE = "QPushButton { color: #2f81f7; }"  # the grip while it is held: only its icon takes the colour, the row does not
 ICON_BUTTON = 18  # the little buttons with an arrow of refreshing, in the titles of the columns of the steps
 ICON_BUTTON_STYLE = "QToolButton { color: gray; border: none; font-size: 14px; } QToolButton:hover { color: #333333; } QToolButton:disabled { color: #cfcfcf; }"
@@ -75,6 +76,7 @@ SHORTCUT_NAMES = [binding.text(MAC) for binding in DEFAULT_BINDINGS]  # the keys
 BOX_STYLE = "QLabel { background: palette(base); border: 1px solid palette(mid); border-radius: 3px; padding: 0 10px; }"  # a box that says something and does nothing
 RECORDING_STYLE = "QPushButton { color: #2f81f7; }"  # the box of a shortcut while it waits for the keys
 ACTIVE_KEY_STYLE = "QLineEdit, QLineEdit:disabled { color: #ea6a00; }"  # the key of the step under way: orange, also while the list cannot be edited
+ACTIVE_NUMBER_STYLE = "QLabel { color: #ea6a00; }"  # the number of the step under way, on the Pointer tab
 
 
 def caption(text, width=None):
@@ -423,7 +425,7 @@ class SpotPopover(QFrame):
     uses it. It closes by itself when the person clicks outside it or presses Esc."""
 
     moved = Signal(object)  # the spot was typed or cleared: (x, y), or None
-    picking = Signal(int)  # Pick on screen was pressed, for the shortcut with this index
+    picking = Signal(object)  # Pick on screen was pressed, for what the popover is open for (see `index`)
 
     def __init__(self, parent):
         super().__init__(parent, Qt.Popup)
@@ -464,11 +466,14 @@ class SpotPopover(QFrame):
         self.setFixedWidth(280)
 
     def open_for(self, index, name, about, position, users, anchor):
+        """`index` is what the spot belongs to, given back with what is typed or picked: the number of a shortcut or a row of steps. `users`: who uses it
+        in words, or None when nobody is to be named."""
         self.index = index
 
         self.title.setText(name)
         self.about.setText(about)
         self.users.setText(f"Used by: {users}")
+        self.users.setVisible(users is not None)
         self.show_position(position)
         self.move(anchor.mapToGlobal(QPoint(0, anchor.height() + 2)))
         self.show()
@@ -536,8 +541,8 @@ class DragHandle(QPushButton):
         self.dropped.emit()
 
 
-class StepRow(QWidget):
-    """One row of the list of steps: its key, what it fires when it begins, its time, the x that removes it and the grip that moves it."""
+class RowBase(QWidget):
+    """What a row of a list of steps has on every tab: what it does when it begins, its time, the x that removes it and the grip that moves it."""
 
     changed = Signal()  # something in the row was edited
     removed = Signal(object)  # the x was pressed: this row
@@ -545,16 +550,14 @@ class StepRow(QWidget):
     dragged = Signal(object, int)  # the grip moves: this row, and where the pointer is, up and down, on the screen
     dropped = Signal(object)  # the grip was let go: this row
 
-    def __init__(self, key, entry, clock, names=None):
+    def __init__(self, entry, clock, entry_width, time_width, names):
         super().__init__()
 
-        self.key = field(key, STEP_KEY_WIDTH)
-        self.key.setToolTip("The key this step presses: a letter, a number, an arrow (arrow-right), space, return or tab")
         self.entry = QComboBox()
         self.entry.addItems(["none"] + [SHORTCUT_ROLES[index] for index in ENTRY_CHOICES if index is not None])  # by what each does, not by its keys
-        self.entry.setFixedWidth(STEP_ENTRY_WIDTH)
+        self.entry.setFixedWidth(entry_width)
         self.entry.setCurrentIndex(ENTRY_CHOICES.index(entry) if entry in ENTRY_CHOICES else 0)
-        self.time = field(clock, STEP_TIME_WIDTH)
+        self.time = field(clock, time_width)
         self.set_names(names or SHORTCUT_NAMES)
         self.remove = QPushButton("x")
         self.remove.setFixedWidth(STEP_REMOVE_WIDTH)
@@ -564,25 +567,27 @@ class StepRow(QWidget):
         self.handle.grabbed.connect(lambda: self.grabbed.emit(self))
         self.handle.dragged.connect(lambda y: self.dragged.emit(self, y))
         self.handle.dropped.connect(lambda: self.dropped.emit(self))
-
-        for edit in (self.key, self.time):
-            edit.textChanged.connect(lambda *_: self.changed.emit())
-
+        self.time.textChanged.connect(lambda *_: self.changed.emit())
         self.entry.currentIndexChanged.connect(lambda *_: self.changed.emit())
 
+    def line(self, widgets, gap):
+        """Put the boxes of the row side by side, `gap` apart."""
         box = QHBoxLayout(self)
 
         box.setContentsMargins(0, 0, 0, 0)
-        box.setSpacing(STEP_GAP)
+        box.setSpacing(gap)
 
-        for widget in (self.key, self.entry, self.time, self.remove, self.handle):
+        for widget in widgets:
             box.addWidget(widget)
 
         box.addStretch(1)
 
-    def set_active(self, active):
-        """The step under way, the one that moves on when its time is up: its key is in orange, and nothing else of the row changes."""
-        self.key.setStyleSheet(ACTIVE_KEY_STYLE if active else "")
+    def inputs(self):
+        """What is typed or chosen in the row, which is off while the keys run."""
+        return (self.entry, self.time)
+
+    def set_number(self, number):
+        """The place of the row in the list (1 is the first): a row says it only when it shows it."""
 
     def set_names(self, names):
         """The tooltips say which keys each thing is, as they are now: the person can change them."""
@@ -593,17 +598,78 @@ class StepRow(QWidget):
             f"How long this step lasts. When it is up, {SHORTCUT_ROLES[0]} runs ({names[0]}) and the next step begins; 00:00 keeps it until you press {names[0]}"
         )
 
-    def values(self):
-        """(key, entry, time): the key and the time as typed, the entry as an index of SHORTCUTS or None."""
-        return self.key.text(), ENTRY_CHOICES[self.entry.currentIndex()], self.time.text()
-
     def set_inputs_enabled(self, enabled, several):
         """`several`: there is more than one step, so one can be removed and one can be moved."""
-        for widget in (self.key, self.entry, self.time):
+        for widget in self.inputs():
             widget.setEnabled(enabled)
 
         self.remove.setEnabled(enabled and several)
         self.handle.setEnabled(enabled and several)
+
+
+class StepRow(RowBase):
+    """One row of the list of steps of the Keyboard tab: its key, what it does when it begins, its time, the x that removes it and the grip that moves it."""
+
+    def __init__(self, key, entry, clock, names=None):
+        super().__init__(entry, clock, STEP_ENTRY_WIDTH, STEP_TIME_WIDTH, names)
+
+        self.key = field(key, STEP_KEY_WIDTH)
+        self.key.setToolTip("The key this step presses: a letter, a number, an arrow (arrow-right), space, return or tab")
+        self.key.textChanged.connect(lambda *_: self.changed.emit())
+        self.line((self.key, self.entry, self.time, self.remove, self.handle), STEP_GAP)
+
+    def inputs(self):
+        return (self.key, self.entry, self.time)
+
+    def set_active(self, active):
+        """The step under way, the one that moves on when its time is up: its key is in orange, and nothing else of the row changes."""
+        self.key.setStyleSheet(ACTIVE_KEY_STYLE if active else "")
+
+    def values(self):
+        """(key, entry, time): the key and the time as typed, the entry as an index of SHORTCUTS or None."""
+        return self.key.text(), ENTRY_CHOICES[self.entry.currentIndex()], self.time.text()
+
+
+class PointerRow(RowBase):
+    """One row of the list of steps of the Pointer tab: its number, what it does when it begins, where it clicks, its time, the x and the grip."""
+
+    position_pressed = Signal(object)  # the box of where was pressed: this row
+
+    def __init__(self, position, entry, clock, names=None):
+        super().__init__(entry, clock, POINTER_ENTRY_WIDTH, POINTER_TIME_WIDTH, names)
+
+        self.position = position
+        self.number = QLabel("1")
+        self.where = QPushButton(position_text(position))
+
+        self.number.setFixedWidth(POINTER_NUMBER_WIDTH)
+        self.number.setMinimumHeight(self.entry.sizeHint().height())
+        self.where.setFixedWidth(POINTER_WHERE_WIDTH)
+        self.remove.setFixedWidth(POINTER_BUTTON_WIDTH)  # the four boxes and the two buttons are as wide as the tab, and no more
+        self.handle.setFixedWidth(POINTER_BUTTON_WIDTH)
+        self.where.setToolTip("Where this step clicks: press to change it")
+        self.where.clicked.connect(lambda: self.position_pressed.emit(self))
+        self.line((self.number, self.entry, self.where, self.time, self.remove, self.handle), POINTER_GAP)
+
+    def inputs(self):
+        return (self.entry, self.where, self.time)
+
+    def set_number(self, number):
+        self.number.setText(str(number))
+
+    def set_position(self, position):
+        self.position = position
+
+        self.where.setText(position_text(position))
+        self.changed.emit()
+
+    def set_active(self, active):
+        """The step under way: its number is in orange."""
+        self.number.setStyleSheet(ACTIVE_NUMBER_STYLE if active else "")
+
+    def values(self):
+        """(position, entry, time): where it clicks (or None), the entry as an index of SHORTCUTS or None, and the time as typed."""
+        return self.position, ENTRY_CHOICES[self.entry.currentIndex()], self.time.text()
 
 
 class Tabs(QTabWidget):
@@ -633,6 +699,688 @@ class Tabs(QTabWidget):
         return size
 
 
+def column_title(text, width, tip, button=None):
+    """The title of a column: small and silver (the colour of the hint of the Click tab), as wide as the box it is over. Returns the words and what
+    goes in the row: the same, or, with a `button`, a box as wide as the column with the words and the button beside them."""
+    label = caption(text)
+
+    label.setToolTip(tip)
+
+    if button is None:
+        label.setFixedWidth(width)
+
+        return label, label
+
+    box = QWidget()
+    inside = QHBoxLayout(box)
+
+    box.setFixedWidth(width)
+    inside.setContentsMargins(0, 0, 0, 0)
+    inside.setSpacing(2)
+    inside.addWidget(label)
+    inside.addWidget(button)
+    inside.addStretch(1)
+
+    return label, box
+
+
+def icon_button(tip, callback):
+    """A little flat button with the arrow of refreshing, in the silver of the titles (a glyph, so it is the same on every system: the icon a style
+    would give is another picture on each, and coloured)."""
+    button = QToolButton()
+
+    button.setText("↻")
+    button.setStyleSheet(ICON_BUTTON_STYLE)
+    button.setFixedSize(ICON_BUTTON, ICON_BUTTON)
+    button.setAutoRaise(True)
+    button.setCursor(Qt.PointingHandCursor)
+    button.setToolTip(tip)
+    button.clicked.connect(lambda _checked=False: callback())
+
+    return button
+
+
+def section(text):
+    label = QLabel(text)
+
+    label.setStyleSheet(SECTION_STYLE)
+
+    return label
+
+
+class StepsTab(QWidget):
+    """A tab with a list of steps that run one after another, and the three actions that fire from them: what the Keyboard tab and the Pointer tab have
+    alike. A step lasts its time; when it is up Done runs and the next step begins, and after the last it is the first again. What a row of the list holds,
+    and what a step does while it is under way, is for the tab to say."""
+
+    heading = ""  # the name of the list
+    state_key = ""  # where the tab keeps what it keeps, in the file of settings
+    running_reason = ""  # what the system is told while it runs
+    count_tip = ""
+    reset_tip = "Back to the first step: the time of the step and the count start again from the beginning"
+
+    def __init__(self, owner):
+        super().__init__()
+
+        self.owner = owner  # the window
+        self.step_rows = []  # the list of steps, a row each
+        self.shortcut_positions = [None] * len(SHORTCUTS)  # where each shortcut clicks
+        self.shortcut_bindings = list(DEFAULT_BINDINGS)  # the keys of each: the person may change them
+        self.press_delays = DEFAULT_PRESS_DELAYS  # how long a step waits before it acts (neither is shown or kept, and a settings file does not change it)
+        self.current_step = 0  # the step under way: what the engine says while it runs, and, when it stops, where it was: the next run begins there
+        self.cycle = None  # the cycle of the run, while there is one: it knows where the run is
+        self.count_on = False
+        self.spoken = SpokenCount(SAY_EVERY)  # lives as long as the app: only a move to the first step starts it again
+        self.refresh_requested = threading.Event()  # set by the arrow of refreshing while it runs; the run starts over when it sees it
+        self.build()
+
+    # ----- what a tab says of itself
+
+    def columns(self):
+        """The titles of the columns of the list: (words, width, tip, the button of refreshing beside them or None)."""
+        raise NotImplementedError
+
+    def make_row(self, values):
+        raise NotImplementedError
+
+    def new_values(self):
+        """What a step added at the end holds."""
+        raise NotImplementedError
+
+    def first_rows(self):
+        raise NotImplementedError
+
+    def state_rows(self, rows):
+        raise NotImplementedError
+
+    def rows_from_state(self, state):
+        raise NotImplementedError
+
+    def rows_blocker(self):
+        """Why the list cannot run, in words, or None."""
+        raise NotImplementedError
+
+    def current_steps(self):
+        """The list as Steps, for the engine. Only after the blocker said there is nothing wrong with it."""
+        raise NotImplementedError
+
+    def make_cycle(self, steps):
+        raise NotImplementedError
+
+    def make_engine(self, cycle, phases):
+        raise NotImplementedError
+
+    # ----- building
+
+    def build(self):
+        layout = QVBoxLayout(self)
+
+        layout.setSpacing(6)
+
+        # Steps
+        self.steps_layout = QVBoxLayout()
+        self.steps_layout.setSpacing(6)  # as far apart as the click spots below
+        self.add_button = QPushButton("+ Add")
+        self.add_button.setFixedWidth(ADD_WIDTH)
+        self.add_button.setToolTip("Add a step at the end of the list")
+        self.add_button.clicked.connect(lambda: self.add_step())
+
+        heading = QHBoxLayout()  # the name at one end and the button at the other
+
+        heading.addWidget(section(self.heading))
+        heading.addStretch(1)
+        heading.addWidget(self.add_button)
+        layout.addLayout(heading)
+
+        # the titles of the columns of the list, in the silver of the hint of the Click tab, each over the box it is about
+        self.reset_button = icon_button(self.reset_tip, self.start_over)
+        self.zero_button = icon_button("Every time back to 00:00", self.reset_times)
+        self.step_headings, self.step_title_boxes = [], []  # the words, and what is put in the row (the words, and the button of refreshing beside two of them)
+
+        for text, width, tip, button in self.columns():
+            word, box = column_title(text, width, tip, button)
+
+            self.step_headings.append(word)
+            self.step_title_boxes.append(box)
+
+        titles = QHBoxLayout()
+
+        titles.setContentsMargins(0, 0, 0, 0)
+        titles.setSpacing(self.title_gap)
+
+        for title in self.step_title_boxes:
+            titles.addWidget(title)
+
+        titles.addStretch(1)
+        layout.addLayout(titles)
+        layout.addLayout(self.steps_layout)
+
+        # Actions: a row for each shortcut, of boxes that are each apart: what it does, its keys (pressed, they take new ones) and where it clicks (pressed,
+        # it opens the popover where the spot is changed)
+        self.role_boxes = []
+        self.shortcut_boxes = []
+        self.spot_chips = []  # the boxes of where
+        self.spot_warnings = []
+        self.spot_popover = SpotPopover(self)
+        self.spot_popover.moved.connect(self.spot_moved)
+        self.spot_popover.picking.connect(self.pick_spot)
+
+        layout.addSpacing(SECTION_GAP)
+        layout.addWidget(section("Actions"))
+
+        spots = QGridLayout()
+
+        spots.setHorizontalSpacing(8)
+        spots.setVerticalSpacing(6)  # as far apart as the steps
+
+        self.click_headings = [
+            column_title("Action", ROLE_WIDTH, "What the shortcut does: Done, Retry or Practice")[0],
+            column_title("Shortcut", KEYS_WIDTH, "The keys that fire it: press the box, then the keys you want")[0],
+            column_title("Position", WHERE_WIDTH, "Where it clicks: press the box to change it")[0],
+        ]
+
+        for column, title in enumerate(self.click_headings):
+            spots.addWidget(title, 0, column)
+
+        for index, role in enumerate(SHORTCUT_ROLES):
+            role_box = QLabel(role)
+            shortcut_box = ShortcutBox()
+            chip = QPushButton()
+            warning = QLabel()
+
+            role_box.setStyleSheet(BOX_STYLE)
+            role_box.setFixedWidth(ROLE_WIDTH)
+            role_box.setFixedHeight(chip.sizeHint().height())
+            role_box.setToolTip(SHORTCUT_ABOUT[index])
+            shortcut_box.recorded.connect(lambda binding, index=index: self.shortcut_recorded(index, binding))
+            chip.setFixedWidth(WHERE_WIDTH)
+            chip.clicked.connect(lambda _checked=False, index=index: self.open_spot(index))
+            warning.setStyleSheet(SPOT_WARNING_STYLE)
+            warning.setVisible(False)  # there only when a step needs the spot and it is not set
+
+            for column, box in enumerate((role_box, shortcut_box, chip)):
+                spots.addWidget(box, index * 2 + 1, column)
+
+            spots.addWidget(warning, index * 2 + 2, 1, 1, 2)
+            self.role_boxes.append(role_box)
+            self.shortcut_boxes.append(shortcut_box)
+            self.spot_chips.append(chip)
+            self.spot_warnings.append(warning)
+
+        spots.setColumnStretch(3, 1)
+        layout.addLayout(spots)
+
+        # the rest
+        self.count_check = QCheckBox("Count")
+        self.count_check.setIcon(self.style().standardIcon(QStyle.SP_MediaVolume))  # a speaker: it says the count aloud
+        self.count_check.setToolTip(self.count_tip)
+        self.count_check.toggled.connect(self.count_toggled)
+        self.camera_check = self.owner.make_camera_check()
+
+        self.button = QPushButton(START_KEYS_TEXT)
+
+        self.button.setStyleSheet(START_STYLE)
+        self.button.setFixedHeight(BUTTON_HEIGHT)
+        self.button.clicked.connect(self.start_clicked)
+        layout.addSpacing(SECTION_GAP)
+        layout.addLayout(row(QLabel("Extensions"), self.count_check, *([self.camera_check] if self.owner.mode == "mac" else []), spacing=12))  # as on the Click tab
+        layout.addSpacing(BLOCK_GAP)
+        layout.addStretch(1)  # a taller window gives its space to this gap: the buttons stay at the foot
+        layout.addWidget(self.button)
+
+        self.set_rows(self.first_rows())
+
+    # ----- the spots
+
+    def shortcut_names(self):
+        """The keys of the three shortcuts as they are now, written for this system (Opt+/ on a Mac, Alt+/ on Windows)."""
+        return [binding.text(MAC) for binding in self.shortcut_bindings]
+
+    def rows(self):
+        return [step_row.values() for step_row in self.step_rows]
+
+    def refresh_spots(self):
+        """The row of each spot says what it does, its keys and where it is; the warning under it says when a step needs it and it is not set.
+        Everything that names the keys follows them, since the person can change them."""
+        missing = dict(missing_spots(self.rows(), self.shortcut_positions))
+        names = self.shortcut_names()
+
+        for index, (chip, warning) in enumerate(zip(self.spot_chips, self.spot_warnings)):
+            chip.setText(position_text(self.shortcut_positions[index]))
+            chip.setToolTip(f"{names[index]}: {SHORTCUT_ABOUT[index]} (press to change where)")
+            self.shortcut_boxes[index].show_keys(names[index], f"{SHORTCUT_ROLES[index]}: click, then press the keys you want (Esc leaves it as it is)")
+            warning.setText(warning_text(missing[index]) if index in missing else "")
+            warning.setVisible(index in missing)
+
+        for step_row in self.step_rows:
+            step_row.set_names(names)
+
+        QTimer.singleShot(0, self.owner.fit)  # a warning that comes or goes changes the height of the list
+
+    def shortcut_recorded(self, index, binding):
+        """The person pressed keys in the box of a shortcut: they are its keys now, unless they will not do (and then the box says why)."""
+        error = binding_error(binding, self.shortcut_bindings, index, MAC)
+
+        if error:
+            self.shortcut_boxes[index].refuse(error)
+
+            return
+
+        self.shortcut_bindings[index] = binding
+
+        self.shortcut_boxes[index].finish()
+        self.changed()
+
+    def open_spot(self, index):
+        if self.owner.cancel is not None:
+            return
+
+        self.spot_popover.open_for(
+            index, self.shortcut_names()[index], SHORTCUT_ABOUT[index], self.shortcut_positions[index], spot_users(self.rows(), index), self.spot_chips[index],
+        )
+
+    def set_spot(self, target, position):
+        """`position` (or None) is where the popover says the spot is, for what it is open for: a shortcut (its index) or a row of steps."""
+        if isinstance(target, int):
+            self.shortcut_positions[target] = position
+
+            self.refresh_spots()
+        elif target in self.step_rows:
+            target.set_position(position)
+
+    def spot_moved(self, position):
+        """The popover typed or cleared the spot of what it is open for."""
+        self.set_spot(self.spot_popover.index, position)
+
+    def pick_spot(self, target):
+        """Pick on screen was pressed in the popover: the next click on the screen is where the spot is."""
+        self.owner.begin_capture(lambda x, y: self.set_spot(target, (x, y)))
+
+    # ----- the list of steps
+
+    def set_rows(self, rows):
+        """Replace the list with `rows`, each as the kind of row of the tab holds it."""
+        for step_row in self.step_rows:
+            self.steps_layout.removeWidget(step_row)
+            step_row.hide()  # at once: it is deleted on a later turn, and until then it would still be drawn where it was
+            step_row.deleteLater()
+
+        self.step_rows = []
+
+        for values in rows:
+            self.add_step(values, bulk=True)
+
+        self.refresh_steps()
+        self.changed()
+
+    def add_step(self, values=None, resize=True, bulk=False):
+        """Add a step at the end of the list (an empty one, when no row is given). `bulk`: more are coming, say nothing yet."""
+        if len(self.step_rows) >= MAX_STEPS:
+            return
+
+        step_row = self.make_row(self.new_values() if values is None else values)
+
+        step_row.changed.connect(self.changed)
+        step_row.removed.connect(self.remove_step)
+        step_row.dragged.connect(self.move_step)
+        self.step_rows.append(step_row)
+        self.steps_layout.addWidget(step_row)
+
+        if not bulk:
+            self.refresh_steps(resize)
+            self.changed()
+
+    def remove_step(self, step_row):
+        if len(self.step_rows) <= 1 or step_row not in self.step_rows:
+            return
+
+        self.step_rows.remove(step_row)
+        self.steps_layout.removeWidget(step_row)
+        step_row.hide()
+        step_row.deleteLater()
+        self.refresh_steps()
+        self.start_over()  # the steps are not the ones they were: everything begins again from the first
+        self.changed()
+
+    def mark_step(self, index):
+        """The engine says which step is under way (0 is the first): while it runs it is the step of the orange mark, the one that moves on when its
+        time is up, then the next, and from the first again after the last. A word that comes after they stopped is late and not taken: where the run
+        was is what the cycle of the run said at the stop."""
+        if self.owner.running is self and index is not None:
+            self.current_step = index
+
+        self.apply_marks()
+
+    def apply_marks(self):
+        """The orange is on the step under way, which is always one of the steps of the list: before anything runs the first, and after a run where it
+        stopped."""
+        if self.current_step >= len(self.step_rows):
+            self.current_step = 0
+
+        for position, step_row in enumerate(self.step_rows):
+            step_row.set_active(position == self.current_step)
+
+    def start_over(self):
+        """Back to the first step, with the count from one and the time of the step from 0 s: what the arrow of refreshing at the first column does, and
+        what a step moved or taken out does too, since the list is not the one the run was in. What is typed stays."""
+        self.spoken.restart()
+
+        if self.owner.running is not self:  # nothing runs here: nothing counts either, and the next run begins at the first step
+            self.current_step = 0
+
+            self.apply_marks()
+            self.owner.save_state()
+        else:  # it runs: the run starts over where it is, and tells the window which step it is on
+            self.refresh_requested.set()
+
+    def reset_times(self):
+        """Every time back to 00:00 (the list cannot be edited while it runs, and then this is off)."""
+        for step_row in self.step_rows:
+            step_row.time.setText("00:00")
+
+    def move_step(self, step_row, y):
+        """The grip of `step_row` is held with the pointer at `y` on the screen: the row goes where the pointer is, between the rows it has passed."""
+        if step_row not in self.step_rows:
+            return
+
+        others = [other for other in self.step_rows if other is not step_row]
+        place = sum(1 for other in others if other.mapToGlobal(other.rect().center()).y() < y)
+
+        if place == self.step_rows.index(step_row):
+            return
+
+        self.step_rows.remove(step_row)
+        self.step_rows.insert(place, step_row)
+        self.steps_layout.removeWidget(step_row)
+        self.steps_layout.insertWidget(place, step_row)
+        self.steps_layout.activate()  # the rows take their new places now: the next move is measured from them
+        self.refresh_steps(False)  # their numbers are those of their new places
+        self.start_over()  # the order is another: everything begins again from the first step, the one on top now
+        self.changed()  # the order is what the spots say ("step 1 uses it") and what is kept
+
+    def refresh_steps(self, resize=True, enabled=None):
+        """Allow only what the length of the list and the run allow.
+
+        `enabled` is given by whoever turns the inputs on or off (the run is not marked as begun or ended yet then).
+        """
+        running = (self.owner.cancel is not None) if enabled is None else not enabled
+
+        for number, step_row in enumerate(self.step_rows, 1):
+            step_row.set_number(number)
+            step_row.set_inputs_enabled(not running, len(self.step_rows) > 1)
+
+        self.add_button.setEnabled(not running and len(self.step_rows) < MAX_STEPS)
+        self.apply_marks()  # a row that was added or taken out may be the one on top
+
+        if resize:
+            QTimer.singleShot(0, self.owner.fit)  # not now: the layout has not taken the row into its size yet
+
+    # ----- what is allowed now
+
+    def changed(self, *_):
+        self.refresh_start()
+        self.refresh_spots()
+
+    def blocker(self):
+        """Why Start is not available right now, or None."""
+        return self.owner.problem or self.rows_blocker()
+
+    def refresh_start(self):
+        if self.owner.cancel is not None:
+            return  # Start is the Cancel button right now
+
+        blocker = self.blocker()
+
+        self.button.setEnabled(blocker is None)
+        self.button.setToolTip(blocker or "")
+
+    def count_toggled(self, on):
+        self.count_on = on
+
+        if not on:
+            self.owner.stop_speaking()
+
+    def set_inputs_enabled(self, enabled):
+        for control in (*self.spot_chips, *self.shortcut_boxes, self.count_check, self.zero_button):
+            control.setEnabled(enabled)
+
+        if enabled:
+            self.refresh_start()
+        else:
+            self.button.setEnabled(False)  # one run at a time: the tab that runs turns its own on, which is its Cancel
+
+        self.refresh_steps(False, enabled)
+
+    # ----- saved state
+
+    def collect(self):
+        """What the tab keeps for the next run of the app, as the screen has it now."""
+        listed = lambda position: list(position) if position is not None else None
+
+        return {
+            "steps": self.state_rows(self.rows()),
+            "positions": [listed(position) for position in self.shortcut_positions],
+            "shortcuts": state_from_bindings(self.shortcut_bindings),
+            "current_step": self.current_step,
+            "count": self.count_check.isChecked(),
+        }
+
+    def apply(self, state):
+        """Puts back what the tab kept. Whatever is missing, or does not make sense, stays as on a first run."""
+        state = state if isinstance(state, dict) else {}
+        self.shortcut_bindings = bindings_from_state(state.get("shortcuts"))  # (the file of an older version has none: the three of a first run)
+
+        positions = state.get("positions") if isinstance(state.get("positions"), list) else []
+
+        for index in range(len(SHORTCUTS)):
+            position = as_position(positions[index]) if index < len(positions) else None
+
+            if position is not None:
+                self.shortcut_positions[index] = position
+
+        rows = self.rows_from_state(state)
+
+        self.set_rows(rows)
+        self.refresh_spots()  # the names of the shortcuts are those that were kept
+        self.current_step = as_int(state.get("current_step"), 0, len(rows) - 1, 0)  # the step the last run stopped on (the first when there is none, or it is gone)
+
+        self.apply_marks()
+
+        self.count_check.setChecked(as_bool(state.get("count"), False))
+        self.count_on = self.count_check.isChecked()
+
+    # ----- the run
+
+    def start_clicked(self):
+        self.owner.setFocus()
+
+        if self.owner.running is self:  # the button is Cancel now
+            self.owner.finish()
+        elif self.owner.cancel is None:  # (one run at a time: while another goes on this button does nothing)
+            self.begin()
+
+    def begin(self):
+        owner = self.owner
+
+        if owner.capturing or self.blocker() is not None or not owner.allowed():
+            return
+
+        steps = self.current_steps()
+
+        self.apply_marks()  # (a step that is no longer there is the first)
+
+        self.cycle = cycle = self.make_cycle(steps)  # it begins at the step of the orange mark, where the last run stopped (the first one, the first time), and its time counts from 0 s
+        phases = Phases(steps)
+
+        owner.set_inputs_enabled(False)
+        self.refresh_requested.clear()
+
+        owner.cancel = cancel = threading.Event()
+        owner.running = self
+        owner.window_hidden = True
+        owner.keep_awake(self.running_reason)
+        owner.sync_camera_watch()
+        self.mark_step(self.current_step)
+
+        self.button.setText(CANCEL_TEXT)
+        self.button.setStyleSheet(CANCEL_STYLE)
+        self.button.setEnabled(True)
+        self.button.setToolTip("")
+        owner.step_aside()  # the keys and clicks go to the app that comes to the front, not to this one
+
+        engine = self.make_engine(cycle, phases)
+
+        threading.Thread(target=owner.guarded, args=(cancel, engine.run, cancel), daemon=True).start()
+        threading.Thread(target=owner.watch_escape, args=(cancel,), daemon=True).start()
+
+    def stopped(self):
+        """The run is over (or there was none): where it was is where the next begins, and the button starts again."""
+        if self.cycle is not None:
+            self.current_step = self.cycle.index
+            self.cycle = None
+
+        self.apply_marks()
+        self.button.setText(START_KEYS_TEXT)
+        self.button.setStyleSheet(START_STYLE)
+
+
+class KeyboardTab(StepsTab):
+    """Each step presses its key, then the right arrow, over and over, until its time is up."""
+
+    heading = "Steps"
+    state_key = "keys"
+    running_reason = "Pressing keys"
+    count_tip = "Say aloud how many times the right arrow has been pressed"
+    title_gap = STEP_GAP
+
+    def __init__(self, owner):
+        super().__init__(owner)
+
+        self.then_delays = DEFAULT_THEN_DELAYS  # the delay of the right arrow, which is pressed after the key of every step
+
+    def columns(self):
+        return (
+            ("Shortcut", STEP_KEY_WIDTH, "The key this step presses: a letter, a number, an arrow (arrow-right), space, return or tab", self.reset_button),
+            ("Action", STEP_ENTRY_WIDTH, "What it does when this step begins: none, Retry or Practice", None),
+            ("Time", STEP_TIME_WIDTH, "How long this step lasts, as mm:ss; 00:00 keeps it until Done is pressed", self.zero_button),
+        )
+
+    def make_row(self, values):
+        return StepRow(*values, self.shortcut_names())
+
+    def new_values(self):
+        return (str(len(self.step_rows) + 1) if len(self.step_rows) < 9 else "a", None, DEFAULT_TIMER)
+
+    def first_rows(self):
+        return DEFAULT_ROWS
+
+    def state_rows(self, rows):
+        return state_from_rows(rows)
+
+    def rows_from_state(self, state):
+        return rows_from_state(state)  # also reads a file of the first version, with its four numbers and times (its "then" key is no longer read)
+
+    def rows_blocker(self):
+        for number, step_row in enumerate(self.step_rows, 1):
+            for part, parse, edit in (("key", parse_key, step_row.key), ("time", parse_clock, step_row.time)):
+                try:
+                    parse(edit.text())
+                except ValueError as error:
+                    return f"Step {number} {part}: {error}"
+
+        return None
+
+    def current_steps(self):
+        return [Step(parse_key(key), entry, parse_clock(clock)) for key, entry, clock in self.rows()]
+
+    def make_cycle(self, steps):
+        return KeyCycle(steps, parse_delays(self.press_delays), parse_key(DEFAULT_THEN), parse_delays(self.then_delays), self.current_step)  # the other key is the right arrow
+
+    def make_engine(self, cycle, phases):
+        return KeysEngine(
+            self.owner.system, cycle, list(self.shortcut_positions), phases, self.spoken, self.refresh_requested, lambda: self.count_on,
+            bindings=list(self.shortcut_bindings),
+        )
+
+
+class PointerTab(StepsTab):
+    """Each step clicks its position, over and over, until its time is up: for the places that do not take keys."""
+
+    heading = "Pointers"
+    state_key = "pointer"
+    running_reason = "Clicking positions"
+    count_tip = "Say aloud how many times it has clicked"
+    title_gap = POINTER_GAP
+
+    def columns(self):
+        return (
+            ("Step", POINTER_NUMBER_WIDTH, "The number of the step; the one under way is in orange", self.reset_button),
+            ("Action", POINTER_ENTRY_WIDTH, "What it does when this step begins: none, Retry or Practice", None),
+            ("Position", POINTER_WHERE_WIDTH, "Where this step clicks, over and over: press the box to change it", None),
+            ("Time", POINTER_TIME_WIDTH, "How long this step lasts, as mm:ss; 00:00 keeps it until Done is pressed", self.zero_button),
+        )
+
+    def make_row(self, values):
+        step_row = PointerRow(*values, self.shortcut_names())
+
+        step_row.position_pressed.connect(self.open_step_spot)
+
+        return step_row
+
+    def new_values(self):
+        return (None, None, DEFAULT_TIMER)
+
+    def first_rows(self):
+        return DEFAULT_POINTER_ROWS
+
+    def state_rows(self, rows):
+        return state_from_pointer_rows(rows)
+
+    def rows_from_state(self, state):
+        return pointer_rows_from_state(state)
+
+    def rows_blocker(self):
+        for number, step_row in enumerate(self.step_rows, 1):
+            if step_row.position is None:
+                return f"Step {number} position: press its Position and set where it clicks"
+
+            try:
+                parse_clock(step_row.time.text())
+            except ValueError as error:
+                return f"Step {number} time: {error}"
+
+        return None
+
+    def current_steps(self):
+        return [Step(position, entry, parse_clock(clock)) for position, entry, clock in self.rows()]
+
+    def make_cycle(self, steps):
+        return PointerCycle(steps, parse_delays(self.press_delays), self.current_step)
+
+    def make_engine(self, cycle, phases):
+        return PointerEngine(
+            self.owner.system, cycle, list(self.shortcut_positions), phases, self.spoken, self.refresh_requested, lambda: self.count_on,
+            bindings=list(self.shortcut_bindings),
+        )
+
+    def open_step_spot(self, step_row):
+        if self.owner.cancel is not None or step_row not in self.step_rows:
+            return
+
+        self.spot_popover.open_for(
+            step_row, f"Step {self.step_rows.index(step_row) + 1}", "Where this step clicks, over and over, until its time is up", step_row.position, None,
+            step_row.where,
+        )
+
+    def collect(self):
+        return {**super().collect(), "counted": self.spoken.snapshot()}
+
+    def apply(self, state):
+        super().apply(state)
+
+        self.spoken.restore(state.get("counted") if isinstance(state, dict) else None)
+
+
 class Window(QWidget):
     step_shown = Signal(int)  # the engine, in its thread, says which step is under way (0 is the first): the window marks it in its own
 
@@ -655,28 +1403,19 @@ class Window(QWidget):
             self.problem = accessibility_text()
 
         self.position = None  # where the clicks of the Click tab go
-        self.shortcut_positions = [None] * len(SHORTCUTS)  # where each shortcut clicks
-        self.shortcut_bindings = list(DEFAULT_BINDINGS)  # the keys of each: the person may change them
-        self.press_delays = DEFAULT_PRESS_DELAYS  # how long the key of a step waits...
-        self.current_step = 0  # the step under way: what the engine says while the keys run, and, when they stop, where they were: the next run begins there
-        self.cycle = None  # the cycle of the run of the keys, while there is one: it knows where the run is
-        self.then_delays = DEFAULT_THEN_DELAYS  # ...and the other key, the right arrow: neither is shown or kept, and a settings file does not change them
+        self.running = None  # the tab of steps (Keyboard or Pointer) that runs now, if one does: only one run at a time
         self.capturing = False
-        self.capture_target = None  # the shortcut whose position is being saved; None for the spot of the clicks
+        self.capture_target = None  # what is done with the position being saved: None for the spot of the clicks, else a function given (x, y)
         self.capture_seen_up = False
         self.capture_escape_was_down = False
         self.capture_timer = QTimer(self)
         self.cancel = None
         self.window_hidden = False  # true while the keys run and this window is out of their way
         self.click_sound_on = False
-        self.count_on = False
-        self.step_rows = []  # the list of steps, a row each
         self.camera_kept = True  # the Camera setting (only a Mac has it; the state file carries it through on the other systems)
         self.camera_was_on = False
         self.camera_timer = QTimer(self)
         self.permission_timer = QTimer(self)
-        self.spoken = SpokenCount(SAY_EVERY)  # lives as long as the app: only a change of the Press number starts it again
-        self.refresh_requested = threading.Event()  # set by Refresh while the keys run; the run starts over when it sees it
         self.state_file = state_path()
 
         self.setWindowTitle(APP_TITLE)
@@ -686,8 +1425,7 @@ class Window(QWidget):
 
         self.saved_text = json.dumps(self.collect_state(), sort_keys=True)  # what the file holds now: written over only when this changes
 
-        self.refresh_start()
-        self.refresh_keys_start()
+        self.changed()
         self.capture_timer.timeout.connect(self.poll_capture)
         self.camera_timer.timeout.connect(self.poll_camera)
         self.permission_timer.timeout.connect(self.poll_permission)
@@ -738,7 +1476,13 @@ class Window(QWidget):
 
         self.tabs.setStyleSheet("QTabWidget::tab-bar { alignment: center; }")  # the tabs are under the name, in the middle
         self.tabs.addTab(self.build_click_tab(), "Click")
-        self.tabs.addTab(self.build_keys_tab(), "Keyboard")
+
+        self.keyboard = KeyboardTab(self)
+        self.pointer = PointerTab(self)
+        self.step_tabs = (self.keyboard, self.pointer)
+
+        self.tabs.addTab(self.keyboard, "Keyboard")
+        self.tabs.addTab(self.pointer, "Pointer")
         self.tabs.currentChanged.connect(lambda *_: QTimer.singleShot(0, self.fit))  # the list of steps may be longer than the Click tab is
         layout.addWidget(self.tabs, 1)
 
@@ -798,177 +1542,6 @@ class Window(QWidget):
 
         return page
 
-    def build_keys_tab(self):
-        page = QWidget()
-        layout = QVBoxLayout(page)
-
-        layout.setSpacing(6)
-
-        # Steps
-        self.steps_layout = QVBoxLayout()
-        self.steps_layout.setSpacing(6)  # as far apart as the click spots below
-        self.add_button = QPushButton("+ Add")
-        self.add_button.setFixedWidth(ADD_WIDTH)
-        self.add_button.setToolTip("Add a step at the end of the list")
-        self.add_button.clicked.connect(lambda: self.add_step())
-
-        heading = QHBoxLayout()  # the name at one end and the button at the other
-
-        heading.addWidget(self.section("Steps"))
-        heading.addStretch(1)
-        heading.addWidget(self.add_button)
-        layout.addLayout(heading)
-
-        # the titles of the columns of the list, in the silver of the hint of the Click tab, each over the box it is about
-        self.reset_button = self.icon_button("Back to the first step: the time of the step and the count start again from the beginning", self.start_over)
-        self.zero_button = self.icon_button("Every time back to 00:00", self.reset_times)
-        self.step_headings, self.step_title_boxes = [], []  # the words, and what is put in the row (the words, and the button of refreshing beside two of them)
-
-        for text, width, tip, button in (
-            ("Shortcut", STEP_KEY_WIDTH, "The key this step presses: a letter, a number, an arrow (arrow-right), space, return or tab", self.reset_button),
-            ("Action", STEP_ENTRY_WIDTH, "What it does when this step begins: none, Retry or Practice", None),
-            ("Time", STEP_TIME_WIDTH, "How long this step lasts, as mm:ss; 00:00 keeps it until Done is pressed", self.zero_button),
-        ):
-            word, box = self.column_title(text, width, tip, button)
-
-            self.step_headings.append(word)
-            self.step_title_boxes.append(box)
-
-        titles = QHBoxLayout()
-
-        titles.setContentsMargins(0, 0, 0, 0)
-        titles.setSpacing(STEP_GAP)
-
-        for title in self.step_title_boxes:
-            titles.addWidget(title)
-
-        titles.addStretch(1)
-        layout.addLayout(titles)
-        layout.addLayout(self.steps_layout)
-
-        # Clicks: a row for each shortcut, of boxes that are each apart: what it does, its keys (pressed, they take new ones) and where it clicks (pressed,
-        # it opens the popover where the spot is changed)
-        self.role_boxes = []
-        self.shortcut_boxes = []
-        self.spot_chips = []  # the boxes of where
-        self.spot_warnings = []
-        self.spot_popover = SpotPopover(self)
-        self.spot_popover.moved.connect(self.spot_moved)
-        self.spot_popover.picking.connect(self.begin_capture)
-
-        layout.addSpacing(SECTION_GAP)
-        layout.addWidget(self.section("Actions"))
-
-        spots = QGridLayout()
-
-        spots.setHorizontalSpacing(8)
-        spots.setVerticalSpacing(6)  # as far apart as the steps
-
-        self.click_headings = [
-            self.column_title("Action", ROLE_WIDTH, "What the shortcut does: Done, Retry or Practice")[0],
-            self.column_title("Shortcut", KEYS_WIDTH, "The keys that fire it: press the box, then the keys you want")[0],
-            self.column_title("Position", WHERE_WIDTH, "Where it clicks: press the box to change it")[0],
-        ]
-
-        for column, title in enumerate(self.click_headings):
-            spots.addWidget(title, 0, column)
-
-        for index, role in enumerate(SHORTCUT_ROLES):
-            role_box = QLabel(role)
-            shortcut_box = ShortcutBox()
-            chip = QPushButton()
-            warning = QLabel()
-
-            role_box.setStyleSheet(BOX_STYLE)
-            role_box.setFixedWidth(ROLE_WIDTH)
-            role_box.setFixedHeight(chip.sizeHint().height())
-            role_box.setToolTip(SHORTCUT_ABOUT[index])
-            shortcut_box.recorded.connect(lambda binding, index=index: self.shortcut_recorded(index, binding))
-            chip.setFixedWidth(WHERE_WIDTH)
-            chip.clicked.connect(lambda _checked=False, index=index: self.open_spot(index))
-            warning.setStyleSheet(SPOT_WARNING_STYLE)
-            warning.setVisible(False)  # there only when a step needs the spot and it is not set
-
-            for column, box in enumerate((role_box, shortcut_box, chip)):
-                spots.addWidget(box, index * 2 + 1, column)
-
-            spots.addWidget(warning, index * 2 + 2, 1, 1, 2)
-            self.role_boxes.append(role_box)
-            self.shortcut_boxes.append(shortcut_box)
-            self.spot_chips.append(chip)
-            self.spot_warnings.append(warning)
-
-        spots.setColumnStretch(3, 1)
-        layout.addLayout(spots)
-
-        # the rest
-        self.count_check = QCheckBox("Count")
-        self.count_check.setIcon(self.style().standardIcon(QStyle.SP_MediaVolume))  # a speaker: it says the count aloud
-        self.count_check.setToolTip("Say aloud how many times the right arrow has been pressed")
-        self.count_check.toggled.connect(self.count_toggled)
-        self.keys_camera_check = self.make_camera_check()
-
-        self.keys_button = QPushButton(START_KEYS_TEXT)
-
-        self.keys_button.setStyleSheet(START_STYLE)
-        self.keys_button.setFixedHeight(BUTTON_HEIGHT)
-        self.keys_button.clicked.connect(self.start_keys_clicked)
-        layout.addSpacing(SECTION_GAP)
-        layout.addLayout(row(QLabel("Extensions"), self.count_check, *([self.keys_camera_check] if self.mode == "mac" else []), spacing=12))  # as on the Click tab
-        layout.addSpacing(BLOCK_GAP)
-        layout.addStretch(1)  # a taller window gives its space to this gap: the buttons stay at the foot
-        layout.addWidget(self.keys_button)
-
-        self.set_rows(DEFAULT_ROWS)
-
-        return page
-
-    def column_title(self, text, width, tip, button=None):
-        """The title of a column: small and silver (the colour of the hint of the Click tab), as wide as the box it is over. Returns the words and what
-        goes in the row: the same, or, with a `button`, a box as wide as the column with the words and the button beside them."""
-        label = caption(text)
-
-        label.setToolTip(tip)
-
-        if button is None:
-            label.setFixedWidth(width)
-
-            return label, label
-
-        box = QWidget()
-        inside = QHBoxLayout(box)
-
-        box.setFixedWidth(width)
-        inside.setContentsMargins(0, 0, 0, 0)
-        inside.setSpacing(2)
-        inside.addWidget(label)
-        inside.addWidget(button)
-        inside.addStretch(1)
-
-        return label, box
-
-    def icon_button(self, tip, callback):
-        """A little flat button with the arrow of refreshing, in the silver of the titles (a glyph, so it is the same on every system: the icon a style
-        would give is another picture on each, and coloured)."""
-        button = QToolButton()
-
-        button.setText("\u21bb")
-        button.setStyleSheet(ICON_BUTTON_STYLE)
-        button.setFixedSize(ICON_BUTTON, ICON_BUTTON)
-        button.setAutoRaise(True)
-        button.setCursor(Qt.PointingHandCursor)
-        button.setToolTip(tip)
-        button.clicked.connect(lambda _checked=False: callback())
-
-        return button
-
-    def section(self, text):
-        label = QLabel(text)
-
-        label.setStyleSheet(SECTION_STYLE)
-
-        return label
-
     def make_camera_check(self):
         check = QCheckBox("Camera")
 
@@ -978,181 +1551,6 @@ class Window(QWidget):
         check.toggled.connect(self.camera_toggled)
 
         return check
-
-    # ----- the spots
-
-    def shortcut_names(self):
-        """The keys of the three shortcuts as they are now, written for this system (Opt+/ on a Mac, Alt+/ on Windows)."""
-        return [binding.text(MAC) for binding in self.shortcut_bindings]
-
-    def refresh_spots(self):
-        """The row of each spot says what it does, its keys and where it is; the warning under it says when a step needs it and it is not set.
-        Everything that names the keys follows them, since the person can change them."""
-        rows = [step_row.values() for step_row in self.step_rows]
-        missing = dict(missing_spots(rows, self.shortcut_positions))
-        names = self.shortcut_names()
-
-        for index, (chip, warning) in enumerate(zip(self.spot_chips, self.spot_warnings)):
-            chip.setText(position_text(self.shortcut_positions[index]))
-            chip.setToolTip(f"{names[index]}: {SHORTCUT_ABOUT[index]} (press to change where)")
-            self.shortcut_boxes[index].show_keys(names[index], f"{SHORTCUT_ROLES[index]}: click, then press the keys you want (Esc leaves it as it is)")
-            warning.setText(warning_text(missing[index]) if index in missing else "")
-            warning.setVisible(index in missing)
-
-        for step_row in self.step_rows:
-            step_row.set_names(names)
-
-        QTimer.singleShot(0, self.fit)  # a warning that comes or goes changes the height of the list
-
-    def shortcut_recorded(self, index, binding):
-        """The person pressed keys in the box of a shortcut: they are its keys now, unless they will not do (and then the box says why)."""
-        error = binding_error(binding, self.shortcut_bindings, index, MAC)
-
-        if error:
-            self.shortcut_boxes[index].refuse(error)
-
-            return
-
-        self.shortcut_bindings[index] = binding
-
-        self.shortcut_boxes[index].finish()
-        self.changed()
-
-    def open_spot(self, index):
-        if self.cancel is not None:
-            return
-
-        rows = [step_row.values() for step_row in self.step_rows]
-
-        self.spot_popover.open_for(
-            index, self.shortcut_names()[index], SHORTCUT_ABOUT[index], self.shortcut_positions[index], spot_users(rows, index), self.spot_chips[index],
-        )
-
-    def spot_moved(self, position):
-        """The popover typed or cleared the spot of the shortcut it is open for."""
-        self.shortcut_positions[self.spot_popover.index] = position
-
-        self.refresh_spots()
-
-    # ----- the list of steps
-
-    def set_rows(self, rows):
-        """Replace the list with `rows`, each (key, entry, time)."""
-        for step_row in self.step_rows:
-            self.steps_layout.removeWidget(step_row)
-            step_row.hide()  # at once: it is deleted on a later turn, and until then it would still be drawn where it was
-            step_row.deleteLater()
-
-        self.step_rows = []
-
-        for key, entry, clock in rows:
-            self.add_step((key, entry, clock), bulk=True)
-
-        self.refresh_steps()
-        self.changed()
-
-    def add_step(self, values=None, resize=True, bulk=False):
-        """Add a step at the end of the list (the next number as its key, when no row is given). `bulk`: more are coming, say nothing yet."""
-        if len(self.step_rows) >= MAX_STEPS:
-            return
-
-        if values is None:
-            values = (str(len(self.step_rows) + 1) if len(self.step_rows) < 9 else "a", None, DEFAULT_TIMER)
-
-        step_row = StepRow(*values, self.shortcut_names())
-
-        step_row.changed.connect(self.changed)
-        step_row.removed.connect(self.remove_step)
-        step_row.dragged.connect(self.move_step)
-        self.step_rows.append(step_row)
-        self.steps_layout.addWidget(step_row)
-
-        if not bulk:
-            self.refresh_steps(resize)
-            self.changed()
-
-    def remove_step(self, step_row):
-        if len(self.step_rows) <= 1 or step_row not in self.step_rows:
-            return
-
-        self.step_rows.remove(step_row)
-        self.steps_layout.removeWidget(step_row)
-        step_row.hide()
-        step_row.deleteLater()
-        self.refresh_steps()
-        self.start_over()  # the steps are not the ones they were: everything begins again from the first
-        self.changed()
-
-    def mark_step(self, index):
-        """The engine says which step is under way (0 is the first): while the keys run it is the step of the orange key, the one that moves on when its
-        time is up, then the next, and from the first again after the last. A word that comes after they stopped is late and not taken: where the run
-        was is what the cycle of the run said at the stop."""
-        if self.cancel is not None and index is not None:
-            self.current_step = index
-
-        self.apply_marks()
-
-    def apply_marks(self):
-        """The orange is on the step under way, which is always one of the steps of the list: before anything runs the first, and after a run where it
-        stopped."""
-        if self.current_step >= len(self.step_rows):
-            self.current_step = 0
-
-        for position, step_row in enumerate(self.step_rows):
-            step_row.set_active(position == self.current_step)
-
-    def start_over(self):
-        """Back to the first step, with the count from one and the time of the step from 0 s: what the arrow of refreshing at Shortcut does, and what a
-        step moved or taken out does too, since the list is not the one the run was in. What is typed stays."""
-        self.spoken.restart()
-
-        if self.cancel is None:  # nothing runs: nothing counts either, and the next run begins at the first step
-            self.current_step = 0
-
-            self.apply_marks()
-            self.save_state()
-        else:  # the keys run: the run starts over where it is, and tells the window which step it is on
-            self.refresh_requested.set()
-
-    def reset_times(self):
-        """Every time back to 00:00 (the list cannot be edited while the keys run, and then this is off)."""
-        for step_row in self.step_rows:
-            step_row.time.setText("00:00")
-
-    def move_step(self, step_row, y):
-        """The grip of `step_row` is held with the pointer at `y` on the screen: the row goes where the pointer is, between the rows it has passed."""
-        if step_row not in self.step_rows:
-            return
-
-        others = [other for other in self.step_rows if other is not step_row]
-        place = sum(1 for other in others if other.mapToGlobal(other.rect().center()).y() < y)
-
-        if place == self.step_rows.index(step_row):
-            return
-
-        self.step_rows.remove(step_row)
-        self.step_rows.insert(place, step_row)
-        self.steps_layout.removeWidget(step_row)
-        self.steps_layout.insertWidget(place, step_row)
-        self.steps_layout.activate()  # the rows take their new places now: the next move is measured from them
-        self.start_over()  # the order is another: everything begins again from the first step, the one on top now
-        self.changed()  # the order is what the spots say ("step 1 uses it") and what is kept
-
-    def refresh_steps(self, resize=True, enabled=None):
-        """Allow only what the length of the list and the run allow.
-
-        `enabled` is given by whoever turns the inputs on or off (the run is not marked as begun or ended yet then).
-        """
-        running = (self.cancel is not None) if enabled is None else not enabled
-
-        for step_row in self.step_rows:
-            step_row.set_inputs_enabled(not running, len(self.step_rows) > 1)
-
-        self.add_button.setEnabled(not running and len(self.step_rows) < MAX_STEPS)
-        self.apply_marks()  # a row that was added or taken out may be the one on top
-
-        if resize:
-            QTimer.singleShot(0, self.fit)  # not now: the layout has not taken the row into its size yet
 
     def fit(self):
         """Make the window the size its content wants, the layouts (those of the tabs not in view too) being told to count again first."""
@@ -1165,18 +1563,18 @@ class Window(QWidget):
         QCoreApplication.sendPostedEvents(None, QEvent.Type.LayoutRequest)  # the layouts count again what changed, now and not on the next turn
         self.adjustSize()
 
-    def current_steps(self):
-        """The list as Steps, for the engine. Only after keys_blocker said there is nothing wrong with it."""
-        return [Step(parse_key(key), entry, parse_clock(clock)) for key, entry, clock in (step_row.values() for step_row in self.step_rows)]
-
     # ----- what is allowed now
 
     def changed(self, *_):
         self.refresh_start()
-        self.refresh_keys_start()
 
-        if hasattr(self, "spot_chips"):
-            self.refresh_spots()
+        for tab in getattr(self, "step_tabs", ()):  # (the Click tab is built before them, and may change as it is)
+            tab.refresh_start()
+
+    def mark_step(self, index):
+        """The engine says which step is under way (0 is the first): the tab that runs shows it."""
+        if self.running is not None:
+            self.running.mark_step(index)
 
     def mode_changed(self, mode):
         self.time_field.setText(DEFAULT_TEXT[mode])
@@ -1208,46 +1606,17 @@ class Window(QWidget):
         self.start_button.setEnabled(blocker is None)
         self.start_button.setToolTip(blocker or "")
 
-    def keys_blocker(self):
-        """Why Start keys is not available right now, or None."""
-        if self.problem:
-            return self.problem
-
-        for name, parse, edit in (
-            *[(f"Step {number} {part}", parse, field_of(step_row))
-              for number, step_row in enumerate(self.step_rows, 1) for part, parse, field_of in (("key", parse_key, lambda r: r.key), ("time", parse_clock, lambda r: r.time))],
-        ):
-            try:
-                parse(edit.text())
-            except ValueError as error:
-                return f"{name}: {error}"
-
-        return None
-
-    def refresh_keys_start(self):
-        if self.cancel is not None:
-            return  # Start keys is the Cancel button right now
-
-        blocker = self.keys_blocker()
-
-        self.keys_button.setEnabled(blocker is None)
-        self.keys_button.setToolTip(blocker or "")
-
-    def count_toggled(self, on):
-        self.count_on = on
-
-        if not on:
-            self.stop_speaking()
-
     def set_inputs_enabled(self, enabled):
-        for control in (
-            self.mode_control, self.time_field, *self.click_buttons, self.first_clicks_field, self.click_check, self.save_button,
-            *self.spot_chips, *self.shortcut_boxes,
-            self.count_check, self.zero_button, self.tabs.tabBar(),
-        ):
+        for control in (self.mode_control, self.time_field, *self.click_buttons, self.first_clicks_field, self.click_check, self.save_button, self.tabs.tabBar()):
             control.setEnabled(enabled)
 
-        self.refresh_steps(False, enabled)
+        if enabled:
+            self.refresh_start()
+        else:
+            self.start_button.setEnabled(False)  # (the Cancel of the run of the clicks turns it on again)
+
+        for tab in self.step_tabs:
+            tab.set_inputs_enabled(enabled)
 
     # ----- saved state
 
@@ -1266,21 +1635,15 @@ class Window(QWidget):
                 "position": listed(self.position),
                 "sound": self.click_check.isChecked(),
             },
-            "keys": {
-                "steps": state_from_rows([step_row.values() for step_row in self.step_rows]),
-                "positions": [listed(position) for position in self.shortcut_positions],
-                "shortcuts": state_from_bindings(self.shortcut_bindings),
-                "current_step": self.current_step,
-                "count": self.count_check.isChecked(),
-            },
-            "count": self.spoken.snapshot(),
+            self.keyboard.state_key: self.keyboard.collect(),
+            self.pointer.state_key: self.pointer.collect(),
+            "count": self.keyboard.spoken.snapshot(),  # (the count of the Pointer tab is kept in its own part)
         }
 
     def apply_state(self, saved):
         """Puts back what was kept. Whatever is missing, or does not make sense, stays as on a first run."""
         saved = saved if isinstance(saved, dict) else {}
         click = saved.get("click") if isinstance(saved.get("click"), dict) else {}
-        keyboard = saved.get("keys") if isinstance(saved.get("keys"), dict) else {}
 
         def valid(text, default, parse, *more):
             """The text when the field would accept it, else what the field says on a first run."""
@@ -1313,34 +1676,16 @@ class Window(QWidget):
 
         self.camera_kept = as_bool(saved.get("camera"), True)
 
-        for check in (self.camera_check, self.keys_camera_check):
+        for check in (self.camera_check, *(tab.camera_check for tab in self.step_tabs)):
             check.blockSignals(True)
             check.setChecked(self.camera_kept)
             check.blockSignals(False)
 
+        for tab in self.step_tabs:
+            tab.apply(saved.get(tab.state_key))
 
-        self.shortcut_bindings = bindings_from_state(keyboard.get("shortcuts"))  # (the file of an older version has none: the three of a first run)
-
-        positions = keyboard.get("positions") if isinstance(keyboard.get("positions"), list) else []
-
-        for index in range(len(SHORTCUTS)):
-            position = as_position(positions[index]) if index < len(positions) else None
-
-            if position is not None:
-                self.shortcut_positions[index] = position
-
-        rows = rows_from_state(keyboard)  # also reads a file of the first version, with its four numbers and times (its "then" key is no longer read)
-
-        self.set_rows(rows)
-        self.refresh_spots()  # the names of the shortcuts are those that were kept
-        self.current_step = as_int(keyboard.get("current_step"), 0, len(rows) - 1, 0)  # the step the last run stopped on (the first when there is none, or it is gone)
-
-        self.apply_marks()
-
-        self.count_check.setChecked(as_bool(keyboard.get("count"), False))
-        self.count_on = self.count_check.isChecked()
-        self.spoken.restore(saved.get("count"))
-        self.tabs.setCurrentIndex(as_int(saved.get("tab"), TAB_CLICK, TAB_KEYBOARD, TAB_CLICK))
+        self.keyboard.spoken.restore(saved.get("count"))
+        self.tabs.setCurrentIndex(as_int(saved.get("tab"), TAB_CLICK, TAB_POINTER, TAB_CLICK))
 
     def save_state(self):
         """Writes what is kept for the next run, when it is not what the file holds. Called often, so it costs nothing."""
@@ -1360,10 +1705,10 @@ class Window(QWidget):
         self.saved_text = text
 
     def camera_toggled(self, on):
-        """Both tabs show the Camera setting, and it is one setting: the two boxes always agree."""
+        """Every tab shows the Camera setting, and it is one setting: the boxes always agree."""
         self.camera_kept = on
 
-        for check in (self.camera_check, self.keys_camera_check):
+        for check in (self.camera_check, *(tab.camera_check for tab in self.step_tabs)):
             check.blockSignals(True)
             check.setChecked(on)
             check.blockSignals(False)
@@ -1394,8 +1739,7 @@ class Window(QWidget):
 
         self.note.setText(text)
         self.note.setVisible(bool(text))
-        self.refresh_start()
-        self.refresh_keys_start()
+        self.changed()
         QTimer.singleShot(0, self.fit)
 
     def poll_permission(self):
@@ -1456,7 +1800,8 @@ class Window(QWidget):
     # ----- saving a position
 
     def begin_capture(self, shortcut):
-        """Waits for the next click on the screen and saves where it was: the spot of the clicks (None), or of a shortcut."""
+        """Waits for the next click on the screen and saves where it was: the spot of the clicks (None), or what `shortcut`, a function that is given
+        (x, y), makes of it."""
         self.capture_target = shortcut
         self.capturing = True
 
@@ -1472,9 +1817,7 @@ class Window(QWidget):
             self.save_button.setText(save_title(x, y))
             self.refresh_start()
         else:
-            self.shortcut_positions[self.capture_target] = (x, y)
-
-            self.refresh_spots()
+            self.capture_target(x, y)
 
         self.end_capture()
 
@@ -1544,10 +1887,10 @@ class Window(QWidget):
     def start_clicked(self):
         self.setFocus()
 
-        if self.cancel is not None:
-            self.finish()
-        else:
+        if self.cancel is None:
             self.begin()
+        elif self.running is None:  # the clicks run: the button is Cancel now (the run of a tab of steps is ended by the button of that tab)
+            self.finish()
 
     def begin(self):
         if self.capturing or self.start_blocker() is not None or not self.allowed():
@@ -1592,72 +1935,25 @@ class Window(QWidget):
 
             deadline = next_deadline(deadline, interval, time.time())
 
-    def start_keys_clicked(self):
-        self.setFocus()
-
-        if self.cancel is not None:
-            self.finish()
-        else:
-            self.begin_keys()
-
-    def begin_keys(self):
-        if self.capturing or self.keys_blocker() is not None or not self.allowed():
-            return
-
-        steps = self.current_steps()
-
-        self.apply_marks()  # (a step that is no longer there is the first)
-
-        self.cycle = cycle = KeyCycle(
-            steps, parse_delays(self.press_delays), parse_key(DEFAULT_THEN), parse_delays(self.then_delays),  # the other key is the right arrow
-            self.current_step,
-        )  # it begins at the step of the orange key, where the last run stopped (the first one, the first time), and its time counts from 0 s
-        phases = Phases(steps)
-
-        self.set_inputs_enabled(False)
-        self.refresh_requested.clear()
-
-        self.cancel = cancel = threading.Event()
-        self.window_hidden = True
-        self.keep_awake("Pressing keys")
-        self.sync_camera_watch()
-        self.mark_step(self.current_step)
-
-        self.keys_button.setText(CANCEL_TEXT)
-        self.keys_button.setStyleSheet(CANCEL_STYLE)
-        self.keys_button.setEnabled(True)
-        self.keys_button.setToolTip("")
-        self.step_aside()  # the keys go to the app that comes to the front, not to this one
-
-        keys = KeysEngine(
-            self.system, cycle, list(self.shortcut_positions), phases, self.spoken, self.refresh_requested, lambda: self.count_on, bindings=list(self.shortcut_bindings),
-        )
-
-        threading.Thread(target=self.guarded, args=(cancel, keys.run, cancel), daemon=True).start()
-        threading.Thread(target=self.watch_escape, args=(cancel,), daemon=True).start()
-
     def finish(self):
         if self.cancel is not None:
             self.cancel.set()
 
             self.cancel = None
 
-        if self.cycle is not None:  # where the run of the keys was is where the next begins
-            self.current_step = self.cycle.index
-            self.cycle = None
+        self.running = None  # (a step that is said from now on is late, and not taken)
 
-        self.apply_marks()
+        for tab in self.step_tabs:  # where the run of the steps was is where the next begins
+            tab.stopped()
+
         self.stop_speaking()
         self.let_sleep()
         self.sync_camera_watch()
         self.save_state()
         self.start_button.setText(START_TEXT)
         self.start_button.setStyleSheet(START_STYLE)
-        self.keys_button.setText(START_KEYS_TEXT)
-        self.keys_button.setStyleSheet(START_STYLE)
         self.set_inputs_enabled(True)
-        self.refresh_start()
-        self.refresh_keys_start()
+        self.changed()
 
         if self.window_hidden:
             self.window_hidden = False

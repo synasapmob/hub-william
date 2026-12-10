@@ -338,6 +338,104 @@ class KeyCyclePressedTest(unittest.TestCase):
         self.assertFalse(cycle.then_next)
 
 
+class PointerCycleTest(unittest.TestCase):
+    def steps(self):
+        return [keys.Step((10, 20), None, 0), keys.Step((30, 40), 1, 5), keys.Step((50, 60), 2, 0)]
+
+    def cycle(self, index=0, delays=(1.2, 1.4), rng=None):
+        return keys.PointerCycle(self.steps(), list(delays), index, rng or random.Random(3))
+
+    def test_the_position_of_the_step_is_what_is_clicked_again_and_again(self):
+        cycle = self.cycle(1)
+        spots = []
+
+        for _ in range(4):
+            spot, _delay = cycle.upcoming()
+            spots.append(spot)
+
+            cycle.pressed()
+
+        self.assertEqual(spots, [(30, 40)] * 4)  # no other key in between: the same spot each time
+
+    def test_each_click_waits_one_of_the_delays_chosen_at_random(self):
+        cycle = self.cycle(delays=(1.2, 1.4))
+        seen = set()
+
+        for _ in range(100):
+            _spot, delay = cycle.upcoming()
+            seen.add(delay)
+
+            cycle.pressed()
+
+        self.assertEqual(seen, {1.2, 1.4})
+
+    def test_every_click_counts_which_the_other_key_of_the_keyboard_does_only_every_second_time(self):
+        cycle = self.cycle()
+
+        self.assertEqual([cycle.pressed() for _ in range(4)], [True] * 4)
+
+    def test_it_goes_down_the_list_and_the_first_follows_the_last_and_each_move_is_told_apart(self):
+        cycle = self.cycle(1)
+
+        self.assertEqual([cycle.advance(), cycle.advance(), cycle.advance()], [2, 0, 1])
+        self.assertEqual(cycle.generation, 3)
+        self.assertEqual(cycle.upcoming()[0], (30, 40))
+
+    def test_reset_goes_back_to_the_first_step(self):
+        cycle = self.cycle(2)
+
+        self.assertEqual(cycle.reset(), 0)
+        self.assertEqual(cycle.upcoming()[0], (10, 20))
+
+    def test_it_begins_at_the_step_it_is_given_or_the_first_when_there_is_none_like_that(self):
+        self.assertEqual(self.cycle(2).index, 2)
+        self.assertEqual(self.cycle(7).index, 0)
+        self.assertEqual(self.cycle(-1).index, 0)
+
+    def test_a_list_with_no_step_is_refused(self):
+        with self.assertRaises(ValueError):
+            keys.PointerCycle([], [1.2])
+
+
+class PointerRowsTest(unittest.TestCase):
+    def test_a_saved_list_comes_back_as_it_was(self):
+        rows = [((640, 360), None, "00:10"), (None, 1, "01:30"), ((1920.5, -20), 2, "00:00")]
+
+        self.assertEqual(keys.pointer_rows_from_state({"steps": keys.state_from_pointer_rows(rows)}), rows)
+
+    def test_the_rows_kept_are_plain_data(self):
+        self.assertEqual(keys.state_from_pointer_rows([((1, 2), 1, "00:05"), (None, None, "00:00")]),
+                         [{"position": [1, 2], "entry": 1, "time": "00:05"}, {"position": None, "entry": None, "time": "00:00"}])
+
+    def test_with_nothing_saved_it_is_the_first_run_list_of_two_steps_with_no_position(self):
+        for state in ({}, None, "x", {"steps": []}, {"steps": "no"}, {"steps": [{"time": "zz"}]}, {"pointer": 1}):
+            self.assertEqual(keys.pointer_rows_from_state(state), list(keys.DEFAULT_POINTER_ROWS), state)
+
+        self.assertEqual(keys.DEFAULT_POINTER_ROWS, ((None, None, "00:00"), (None, None, "00:00")))
+
+    def test_a_row_that_makes_no_sense_is_left_out_and_the_rest_stay(self):
+        saved = [{"position": [1, 2], "entry": None, "time": "00:10"}, {"position": [1, 2], "entry": 3, "time": "00:10"},
+                 {"position": [1, 2], "entry": 1, "time": "00:99"}, {"position": [1, 2], "entry": 1, "time": 10}, "x",
+                 {"position": [3, 4], "entry": 2, "time": "00:20"}]
+
+        self.assertEqual(keys.pointer_rows_from_state({"steps": saved}), [((1, 2), None, "00:10"), ((3, 4), 2, "00:20")])
+
+    def test_a_position_that_makes_no_sense_is_no_position_but_the_row_stays(self):
+        for position in ("1,2", [1], [1, 2, 3], [True, 2], [float("nan"), 2], ["1", 2], None, 5):
+            row = keys.valid_pointer_row({"position": position, "entry": None, "time": "00:05"})
+
+            self.assertEqual(row, (None, None, "00:05"), position)
+
+    def test_an_entry_that_moves_on_is_not_accepted_and_nor_is_a_flag(self):
+        for entry in (0, 3, -1, True, "Alt+.", 1.0, 4):
+            self.assertIsNone(keys.valid_pointer_row({"position": [1, 2], "entry": entry, "time": "00:05"}), entry)
+
+    def test_no_more_rows_than_the_limit_are_taken(self):
+        saved = [{"position": [1, 2], "entry": None, "time": "00:05"}] * (keys.MAX_STEPS + 5)
+
+        self.assertEqual(len(keys.pointer_rows_from_state({"steps": saved})), keys.MAX_STEPS)
+
+
 class SpokenCountTest(unittest.TestCase):
     def presses(self, spoken, count, number=1):
         return [spoken.pressed(number) for _ in range(count)]

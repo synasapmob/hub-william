@@ -27,9 +27,20 @@ describe("ExtensionsAutoGplxRoute", () => {
     ).toBeVisible();
 
     expect(screen.getByText(/Press Esc to stop/)).toBeVisible();
-    expect(screen.getByText(/Count says how many times/)).toBeVisible();
+    expect(
+      screen.getByText(/Count says how many times the arrow was pressed/),
+    ).toBeVisible();
+    expect(
+      screen.getByText(/Count says how many times it has clicked/),
+    ).toBeVisible();
     expect(screen.getByText(/Drag the grip at the end of a row/)).toBeVisible();
     expect(screen.getByText(/starts working as soon as you do/)).toBeVisible();
+    expect(
+      screen.getByText(/The Pointer tab works like the Keyboard tab/),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("img", { name: /Click, Keyboard and Pointer tabs/ }),
+    ).toBeVisible();
     expect(screen.queryByText(/OCR|Screen Recording/)).toBeNull();
   });
 

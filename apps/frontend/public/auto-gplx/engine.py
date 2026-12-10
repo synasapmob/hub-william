@@ -92,7 +92,8 @@ class KeysEngine:
                     system.show_step(cycle.reset())
 
             if not restart:
-                system.press_key(KEY_NAMES[code])
+                if not self.press(code, cancel):
+                    return
 
                 if cycle.pressed():  # the other key: counted every time, said now and then
                     count = self.spoken.pressed(cycle.index)
@@ -100,25 +101,44 @@ class KeysEngine:
                     if count is not None and self.count_on():
                         system.say(number_words(count))
 
+    def press(self, code, cancel):
+        """Do what the round says is next: press the key with this code. False when the run was cancelled while it waited."""
+        self.system.press_key(KEY_NAMES[code])
+
+        return True
+
+    def click_spot(self, position, cancel):
+        """Click `position` once the modifiers are up (so it is no modified click). False when the run was cancelled while waiting."""
+        system = self.system
+        deadline = system.now() + MODIFIER_WAIT
+
+        while system.modifier_down() and system.now() < deadline:
+            if system.wait(cancel, POLL):
+                return False
+
+        system.click(*position)
+
+        return True
+
     def press_shortcut(self, index, cancel):
         """Click the spot saved for a shortcut once the modifiers are up (so it is no modified click).
 
         The shortcut that moves on then shows the next step. False when the run was cancelled while waiting.
         """
-        system = self.system
         position = self.positions[index]
 
-        if position is not None:
-            deadline = system.now() + MODIFIER_WAIT
-
-            while system.modifier_down() and system.now() < deadline:
-                if system.wait(cancel, POLL):
-                    return False
-
-            system.click(*position)
+        if position is not None and not self.click_spot(position, cancel):
+            return False
 
         if SHORTCUTS[index][2]:
-            system.show_step(self.cycle.advance())  # a new step: the count, which belongs to the step, starts again
+            self.system.show_step(self.cycle.advance())  # a new step: the count, which belongs to the step, starts again
             self.spoken.restart()
 
         return True
+
+
+class PointerEngine(KeysEngine):
+    """The same round, with a click where the keys were pressed: each step clicks its position, over and over, until its time is up."""
+
+    def press(self, position, cancel):
+        return self.click_spot(position, cancel)

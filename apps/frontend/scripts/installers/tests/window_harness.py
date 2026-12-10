@@ -148,3 +148,35 @@ class MacWindowCase(unittest.TestCase):
                 return True
 
         return False
+
+    def centre_of(self, window, widget):
+        """The middle of `widget` across the window, in pixels from the window's left edge."""
+        return widget.mapTo(window, widget.rect().center()).x()
+
+    def top_of(self, window, widget):
+        return widget.mapTo(window, widget.rect().topLeft()).y()
+
+    def bottom_of(self, window, widget):
+        return widget.mapTo(window, widget.rect().bottomLeft()).y()
+
+    def orange_pixels(self, window, widget):
+        """How many pixels of `widget`, in the window as it is drawn, are orange (the colour of the key of the step under way)."""
+        image = window.grab().toImage()
+        ratio = image.devicePixelRatio()
+        top_left = widget.mapTo(window, widget.rect().topLeft())
+        count = 0
+
+        for y in range(int(top_left.y() * ratio), int((top_left.y() + widget.height()) * ratio)):
+            for x in range(int(top_left.x() * ratio), int((top_left.x() + widget.width()) * ratio)):
+                colour = image.pixelColor(x, y)
+
+                if colour.red() > 200 and 70 < colour.green() < 170 and colour.blue() < 90:
+                    count += 1
+
+        return count
+
+    def hold_shortcut_by_hand(self, number):
+        self.shortcut_down = number
+        self.pump(0.15)
+        self.shortcut_down = None
+        self.pump(0.15)

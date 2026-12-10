@@ -67,14 +67,14 @@ export default function ExtensionsAutoGplxRoute() {
 
           <p className="max-w-xl text-sm text-muted-foreground">
             A Mac app that moves the mouse to a spot you save on your screen and
-            clicks it, on a timer or non-stop, and presses keys on a schedule
-            you set.
+            clicks it, on a timer or non-stop, and presses keys or clicks
+            positions on a schedule you set.
           </p>
         </header>
 
         <div className="max-w-xl space-y-6 px-5 pb-8 sm:px-6">
           <img
-            alt="The Auto GPLX window, light, with its icon and name over centred Click and Keyboard tabs, on its Keyboard tab: a list of steps with titles over its columns (Shortcut, Action and Time), the key, what each does when it begins, how long it lasts, an x that removes it and a grip that moves it, an Add button at the end of the Steps heading, the three clicks, each with what it does, its keys and where it clicks, the Extensions Count and Camera, small arrows of refreshing beside Shortcut and Time, and the Start Auto button."
+            alt="The Auto GPLX window, light, with its icon and name over centred Click, Keyboard and Pointer tabs, on its Keyboard tab: a list of steps with titles over its columns (Shortcut, Action and Time), the key, what each does when it begins, how long it lasts, an x that removes it and a grip that moves it, an Add button at the end of the Steps heading, the three clicks, each with what it does, its keys and where it clicks, the Extensions Count and Camera, small arrows of refreshing beside Shortcut and Time, and the Start Auto button."
             className="w-full rounded-xl border border-slate-200 shadow-sm"
             height={1268}
             src={`${import.meta.env.BASE_URL}assets/auto-gplx-overview.png`}
@@ -142,6 +142,26 @@ export default function ExtensionsAutoGplxRoute() {
               the keys run, and it stays where it was when you cancel: Start
               Auto goes on from there, with the time of that step counted from
               zero. Esc stops.
+            </p>
+          </div>
+
+          <div className={section()}>
+            <p className={label()}>Pointer</p>
+
+            <p className={text()}>
+              The Pointer tab works like the Keyboard tab, for the places that
+              do not take keys: a step clicks a position instead of pressing a
+              key. Press + Add for each step, press its Position to pick it on
+              the screen or type its X and Y, and give it what it does when it
+              begins (none, Retry or Practice) and how long it lasts. A step
+              clicks its position again and again, each after a short random
+              delay, until its time is up; then Done runs and the next step
+              begins, and after the last it is the first again. Its Actions,
+              shortcuts and positions are its own, not the Keyboard tab&apos;s.
+              Count says how many times it has clicked. The number of the step
+              under way is in orange, the arrow beside Step starts over from the
+              first step and the one beside Time puts every time to 00:00. Only
+              one tab runs at a time, and Esc stops it.
             </p>
           </div>
 
