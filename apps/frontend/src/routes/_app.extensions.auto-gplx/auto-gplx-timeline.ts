@@ -118,7 +118,6 @@ export type SimEvent =
   | (Base & { k: "made"; row: number; v: number })
   /** The step under way (the orange one). */
   | (Base & { k: "active"; row: number })
-  | (Base & { k: "log"; text: string; tone?: "act" | "done" })
   | (Base & { k: "runstart" })
   | (Base & { k: "runstop" });
 
@@ -147,7 +146,7 @@ export interface Timeline {
   steps: DemoStep[];
 }
 
-/** 00:05.8, the way the Elapsed of the screen and the log read. */
+/** 00:05.8, the way the Elapsed of the screen reads. */
 export function formatElapsed(seconds: number) {
   const s = Math.max(0, seconds);
   const minutes = Math.floor(s / 60);
@@ -387,7 +386,6 @@ export function buildTimeline(tab: SimTab): Timeline {
     events.push({ id: "Esc", k: "key", t: t + 0.6 });
     events.push({ k: "runstop", t: t + 0.6 });
     events.push({ k: "btn", label: "Start Auto", red: false, t: t + 0.6 });
-    events.push({ k: "log", t: t + 0.6, text: "ESC → stopped", tone: "done" });
     events.push({ k: "win", t: t + 0.9, v: "on" });
 
     return t + 0.9;
@@ -461,12 +459,6 @@ export function buildTimeline(tab: SimTab): Timeline {
       clicks += 2;
       events.push({ id: "zone", k: "count", t: at + 0.1, v: clicks });
       events.push({ id: "n", k: "stat", t: at + 0.1, v: clicks });
-      events.push({
-        k: "log",
-        t: at + 0.1,
-        text: `${formatElapsed(at - start)}  2 clicks ×${round}`,
-        tone: "act",
-      });
     }
 
     const esc = start + interval * 4 + 0.6;
@@ -586,10 +578,9 @@ export function buildTimeline(tab: SimTab): Timeline {
   const phases = new StepPhases(steps, pick, 1, (from, to, what) => {
     waits.push({ from, label: labels[what], to });
   });
-  const elapsed = (at: number) => formatElapsed(at - start);
 
   /** The app clicks the spot of an Action. */
-  const clickAction = (at: number, role: ActionRole, tone: "act" | "done") => {
+  const clickAction = (at: number, role: ActionRole) => {
     move(at, `act-${role}`, true);
     events.push({ k: "ripple", n: 1, t: at + 0.1 });
     events.push({ id: `act-${role}`, k: "hit", t: at + 0.1 });
@@ -602,12 +593,6 @@ export function buildTimeline(tab: SimTab): Timeline {
       v: rolePresses[role],
     });
     events.push({ id: "a", k: "stat", t: at + 0.1, v: actions });
-    events.push({
-      k: "log",
-      t: at + 0.1,
-      text: `${elapsed(at)}  ${role} → click`,
-      tone,
-    });
   };
 
   phases.onBegin = (at) => {
@@ -636,7 +621,7 @@ export function buildTimeline(tab: SimTab): Timeline {
 
     if (what === "action") {
       // An Action is only due for a step that has one.
-      if (step.action !== "none") clickAction(now, step.action, "act");
+      if (step.action !== "none") clickAction(now, step.action);
     } else if (what === "press") {
       const row = phases.index;
 
@@ -651,11 +636,6 @@ export function buildTimeline(tab: SimTab): Timeline {
           t: now,
           v: rowPresses[row],
         });
-        events.push({
-          k: "log",
-          t: now,
-          text: `${elapsed(now)}  key ${step.key}`,
-        });
       } else if (step.pad !== null) {
         const id = `pad-${step.pad}`;
 
@@ -664,11 +644,6 @@ export function buildTimeline(tab: SimTab): Timeline {
         events.push({ id, k: "hit", t: now + 0.1 });
         padClicks[step.pad] += 1;
         events.push({ id, k: "count", t: now + 0.1, v: padClicks[step.pad] });
-        events.push({
-          k: "log",
-          t: now + 0.1,
-          text: `${elapsed(now)}  click ${step.pad}`,
-        });
       }
 
       events.push({ k: "made", row, t: now, v: phases.clicks + 1 });
@@ -677,11 +652,10 @@ export function buildTimeline(tab: SimTab): Timeline {
       arrows += 1;
       events.push({ id: "ArrowRight", k: "key", t: now });
       events.push({ id: "r", k: "stat", t: now, v: arrows });
-      events.push({ k: "log", t: now, text: `${elapsed(now)}  arrow-right` });
     } else {
       const last = phases.index === steps.length - 1;
 
-      clickAction(now, "Done", "done");
+      clickAction(now, "Done");
       // The next step begins at once, and `onBegin` says it is the one under way.
       phases.advance();
 

@@ -244,12 +244,13 @@ describe.each(STEP_TABS)("the run of the %s tab", (tab) => {
   });
 
   it("goes round once: three Done, one for each step, in order", () => {
-    const dones = eventsOf(timeline, "log").filter((event) =>
-      /Done/.test(event.text),
-    );
+    // Done is clicked once for each step: its counter goes 1, 2, 3.
+    const dones = eventsOf(timeline, "count")
+      .filter((event) => event.id === "act-Done")
+      .map((event) => event.v);
     const active = eventsOf(timeline, "active").map((event) => event.row);
 
-    expect(dones).toHaveLength(3);
+    expect(dones).toEqual([1, 2, 3]);
     // Rows 0, 1, 2 and then the first again, which the run stops on.
     expect(active).toEqual([0, 1, 2, 0]);
   });

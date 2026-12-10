@@ -17,9 +17,6 @@ export const EFFECT_SECONDS = {
 /** The second click of a Double-Click comes this long after the first. */
 const DOUBLE_CLICK_GAP = 0.2;
 
-/** How many lines of the log are kept (the last ones). */
-const LOG_LINES = 3;
-
 export interface Popover {
   anchor: string;
   title: string;
@@ -59,7 +56,6 @@ export interface Scene {
   /** Counters of the screen, by the id of what counts. */
   counts: Record<string, number>;
   stats: { n: number; r: number; a: number };
-  log: { text: string; tone?: "act" | "done" }[];
   /** Seconds since Start Auto, until Esc. */
   elapsed: number;
   cursor: { id: string; warp: boolean; fx: number; fy: number };
@@ -115,7 +111,6 @@ function firstScene(tab: SimTab): Scene {
     highlighted: null,
     hit: [],
     lit: [],
-    log: [],
     made: [0, 0, 0],
     marker: null,
     popover: null,
@@ -231,12 +226,6 @@ export function sceneAt(timeline: Timeline, time: number): Scene {
         break;
       case "active":
         scene.active = event.row;
-        break;
-      case "log":
-        scene.log = [
-          ...scene.log,
-          { text: event.text, tone: event.tone },
-        ].slice(-LOG_LINES);
         break;
       case "runstart":
         runStart = event.t;

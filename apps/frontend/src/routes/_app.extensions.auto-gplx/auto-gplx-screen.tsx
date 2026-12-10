@@ -120,25 +120,6 @@ function ShortcutBadges({ scene }: { scene: Scene }) {
   );
 }
 
-function Log({ scene }: { scene: Scene }) {
-  return (
-    <div className="flex min-h-7 flex-wrap gap-2">
-      {scene.log.map((line, index) => (
-        <div
-          key={`${index}-${line.text}`}
-          className={cn(
-            "rounded-md border border-l-[3px] border-slate-200 border-l-[#007bff] bg-white px-2 py-1 font-mono text-[11px] whitespace-pre text-slate-800",
-            line.tone === "act" && "border-l-[#ea6a00]",
-            line.tone === "done" && "border-l-green-600",
-          )}
-        >
-          {line.text}
-        </div>
-      ))}
-    </div>
-  );
-}
-
 interface AutoGplxScreenProps {
   scene: Scene;
   tab: SimTab;
@@ -147,86 +128,82 @@ interface AutoGplxScreenProps {
 /** The screen the app works on: the targets it clicks and presses on, and what it counted. */
 export default function AutoGplxScreen({ scene, tab }: AutoGplxScreenProps) {
   return (
-    <div className="grid min-w-0 grid-rows-[minmax(0,1fr)_auto] gap-2">
-      <div
-        data-sim="screen"
-        className="relative min-h-95 overflow-hidden rounded-xl border border-[#b9c6e4] bg-linear-to-br from-[#cfe0ff] to-[#e4defa] lg:min-h-0"
-      >
-        <div className="absolute inset-x-2.5 top-[14%] bottom-[22%] rounded-xl border border-[#c8d3ee] bg-white/80" />
+    <div
+      data-sim="screen"
+      className="relative min-h-95 min-w-0 overflow-hidden rounded-xl border border-[#b9c6e4] bg-linear-to-br from-[#cfe0ff] to-[#e4defa] lg:min-h-0"
+    >
+      <div className="absolute inset-x-2.5 top-[14%] bottom-[22%] rounded-xl border border-[#c8d3ee] bg-white/80" />
 
-        {tab === "click" ? (
-          <div
-            data-sim="zone"
-            style={{ top: "46%" }}
-            className={cn(
-              "absolute left-1/2 grid h-14 w-37.5 place-items-center rounded-xl border-2 border-[#0062cc] bg-[#007bff] text-center text-[15px] font-bold text-white shadow-[0_4px_12px_rgba(30,41,59,0.12)] transition-[box-shadow,border-color] duration-150 -translate-1/2",
-              scene.hit.includes("zone") && LANDED,
-            )}
-          >
-            <div>
-              Next ▸
-              <small className="block text-[11px] font-semibold text-[#cfe3ff]">
-                {scene.counts.zone ?? 0} clicks so far
-              </small>
-            </div>
+      {tab === "click" ? (
+        <div
+          data-sim="zone"
+          style={{ top: "46%" }}
+          className={cn(
+            "absolute left-1/2 grid h-14 w-37.5 place-items-center rounded-xl border-2 border-[#0062cc] bg-[#007bff] text-center text-[15px] font-bold text-white shadow-[0_4px_12px_rgba(30,41,59,0.12)] transition-[box-shadow,border-color] duration-150 -translate-1/2",
+            scene.hit.includes("zone") && LANDED,
+          )}
+        >
+          <div>
+            Next ▸
+            <small className="block text-[11px] font-semibold text-[#cfe3ff]">
+              {scene.counts.zone ?? 0} clicks so far
+            </small>
           </div>
-        ) : null}
+        </div>
+      ) : null}
 
-        {tab === "keyboard" ? <ShortcutBadges scene={scene} /> : null}
+      {tab === "keyboard" ? <ShortcutBadges scene={scene} /> : null}
 
-        {tab === "pointer"
-          ? PAD_IDS.map((pad, index) => (
-              <div
-                key={pad}
-                data-sim={`pad-${pad}`}
-                style={{ left: PAD_LEFT[pad], top: "46%" }}
-                className={cn(
-                  "absolute grid h-17.5 w-24 place-items-center rounded-xl border-2 border-slate-400 bg-white text-center font-bold text-slate-700 shadow-[0_4px_12px_rgba(30,41,59,0.12)] transition-[box-shadow,border-color,opacity,scale] duration-500 -translate-1/2 motion-reduce:transition-none",
-                  // A step that + Add made fades in with its position.
-                  index < scene.rows
-                    ? "scale-100 opacity-100"
-                    : "scale-90 opacity-0",
-                  scene.hit.includes(`pad-${pad}`) && LANDED,
-                )}
-              >
-                <div>
-                  <small className="block text-[11px] font-semibold text-[#8b93a1]">
-                    Position {pad}
-                  </small>
-                  <b className="block text-xl leading-none text-slate-900">
-                    {scene.counts[`pad-${pad}`] ?? 0}
-                  </b>
-                </div>
+      {tab === "pointer"
+        ? PAD_IDS.map((pad, index) => (
+            <div
+              key={pad}
+              data-sim={`pad-${pad}`}
+              style={{ left: PAD_LEFT[pad], top: "46%" }}
+              className={cn(
+                "absolute grid h-17.5 w-24 place-items-center rounded-xl border-2 border-slate-400 bg-white text-center font-bold text-slate-700 shadow-[0_4px_12px_rgba(30,41,59,0.12)] transition-[box-shadow,border-color,opacity,scale] duration-500 -translate-1/2 motion-reduce:transition-none",
+                // A step that + Add made fades in with its position.
+                index < scene.rows
+                  ? "scale-100 opacity-100"
+                  : "scale-90 opacity-0",
+                scene.hit.includes(`pad-${pad}`) && LANDED,
+              )}
+            >
+              <div>
+                <small className="block text-[11px] font-semibold text-[#8b93a1]">
+                  Position {pad}
+                </small>
+                <b className="block text-xl leading-none text-slate-900">
+                  {scene.counts[`pad-${pad}`] ?? 0}
+                </b>
               </div>
-            ))
-          : null}
-
-        {tab === "click" ? null : <ActionTargets scene={scene} />}
-
-        <div className="absolute top-2.5 left-2.5 z-10 flex flex-wrap gap-1.5">
-          {statsOf(scene, tab).map(([label, value]) => (
-            <Stat key={label} label={label} value={value} />
-          ))}
-        </div>
-
-        {scene.wait ? (
-          <div className="absolute top-2.5 right-2.5 z-10 min-w-47.5 rounded-[10px] border border-[#c8d3ee] bg-white/90 px-2.5 py-1.5 text-[11.5px] text-slate-700">
-            {scene.wait.label} in {scene.wait.remaining.toFixed(1)} s
-            <div className="mt-1.25 h-1.25 overflow-hidden rounded-full bg-[#dbe4f5]">
-              <div
-                className="h-full bg-[#007bff]"
-                style={{ width: `${scene.wait.progress * 100}%` }}
-              />
             </div>
-          </div>
-        ) : null}
+          ))
+        : null}
 
-        <div className="absolute bottom-2 left-3 text-[11px] tracking-wider text-[#56628a] uppercase">
-          Simulated screen
-        </div>
+      {tab === "click" ? null : <ActionTargets scene={scene} />}
+
+      <div className="absolute top-2.5 left-2.5 z-10 flex flex-wrap gap-1.5">
+        {statsOf(scene, tab).map(([label, value]) => (
+          <Stat key={label} label={label} value={value} />
+        ))}
       </div>
 
-      <Log scene={scene} />
+      {scene.wait ? (
+        <div className="absolute top-2.5 right-2.5 z-10 min-w-47.5 rounded-[10px] border border-[#c8d3ee] bg-white/90 px-2.5 py-1.5 text-[11.5px] text-slate-700">
+          {scene.wait.label} in {scene.wait.remaining.toFixed(1)} s
+          <div className="mt-1.25 h-1.25 overflow-hidden rounded-full bg-[#dbe4f5]">
+            <div
+              className="h-full bg-[#007bff]"
+              style={{ width: `${scene.wait.progress * 100}%` }}
+            />
+          </div>
+        </div>
+      ) : null}
+
+      <div className="absolute bottom-2 left-3 text-[11px] tracking-wider text-[#56628a] uppercase">
+        Simulated screen
+      </div>
     </div>
   );
 }

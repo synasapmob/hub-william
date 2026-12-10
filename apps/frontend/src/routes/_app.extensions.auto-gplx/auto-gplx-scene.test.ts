@@ -239,13 +239,7 @@ describe("the scene of the Keyboard tab", () => {
     expect(sceneAt(timeline, stop + 0.1).lit).toEqual(["Esc"]);
     expect(sceneAt(timeline, stop + 0.1).cursor.id).toBe("k-Esc");
     expect(sceneAt(timeline, stop + 1).faded).toBe(false);
-    expect(sceneAt(timeline, stop + 1).log.at(-1)?.text).toBe("ESC → stopped");
-  });
-
-  it("keeps the last three lines of the log", () => {
-    const stop = timeOf(timeline, "runstop");
-
-    expect(sceneAt(timeline, stop + 1).log).toHaveLength(3);
+    expect(sceneAt(timeline, stop + 1).button.label).toBe("Start Auto");
   });
 });
 
