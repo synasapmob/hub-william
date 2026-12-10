@@ -16,7 +16,7 @@ from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPalette, QPixmap
 from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton,
-    QStyle, QTabWidget, QToolButton, QToolTip, QVBoxLayout, QWidget,
+    QStyle, QStyleOptionFrame, QTabWidget, QToolButton, QToolTip, QVBoxLayout, QWidget,
 )
 
 from app_state import as_bool, as_int, as_position, as_text, load_state, state_path, write_state
@@ -51,9 +51,7 @@ BLOCK_GAP = 26  # the least space between the form of a tab and its buttons; a t
 ICON_SIZE = 56
 STEP_KEY_WIDTH, STEP_ENTRY_WIDTH, STEP_TIME_WIDTH, STEP_REMOVE_WIDTH, STEP_HANDLE_WIDTH, STEP_GAP = 84, 104, 84, 28, 28, 8
 ADD_WIDTH = 72  # the + Add button, at the right end of the heading of the steps
-POINTER_NUMBER_WIDTH, POINTER_ENTRY_WIDTH, POINTER_WHERE_WIDTH, POINTER_GAP = 44, 84, 128, 6  # a row of the Pointer tab (no grip: its steps are not moved)
-POINTER_DONE_WIDTH, POINTER_TIMES_WIDTH, POINTER_TIMES_GAP = 34, 38, 2  # its Times: the clicks made so far (a label) and how many to make (a field)
-POINTER_CELL_WIDTH = POINTER_DONE_WIDTH + POINTER_TIMES_GAP + POINTER_TIMES_WIDTH
+POINTER_NUMBER_WIDTH, POINTER_ENTRY_WIDTH, POINTER_WHERE_WIDTH, POINTER_TIMES_WIDTH, POINTER_GAP = 44, 84, 128, 78, 5  # a row of the Pointer tab (no grip: its steps are not moved)
 PROGRESS_MS = 200  # how often the Pointer tab looks at how many clicks the step under way has made, while it runs
 PROGRESS_STYLE = "QLabel { color: gray; }"  # the clicks made so far: in the silver of the titles, so it is told from what the person types
 GRIP_HELD_STYLE = "QPushButton { color: #2f81f7; }"  # the grip while it is held: only its icon takes the colour, the row does not
@@ -552,6 +550,45 @@ class DragHandle(QPushButton):
         self.dropped.emit()
 
 
+class TimesBox(QLineEdit):
+    """The Times of a step of the Pointer tab, in one box: the clicks made so far, in silver and in front (`0 /`, which counts up by itself and is not typed),
+    and then the number to make, which is. The silver part is a label over the box, and the typed text begins after it, a space after the slash, which is the
+    space there is between the number and the slash too: the three are the same distance apart whatever the number."""
+
+    def __init__(self, text, width):
+        super().__init__(text)
+
+        self.setFixedWidth(width)
+
+        self.made = QLabel(self)
+
+        self.made.setStyleSheet(PROGRESS_STYLE)
+        self.made.setAttribute(Qt.WA_TransparentForMouseEvents)  # a click on it is a click on the box
+        self.set_made(0)
+
+    def set_made(self, made):
+        """The step has made `made` clicks."""
+        self.made.setText(f"{made} /")
+        self.made.adjustSize()
+        self.place()
+
+    def place(self):
+        """The silver part where typed text would begin, and the typed text after it."""
+        option = QStyleOptionFrame()
+
+        self.initStyleOption(option)
+
+        left = self.style().subElementRect(QStyle.SE_LineEditContents, option, self).left() + 2  # (where the text of a field begins: its frame and its margin)
+
+        self.made.move(left, (self.height() - self.made.height()) // 2)
+        self.setTextMargins(self.made.width() + self.made.fontMetrics().horizontalAdvance(" "), 0, 0, 0)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+
+        self.place()
+
+
 class RowBase(QWidget):
     """What a row of a list of steps has on every tab: what it does when it begins, the x that removes it and the grip that moves it. The rest (what the step
     presses or clicks, and how long it goes on) is for the row of the tab to say, and it calls `set_names` when it is built."""
@@ -654,8 +691,8 @@ class StepRow(RowBase):
 
 
 class PointerRow(RowBase):
-    """One row of the list of steps of the Pointer tab: its number, what it does when it begins, where it clicks, how many times (the clicks made so far, in
-    silver, and the number to make, which is typed) and the x. It has no grip: the steps of this tab are not moved."""
+    """One row of the list of steps of the Pointer tab: its number, what it does when it begins, where it clicks, how many times (a box with the clicks made so
+    far, in silver, and the number to make, which is typed) and the x. It has no grip: the steps of this tab are not moved."""
 
     position_pressed = Signal(object)  # the box of where was pressed: this row
 
@@ -665,28 +702,16 @@ class PointerRow(RowBase):
         self.position = position
         self.number = QLabel("1")
         self.where = QPushButton(position_text(position))
-        self.made = QLabel()  # how many clicks the step has made: it counts up by itself, and is not typed
-        self.times = field(times, POINTER_TIMES_WIDTH)
-        self.cell = QWidget()  # the two of them side by side, as one box of the row
+        self.times = TimesBox(times, POINTER_TIMES_WIDTH)  # the number to make, which is typed, after the clicks made so far, which are not
+        self.made = self.times.made
+        self.cell = self.times  # the box of the row
 
         self.number.setFixedWidth(POINTER_NUMBER_WIDTH)
         self.number.setMinimumHeight(self.entry.sizeHint().height())
         self.where.setFixedWidth(POINTER_WHERE_WIDTH)
         self.where.setToolTip("Where this step clicks: press to change it")
         self.where.clicked.connect(lambda: self.position_pressed.emit(self))
-        self.made.setStyleSheet(PROGRESS_STYLE)
-        self.made.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)  # as the title over it: both begin where the box does
-        self.made.setFixedWidth(POINTER_DONE_WIDTH)
         self.times.textChanged.connect(lambda *_: self.changed.emit())
-        self.set_made(0)
-
-        inside = QHBoxLayout(self.cell)
-
-        self.cell.setFixedWidth(POINTER_CELL_WIDTH)
-        inside.setContentsMargins(0, 0, 0, 0)
-        inside.setSpacing(POINTER_TIMES_GAP)
-        inside.addWidget(self.made)
-        inside.addWidget(self.times)
         self.set_names(names or SHORTCUT_NAMES)
         self.line((self.number, self.entry, self.where, self.cell, self.remove), POINTER_GAP)
 
@@ -708,8 +733,8 @@ class PointerRow(RowBase):
         )
 
     def set_made(self, made):
-        """The step has made `made` clicks: it is said in silver, before the number to make (`0 / 100`)."""
-        self.made.setText(f"{made} /")
+        """The step has made `made` clicks: it is said in silver, in the box and before the number to make (`0 / 100`)."""
+        self.times.set_made(made)
 
     def set_number(self, number):
         self.number.setText(str(number))
@@ -1390,7 +1415,7 @@ class PointerTab(StepsTab):
             ("Action", POINTER_ENTRY_WIDTH, "What it does when this step begins: none, Retry or Practice", None),
             ("Position", POINTER_WHERE_WIDTH, "Where this step clicks, over and over: press the box to change it", None),
             (
-                "Times", POINTER_CELL_WIDTH,
+                "Times", POINTER_TIMES_WIDTH,
                 "How many times this step clicks its position: the clicks made so far, in silver, and the number to make, which you type; 0 keeps it until Done is pressed",
                 None,
             ),

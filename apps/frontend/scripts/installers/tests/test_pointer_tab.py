@@ -153,27 +153,6 @@ class PointerTabTest(MacWindowCase):
         self.assertTrue(all(row.handle is None and not row.movable for row in self.tab.step_rows))
         self.assertTrue(all(isinstance(row.handle, DragHandle) and row.movable for row in self.window.keyboard.step_rows))  # (the Keyboard tab is as it was)
 
-    def test_the_clicks_made_begin_where_the_title_times_does_and_so_do_all_the_rows_whatever_the_number(self):
-        window = self.window
-        self.rows((A, None, "100"), (B, None, "100"), (C, None, "100"))
-
-        for row, made in zip(self.tab.step_rows, (0, 37, 100)):
-            row.set_made(made)
-
-        title = self.tab.step_headings[3]
-        title_left = title.mapTo(window, title.rect().topLeft()).x()
-        image = window.grab().toImage()
-        ratio = image.devicePixelRatio()
-
-        for row in self.tab.step_rows:
-            self.assertEqual(row.made.alignment() & qt_app.Qt.AlignHorizontal_Mask, qt_app.Qt.AlignLeft)
-
-            top_left = row.made.mapTo(window, row.made.rect().topLeft())
-            columns = [x for x in range(int(top_left.x() * ratio), int((top_left.x() + row.made.width()) * ratio))
-                       if any(image.pixelColor(x, y).red() < 200 for y in range(int(top_left.y() * ratio), int((top_left.y() + row.made.height()) * ratio)))]
-
-            self.assertLessEqual(abs(columns[0] / ratio - title_left), 2, row.made.text())  # the first mark of its text is where the title begins, give or take a pixel of the glyph
-
     def test_a_row_is_no_wider_than_the_tab_and_the_longest_position_fits_its_box(self):
         row = self.tab.step_rows[0]
 
@@ -777,7 +756,7 @@ class PointerTabTest(MacWindowCase):
 
     # ----- the clicks made, before the number to make
 
-    def test_each_row_says_the_clicks_made_before_the_number_to_make_side_by_side_and_the_first_is_not_typed(self):
+    def test_each_row_says_the_clicks_made_in_the_box_before_the_number_to_make_and_the_first_is_not_typed(self):
         window = self.window
         self.rows((A, None, "100"), (B, 1, "7"))
 
@@ -785,14 +764,76 @@ class PointerTabTest(MacWindowCase):
             self.assertEqual(row.made.text(), "0 /")
             self.assertEqual(row.times.text(), wanted)
             self.assertIsInstance(row.made, QLabel)
+            self.assertNotIsInstance(row.made, QLineEdit)
+            self.assertIs(row.made.parent(), row.times)  # in the same box as the number to make
+            self.assertIs(row.cell, row.times)
             self.assertNotIn(row.made, row.inputs())
 
-            made_right = row.made.mapTo(window, row.made.rect().topRight()).x()
-            times_left = row.times.mapTo(window, row.times.rect().topLeft()).x()
+            self.assertGreaterEqual(row.times.textMargins().left(), row.made.width())  # what is typed begins after it
+            self.assertLessEqual(abs(row.made.y() + row.made.height() // 2 - row.times.height() // 2), 2)  # and it is level with it
 
-            self.assertLessEqual(made_right, times_left)
-            self.assertLessEqual(times_left - made_right, 4)  # (it is "0 / 100": side by side)
-            self.assertLessEqual(abs(self.top_of(window, row.made) + row.made.height() // 2 - (self.top_of(window, row.times) + row.times.height() // 2)), 2)  # and level
+    def test_the_clicks_made_begin_at_the_same_place_in_every_row_whatever_the_number_and_near_where_the_title_times_does(self):
+        window = self.window
+        self.rows((A, None, "100"), (B, None, "100"), (C, None, "100"))
+
+        for row, made in zip(self.tab.step_rows, (0, 37, 100)):
+            row.set_made(made)
+
+        title = self.tab.step_headings[3]
+        title_left = title.mapTo(window, title.rect().topLeft()).x()
+        lefts = [row.made.mapTo(window, row.made.rect().topLeft()).x() for row in self.tab.step_rows]
+
+        self.assertEqual(len(set(lefts)), 1, lefts)  # the same place in every row: 0 /, 37 / and 100 / all begin there
+        self.assertLessEqual(lefts[0] - title_left, 8)  # a little in from the edge of the box, as the text of any field is
+        self.assertGreaterEqual(lefts[0] - title_left, 3)  # and not on its frame
+        self.assertTrue(self.tab.step_rows[0].made.testAttribute(qt_app.Qt.WA_TransparentForMouseEvents))  # a click on it is a click on the box
+
+    def groups(self, widget):
+        """The runs of ink across `widget` (a box), as (left, right) in pixels from the left edge of the box: the glyphs of a word are one run, a space makes
+        another."""
+        image = self.window.grab().toImage()
+        ratio = image.devicePixelRatio()
+        top_left = widget.mapTo(self.window, widget.rect().topLeft())
+        x_from, x_to = int((top_left.x() + 3) * ratio), int((top_left.x() + widget.width() - 3) * ratio)  # (inside the frame of the box)
+        y_from, y_to = int((top_left.y() + 3) * ratio), int((top_left.y() + widget.height() - 3) * ratio)
+        inked = [any(image.pixelColor(x, y).lightness() < 200 for y in range(y_from, y_to)) for x in range(x_from, x_to)] + [False]
+        runs, begin = [], None
+
+        for place, on in enumerate(inked):
+            if on and begin is None:
+                begin = place
+            elif not on and begin is not None:
+                runs.append([begin / ratio + 3, (place - 1) / ratio + 3])  # (+ 3: the crop begins inside the frame)
+
+                begin = None
+
+        merged = []
+
+        for run in runs:
+            if merged and run[0] - merged[-1][1] - 1 / ratio < 3:  # less than three pixels apart: one word
+                merged[-1][1] = run[1]
+            else:
+                merged.append(run)
+
+        return merged
+
+    def test_the_number_the_slash_and_the_number_typed_are_the_same_distance_apart_in_every_row(self):
+        self.rows((A, None, "100"), (B, None, "250"), (C, None, "999"))
+
+        for row, made in zip(self.tab.step_rows, (0, 37, 100)):
+            row.set_made(made)
+
+        for row in self.tab.step_rows:
+            found = self.groups(row.times)
+
+            self.assertEqual(len(found), 3, (row.made.text(), found))  # the number made, the slash, the number to make
+
+            first_gap, second_gap = found[1][0] - found[0][1], found[2][0] - found[1][1]
+
+            self.assertLessEqual(found[2][1], row.times.width() - 3 - 2, (row.made.text(), found))  # the number to make is whole in its box, not cut by the edge
+            self.assertGreaterEqual(found[2][1] - found[2][0], row.times.fontMetrics().horizontalAdvance(row.times.text()) - 4, (row.made.text(), found))  # all of its digits are there: none is hidden behind the silver part
+            self.assertGreaterEqual(min(first_gap, second_gap), 3, (row.made.text(), found))  # (a space, and not touching)
+            self.assertLessEqual(abs(first_gap - second_gap), 2, (row.made.text(), first_gap, second_gap))  # and the one gap is the other, give or take a pixel of the glyphs
 
     def test_the_clicks_made_are_in_silver_like_the_titles_and_what_is_typed_is_not(self):
         self.rows((A, None, "100"), (B, None, "100"))
@@ -900,13 +941,13 @@ class PointerTabTest(MacWindowCase):
 
         self.assertEqual([row.made.text() for row in self.tab.step_rows], ["3 /", "0 /", "0 /"])
 
-    def test_the_clicks_made_are_not_something_to_switch_off_and_stay_silver_while_it_runs(self):
+    def test_the_clicks_made_stay_silver_while_it_runs_though_the_box_is_off(self):
         self.rows((A, None, "100"), (B, None, "100"))
         self.start()
 
         row = self.tab.step_rows[0]
 
-        self.assertTrue(row.made.isEnabled())
+        self.assertFalse(row.times.isEnabled())  # the box is off while it runs, with what is in it
         self.assertGreater(self.ink(row.made)[0], 5)
         self.assertEqual(self.ink(row.made)[1], 0)
 
