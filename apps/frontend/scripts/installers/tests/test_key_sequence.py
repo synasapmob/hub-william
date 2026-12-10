@@ -249,53 +249,58 @@ class ParseTimesTest(unittest.TestCase):
 
 class PointerRowsTest(unittest.TestCase):
     def test_a_saved_list_comes_back_as_it_was(self):
-        rows = [((640, 360), None, "10"), (None, 1, "300"), ((1920.5, -20), 2, "0")]
+        rows = [("1", None, "10"), ("4", 1, "300"), ("2", 2, "0")]
 
         self.assertEqual(keys.pointer_rows_from_state({"steps": keys.state_from_pointer_rows(rows)}), rows)
 
     def test_the_rows_kept_are_plain_data(self):
-        self.assertEqual(keys.state_from_pointer_rows([((1, 2), 1, "5"), (None, None, "0")]),
-                         [{"position": [1, 2], "entry": 1, "times": "5"}, {"position": None, "entry": None, "times": "0"}])
+        self.assertEqual(keys.state_from_pointer_rows([("3", 1, "5")]), [{"option": "3", "entry": 1, "times": "5"}])
 
-    def test_with_nothing_saved_it_is_the_first_run_list_of_two_steps_with_no_position(self):
-        for state in ({}, None, "x", {"steps": []}, {"steps": "no"}, {"steps": [{"times": "zz"}]}, {"steps": [{"time": "zz"}]}, {"pointer": 1}):
+    def test_with_nothing_saved_it_is_the_first_run_list_of_options_1_and_2(self):
+        for state in ({}, None, "x", {"steps": []}, {"steps": "no"}, {"steps": [{"times": "zz"}]}, {"pointer": 1}):
             self.assertEqual(keys.pointer_rows_from_state(state), list(keys.DEFAULT_POINTER_ROWS), state)
 
-        self.assertEqual(keys.DEFAULT_POINTER_ROWS, ((None, None, "0"), (None, None, "0")))
+        self.assertEqual(keys.DEFAULT_POINTER_ROWS, (("1", None, "0"), ("2", None, "0")))
 
     def test_a_row_that_makes_no_sense_is_left_out_and_the_rest_stay(self):
-        saved = [{"position": [1, 2], "entry": None, "times": "10"}, {"position": [1, 2], "entry": 3, "times": "10"},
-                 {"position": [1, 2], "entry": 1, "times": "1000"}, {"position": [1, 2], "entry": 1, "times": 1.5}, {"position": [1, 2], "entry": 1, "times": True},
-                 {"position": [1, 2], "entry": 1, "times": "x"}, {"position": [1, 2], "entry": 1}, "x",
-                 {"position": [3, 4], "entry": 2, "times": "20"}]
+        saved = [{"option": "1", "entry": None, "times": "10"}, {"option": "5", "entry": None, "times": "10"}, {"option": "x", "entry": None, "times": "10"},
+                 {"option": "1", "entry": 3, "times": "10"}, {"option": "1", "entry": 1, "times": "1000"}, "x", {"option": 2, "entry": 2, "times": "20"}]
 
-        self.assertEqual(keys.pointer_rows_from_state({"steps": saved}), [((1, 2), None, "10"), ((3, 4), 2, "20")])
+        self.assertEqual(keys.pointer_rows_from_state({"steps": saved}), [("1", None, "10"), ("2", 2, "20")])
 
-    def test_a_number_written_by_hand_in_the_file_is_taken_as_its_text(self):
-        self.assertEqual(keys.valid_pointer_row({"position": [1, 2], "entry": None, "times": 25}), ((1, 2), None, "25"))
-        self.assertEqual(keys.valid_pointer_row({"position": [1, 2], "entry": None, "times": 0}), ((1, 2), None, "0"))
-        self.assertIsNone(keys.valid_pointer_row({"position": [1, 2], "entry": None, "times": -3}))
-        self.assertIsNone(keys.valid_pointer_row({"position": [1, 2], "entry": None, "times": 1000}))
+    def test_a_row_of_an_earlier_version_that_clicked_a_position_takes_the_option_of_its_place(self):
+        saved = [{"position": [1, 2], "entry": None, "times": "10"}, {"position": None, "entry": 2, "times": "0"}] + [{"position": [3, 4], "entry": None, "times": "1"}] * 4
 
-    def test_a_row_of_the_first_version_with_a_time_keeps_its_position_and_action_and_has_no_limit(self):
-        self.assertEqual(keys.valid_pointer_row({"position": [5, 6], "entry": 2, "time": "01:30"}), ((5, 6), 2, "0"))
-        self.assertEqual(keys.valid_pointer_row({"position": None, "entry": None, "time": "00:00"}), (None, None, "0"))
-        self.assertIsNone(keys.valid_pointer_row({"position": [5, 6], "entry": 2, "time": "00:99"}))  # (a time that was wrong is a row that was wrong)
-
-    def test_a_position_that_makes_no_sense_is_no_position_but_the_row_stays(self):
-        for position in ("1,2", [1], [1, 2, 3], [True, 2], [float("nan"), 2], ["1", 2], None, 5):
-            row = keys.valid_pointer_row({"position": position, "entry": None, "times": "5"})
-
-            self.assertEqual(row, (None, None, "5"), position)
-
-    def test_an_entry_that_moves_on_is_not_accepted_and_nor_is_a_flag(self):
-        for entry in (0, 3, -1, True, "Alt+.", 1.0, 4):
-            self.assertIsNone(keys.valid_pointer_row({"position": [1, 2], "entry": entry, "times": "5"}), entry)
+        self.assertEqual([option for option, _entry, _times in keys.pointer_rows_from_state({"steps": saved})], ["1", "2", "3", "4", "4", "4"])  # (no more than 4)
 
     def test_no_more_rows_than_the_limit_are_taken(self):
-        saved = [{"position": [1, 2], "entry": None, "times": "5"}] * (keys.MAX_STEPS + 5)
+        saved = [{"option": "1", "entry": None, "times": "5"}] * (keys.MAX_STEPS + 5)
 
         self.assertEqual(len(keys.pointer_rows_from_state({"steps": saved})), keys.MAX_STEPS)
+
+
+class OptionTest(unittest.TestCase):
+    def test_an_option_is_a_number_from_1_to_4(self):
+        self.assertEqual([keys.parse_option(text) for text in ("1", " 2 ", "3", "4")], [1, 2, 3, 4])
+
+        for text in ("", "0", "5", "12", "a", "1-"):
+            with self.assertRaises(ValueError, msg=text) as raised:
+                keys.parse_option(text)
+
+            self.assertEqual(str(raised.exception), keys.OPTION_HELP)
+
+    def test_an_answer_begins_with_its_number_and_a_dash(self):
+        self.assertTrue(keys.option_matches("1-c\u00e1i n\u00e0y n\u00e8", 1))
+        self.assertTrue(keys.option_matches("  2 - another question", 2))
+        self.assertTrue(keys.option_matches("3\u2013an en dash", 3))
+        self.assertFalse(keys.option_matches("2-another question", 1))
+        self.assertFalse(keys.option_matches("10-not the first", 1))
+        self.assertFalse(keys.option_matches("1.5 km", 1))
+        self.assertFalse(keys.option_matches("", 1))
+
+    def test_one_text_with_several_answers_is_none_of_them(self):
+        self.assertFalse(keys.option_matches("1-this one\n2-another question", 1))
+        self.assertTrue(keys.option_matches("1-this one\nwhich goes on a second line", 1))
 
 
 class StepPhasesTest(unittest.TestCase):

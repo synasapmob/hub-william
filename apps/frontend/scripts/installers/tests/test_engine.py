@@ -22,8 +22,10 @@ A, B, C = (100, 110), (200, 210), (300, 310)  # the spots of Opt+/, Opt+. and Op
 class FakeSystem:
     """A system with a clock of its own: waiting moves the clock, and nothing really sleeps."""
 
-    def __init__(self, stop_at, held=(), modifier=(), refresh_at=None, refresh=None):
+    def __init__(self, stop_at, held=(), modifier=(), refresh_at=None, refresh=None, options=None, appears_at=0.0):
         self.asked_about = []  # the bindings each look at the shortcuts was told of
+        self.options = options or {}  # {number of an answer: where it is}
+        self.appears_at = appears_at  # the answers are on the screen from this time on
         self.time = 0.0
         self.stop_at = stop_at
         self.held = held  # [(shortcut index, from, to)]: a shortcut held by hand
@@ -63,6 +65,11 @@ class FakeSystem:
     def click(self, x, y):
         self.note("click", (x, y))
 
+    def find_option(self, number):
+        self.note("find", number)
+
+        return self.options.get(number) if self.time >= self.appears_at else None
+
     def shortcuts_down(self, bindings):
         self.asked_about.append(list(bindings))
 
@@ -90,12 +97,18 @@ R = "right"  # the key the Pointer tab presses after each click of the position
 
 
 def run_pointer(stop_at, rows, delays=(0.3,), count=False, say_every=(1,), start=0, positions=(A, B, C), start_delay=1.0, phases_out=None, rng=None, engine_class=None, **options):
-    """Run the loop of the Pointer tab until `stop_at` seconds from pressing Start, over `rows` of (position, entry, times). The engine begins after
+    """Run the loop of the Pointer tab until `stop_at` seconds from pressing Start, over `rows` of (the place its answer is at, entry, times). The engine begins after
     `start_delay`, as the app does (the second that it waits to step aside). Returns what the system saw, and the index of the step. `phases_out`: a list
     that is given the phases of the run, to look at what they say of the step at the end."""
     refresh = threading.Event()
-    system = FakeSystem(stop_at, refresh=refresh, **options)
-    steps = [keys.Step(position, entry, times) for position, entry, times in rows]
+    number_of = {}  # a step of the Pointer tab holds the number of an answer: each place the tests click is the answer of a number, found where it is
+
+    if engine_class is None:
+        for position, _entry, _times in rows:
+            number_of.setdefault(position, len(number_of) + 1)
+
+    system = FakeSystem(stop_at, refresh=refresh, options={number: position for position, number in number_of.items()}, **options)
+    steps = [keys.Step(number_of.get(position, position), entry, times) for position, entry, times in rows]
     cycle = keys.StepCycle(steps, list(delays), start, rng=rng or random)
     phases = keys.StepPhases(cycle, waited=start_delay)
     the_engine = (engine_class or engine.PointerEngine)(system, cycle, list(positions), phases, keys.SpokenCount(say_every), refresh, lambda: count, start_delay)
@@ -363,6 +376,29 @@ class PointerLoopTest(StepLoopCases, unittest.TestCase):
         self.assertEqual(clicks(log), [])
         self.assertEqual(of(log, "say"), [])
         self.assertEqual(phases_out[0].progress, (0, 0))  # and it is not a click of the step
+
+    def test_the_answer_is_looked_for_each_time_and_clicked_where_it_is_then(self):
+        refresh = threading.Event()
+        system = FakeSystem(5.0, refresh=refresh, options={1: P1})
+        cycle = keys.StepCycle([keys.Step(1, None, 0)], [0.3], 0)
+        the_engine = engine.PointerEngine(system, cycle, [None] * 3, keys.StepPhases(cycle, waited=1.0), keys.SpokenCount((1,)), refresh, lambda: False)
+
+        the_engine.run(threading.Event())
+
+        self.assertEqual(len(of(system.log, "find")), len(clicks(system.log)))  # a look before every click
+        self.assertGreater(len(clicks(system.log)), 3)
+
+    def test_an_answer_that_comes_late_is_waited_for_and_then_clicked(self):
+        log, _index = run_pointer(5.0, [(P1, None, 0)], appears_at=2.0)
+
+        self.assertAlmostEqual(clicks(log)[0][0], 2.0, delta=engine.FIND_POLL + 0.05)
+
+    def test_an_answer_that_never_comes_ends_the_run_with_no_click_at_all(self):
+        phases_out = []
+        log, _index = run_pointer(60.0, [(P1, None, 0)], appears_at=1000.0, phases_out=phases_out)
+
+        self.assertEqual(moves(log), [])  # no click, and no arrow either
+        self.assertLess(log[-1][0], 1.3 + engine.FIND_WAIT + engine.FIND_POLL + 0.1)  # it did not wait out the 60 s: the run ended
 
 
 class KeyboardLoopTest(StepLoopCases, unittest.TestCase):

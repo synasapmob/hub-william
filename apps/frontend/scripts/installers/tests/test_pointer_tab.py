@@ -1,8 +1,10 @@
-"""Tests for the Pointer tab of Auto GPLX (qt_app.py): its steps click a position over and over, for the places that do not take keys.
+"""Tests for the Pointer tab of Auto GPLX (qt_app.py): its steps click an option over and over (the answer that begins with its number and a dash, found
+where it is each time), for the places that do not take keys.
 
 The tab is built from the same parts as the Keyboard tab (the list, the actions, the extensions, the orange step, what is kept), so those are
-tested here for what is its own: the columns of its rows, its positions, its own actions and state, and the run of the real engine in its thread with the
-clicks of macOS recorded (see window_harness.py). They run on a Mac, drawn off screen, and are skipped where there is none.
+tested here for what is its own: the columns of its rows, its options, its own actions and state, and the run of the real engine in its thread with the
+clicks of macOS recorded and the answers found where the test says they are (see window_harness.py). They run on a Mac, drawn off screen, and are skipped
+where there is none.
 """
 
 from pathlib import Path
@@ -10,17 +12,21 @@ import json
 import sys
 import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from window_harness import AVAILABLE, MacWindowCase  # noqa: E402
 
 if AVAILABLE:
+    import engine
+    import mac_system
     import qt_app
     from PySide6.QtWidgets import QLabel, QLineEdit, QPushButton
     from key_sequence import Binding, KEY_CODES
 
-A, B, C = (300, 200), (400, 250), (500, 300)  # where the steps of a list click
+A, B, C = (300, 200), (400, 250), (500, 300)  # where the answers 1, 2 and 3 are on the screen, which is where the steps of a list click (the 4 is not on it)
+OPTION_OF = {A: "1", B: "2", C: "3", None: "4"}  # a test says what a step clicks by the place of its answer
 DONE, RETRY, PRACTICE = (11, 12), (21, 22), (31, 32)  # where the three actions click
 FAST = "0.2"  # the delay of a click in these runs, in place of the 1.2 and 1.4 s of the app
 
@@ -33,13 +39,17 @@ class PointerTabTest(MacWindowCase):
         super().setUp()
 
         self.tab = self.window.pointer
+        self.answers = {1: A, 2: B, 3: C}  # where each answer is on the screen now, which a test may change
+        patch = mock.patch.object(mac_system, "find_option", side_effect=lambda number: self.answers.get(number))
 
+        patch.start()
+        self.addCleanup(patch.stop)
         self.window.tabs.setCurrentIndex(2)
         self.pump(0.3)
 
     def rows(self, *rows):
-        """Put a list in the tab, and go fast."""
-        self.tab.set_rows(rows)
+        """Put a list in the tab, and go fast. A row is (where its answer is, entry, times): A, B and C are the answers 1, 2 and 3, and None the 4, which is not there."""
+        self.tab.set_rows([(OPTION_OF[place], entry, times) for place, entry, times in rows])
 
         self.tab.press_delays = FAST
 
@@ -47,7 +57,7 @@ class PointerTabTest(MacWindowCase):
 
     def marked(self):
         """The numbers (1 is the first) of the steps that are orange."""
-        return [number for number, step_row in enumerate(self.tab.step_rows, 1) if self.orange_pixels(self.window, step_row.number) > 5]
+        return [number for number, step_row in enumerate(self.tab.step_rows, 1) if self.orange_pixels(self.window, step_row.key) > 5]
 
     def start(self):
         self.tab.button.click()
@@ -84,12 +94,12 @@ class PointerTabTest(MacWindowCase):
 
         self.assertEqual(self.centre_of(window, window.keyboard.add_button) + window.keyboard.add_button.width() // 2, right)
 
-    def test_the_titles_are_step_action_position_and_times_each_over_its_box(self):
+    def test_the_titles_are_option_action_and_times_each_over_its_box(self):
         window = self.window
         first = self.tab.step_rows[0]
-        boxes = [first.number, first.entry, first.where, first.cell]
+        boxes = [first.key, first.entry, first.cell]
 
-        self.assertEqual([title.text() for title in self.tab.step_headings], ["Step", "Action", "Position", "Times"])
+        self.assertEqual([title.text() for title in self.tab.step_headings], ["Option", "Action", "Times"])
 
         for title, box in zip(self.tab.step_headings, boxes):
             left = title.mapTo(window, title.rect().topLeft()).x()
@@ -99,22 +109,22 @@ class PointerTabTest(MacWindowCase):
         for title_box, box in zip(self.tab.step_title_boxes, boxes):
             self.assertEqual(title_box.width(), box.width(), title_box)  # and the title is as wide as the box it is over
 
-    def test_the_arrow_is_beside_step_and_there_is_none_for_the_times_nor_anywhere_else_in_the_tab(self):
+    def test_the_arrow_is_beside_option_and_there_is_none_for_the_times_nor_anywhere_else_in_the_tab(self):
         window = self.window
         step = self.tab.step_headings[0]
 
         self.assertLess(self.centre_of(window, step), self.centre_of(window, self.tab.reset_button))
         self.assertLess(abs(self.top_of(window, self.tab.reset_button) + self.tab.reset_button.height() // 2 - (self.top_of(window, step) + step.height() // 2)), 6)
-        self.assertFalse(hasattr(self.tab, "zero_button"))  # the times are not put back to anything: the clicks made are counted again by the arrow at Step
+        self.assertFalse(hasattr(self.tab, "zero_button"))  # the times are not put back to anything: the clicks made are counted again by the arrow at Option
 
         from PySide6.QtWidgets import QToolButton
 
         self.assertEqual({button for button in self.tab.findChildren(QToolButton) if button.text() == "↻"}, {self.tab.reset_button})
 
-    def test_a_row_has_its_number_action_position_times_and_x_in_that_order_on_one_line_and_apart(self):
+    def test_a_row_has_its_option_action_times_and_x_in_that_order_on_one_line_and_apart(self):
         window = self.window
         row = self.tab.step_rows[0]
-        boxes = [row.number, row.entry, row.where, row.cell, row.remove]
+        boxes = [row.key, row.entry, row.cell, row.remove]
         lefts = [box.mapTo(window, box.rect().topLeft()).x() for box in boxes]
         rights = [left + box.width() for left, box in zip(lefts, boxes)]
         middles = [self.top_of(window, box) + box.height() // 2 for box in boxes]
@@ -134,67 +144,44 @@ class PointerTabTest(MacWindowCase):
         self.assertFalse(hasattr(qt_app, "DragHandle"))
         self.assertFalse(hasattr(self.tab, "move_step"))
 
-    def test_a_row_is_no_wider_than_the_tab_and_the_longest_position_fits_its_box(self):
-        row = self.tab.step_rows[0]
-
-        row.set_position((-1920, -1080))
-
-        self.assertLessEqual(row.sizeHint().width(), self.tab.layout().contentsRect().width())
-        self.assertLess(row.where.fontMetrics().horizontalAdvance(row.where.text()) + 16, row.where.width())
-
-    def test_the_number_is_only_read_and_never_typed(self):
-        row = self.tab.step_rows[0]
-
-        self.assertIsInstance(row.number, QLabel)
-        self.assertNotIsInstance(row.number, QLineEdit)
-        self.assertNotIn(row.number, row.inputs())
-
     # ----- the list
 
-    def test_it_begins_with_two_steps_that_have_no_position_and_start_says_what_is_missing(self):
-        self.assertEqual([row.values() for row in self.tab.step_rows], [(None, None, "0"), (None, None, "0")])
-        self.assertEqual([row.number.text() for row in self.tab.step_rows], ["1", "2"])
-        self.assertEqual([row.where.text() for row in self.tab.step_rows], ["X=0, Y=0"] * 2)  # the numbers are there, as with the actions
-        self.assertFalse(self.tab.button.isEnabled())
-        self.assertEqual(self.tab.button.toolTip(), "Step 1 position: press its Position and set where it clicks")
-
-    def test_start_is_there_when_every_step_has_a_position_and_a_time_that_is_right(self):
-        self.tab.step_rows[0].set_position(A)
-
-        self.assertFalse(self.tab.button.isEnabled())
-        self.assertTrue(self.tab.button.toolTip().startswith("Step 2 position"))
-
-        self.tab.step_rows[1].set_position(B)
-
+    def test_it_begins_with_two_steps_for_the_options_1_and_2_and_start_is_there(self):
+        self.assertEqual([row.values() for row in self.tab.step_rows], [("1", None, "0"), ("2", None, "0")])
         self.assertTrue(self.tab.button.isEnabled())
 
-        self.tab.step_rows[1].times.setText("1000")
+    def test_start_says_what_is_wrong_with_an_option_or_a_number_of_times_and_is_there_when_they_are_right(self):
+        row = self.tab.step_rows[1]
+
+        row.key.setText("5")
+
+        self.assertFalse(self.tab.button.isEnabled())
+        self.assertTrue(self.tab.button.toolTip().startswith("Step 2 option:"))
+
+        row.key.setText("4")
+        row.times.setText("1000")
 
         self.assertFalse(self.tab.button.isEnabled())
         self.assertTrue(self.tab.button.toolTip().startswith("Step 2 times:"))
 
-        self.tab.step_rows[1].times.setText("999")
+        row.times.setText("999")
 
         self.assertTrue(self.tab.button.isEnabled())
 
-    def test_the_keyboard_tab_is_not_stopped_by_what_is_missing_here(self):
-        self.assertFalse(self.tab.button.isEnabled())
-        self.assertTrue(self.window.keyboard.button.isEnabled())
+    def test_add_puts_the_next_option_at_the_end_and_goes_no_further_than_4(self):
+        for _ in range(3):
+            self.tab.add_button.click()
 
-    def test_add_puts_a_step_with_no_position_at_the_end_and_the_numbers_follow_the_places(self):
-        self.rows((A, None, "0"), (B, 1, "5"))
-        self.tab.add_button.click()
         self.pump(0.2)
 
-        self.assertEqual([row.values() for row in self.tab.step_rows], [(A, None, "0"), (B, 1, "5"), (None, None, "0")])
-        self.assertEqual([row.number.text() for row in self.tab.step_rows], ["1", "2", "3"])
+        self.assertEqual([row.key.text() for row in self.tab.step_rows], ["1", "2", "3", "4", "4"])
 
-    def test_taking_a_step_out_renumbers_and_the_last_one_cannot_be_taken(self):
+    def test_taking_a_step_out_leaves_the_others_and_the_last_one_cannot_be_taken(self):
         self.rows((A, None, "0"), (B, None, "0"), (C, None, "0"))
         self.tab.remove_step(self.tab.step_rows[0])
         self.pump(0.2)
 
-        self.assertEqual([(row.number.text(), row.position) for row in self.tab.step_rows], [("1", B), ("2", C)])
+        self.assertEqual([row.key.text() for row in self.tab.step_rows], ["2", "3"])
 
         self.tab.remove_step(self.tab.step_rows[0])
         self.tab.remove_step(self.tab.step_rows[0])  # the last one stays
@@ -214,68 +201,7 @@ class PointerTabTest(MacWindowCase):
 
         self.assertEqual([combo.itemText(index) for index in range(combo.count())], ["none", "Retry", "Practice"])
 
-    # ----- positions
-
-    def test_the_box_of_position_opens_the_popover_for_that_step_with_nobody_to_say_it_is_used_by(self):
-        self.rows((A, None, "0"), (None, None, "0"))
-        self.tab.step_rows[1].where.click()
-        self.pump(0.2)
-
-        popover = self.tab.spot_popover
-
-        self.assertTrue(popover.isVisible())
-        self.assertEqual(popover.title.text(), "Step 2")
-        self.assertEqual((popover.x_field.text(), popover.y_field.text()), ("", ""))
-        self.assertTrue(popover.users.isHidden())
-
-        popover.close()
-        self.tab.step_rows[0].where.click()
-        self.pump(0.2)
-
-        self.assertEqual((popover.title.text(), popover.x_field.text(), popover.y_field.text()), ("Step 1", "300", "200"))
-
-    def test_what_is_typed_in_the_popover_is_the_position_of_that_step_and_nothing_else(self):
-        self.rows((A, None, "0"), (B, None, "0"))
-        self.tab.step_rows[1].where.click()
-
-        popover = self.tab.spot_popover
-
-        for edit, text in ((popover.x_field, "640"), (popover.y_field, "360")):
-            edit.setText(text)
-            edit.textEdited.emit(text)
-
-        self.assertEqual([row.position for row in self.tab.step_rows], [A, (640, 360)])
-        self.assertEqual(self.tab.step_rows[1].where.text(), "X=640, Y=360")
-        self.assertEqual(self.tab.shortcut_positions, [None, None, None])  # not an action
-
-    def test_clear_leaves_a_step_with_no_position_and_start_is_off_again(self):
-        self.rows((A, None, "0"), (B, None, "0"))
-        self.assertTrue(self.tab.button.isEnabled())
-
-        self.tab.step_rows[0].where.click()
-        self.tab.spot_popover.clear.click()
-
-        self.assertIsNone(self.tab.step_rows[0].position)
-        self.assertEqual(self.tab.step_rows[0].where.text(), "X=0, Y=0")
-        self.assertFalse(self.tab.button.isEnabled())
-
-    def test_pick_on_screen_saves_where_the_next_click_is_for_that_step(self):
-        window = self.window
-
-        self.rows((A, None, "0"), (B, None, "0"))
-        self.tab.step_rows[1].where.click()
-        self.tab.spot_popover.pick.click()
-
-        self.assertTrue(window.capturing)
-
-        self.pointer.update(x=777.0, y=555.0, down=False)
-        window.poll_capture()
-        self.pointer["down"] = True
-        window.poll_capture()
-
-        self.assertFalse(window.capturing)
-        self.assertEqual([row.position for row in self.tab.step_rows], [A, (777, 555)])
-        self.assertEqual(self.tab.step_rows[1].where.text(), "X=777, Y=555")
+    # ----- the positions of the actions
 
     def test_picking_for_an_action_of_this_tab_saves_it_for_this_tab_only(self):
         window = self.window
@@ -365,6 +291,31 @@ class PointerTabTest(MacWindowCase):
 
         self.assertTrue(all(0.3 < gap < 0.8 for gap in gaps), gaps)  # two delays of 0.2 s apart: the arrow is between
 
+    def test_each_click_goes_to_where_the_option_is_at_that_time(self):
+        self.rows((A, None, "0"))
+        self.start()
+
+        self.assertTrue(self.wait_for(lambda: bool(self.clicks_at(A)), 6))
+
+        self.answers[1] = (310, 210)  # the next question has its answers somewhere else
+
+        self.assertTrue(self.wait_for(lambda: bool(self.clicks_at((310, 210))), 6))
+
+        self.stop()
+
+    def test_an_option_that_is_not_on_the_screen_is_not_clicked_and_ends_the_run_on_its_step(self):
+        self.rows((A, None, "0"), (B, None, "0"))
+        self.tab.step_rows[0].key.setText("4")  # the 4 is not there
+
+        with mock.patch.object(engine, "FIND_WAIT", 0.5):
+            self.start()
+
+            self.assertTrue(self.wait_for(lambda: self.window.cancel is None, 8))
+
+        self.assertEqual(self.clicked, [])
+        self.assertEqual(self.marked(), [1])  # it stays where it was
+        self.assertEqual(self.tab.button.text(), "Start Auto")
+
     def test_the_delays_of_the_app_are_1_3_1_6_and_1_9_seconds_for_everything_on_both_tabs(self):
         self.assertEqual(self.tab.press_delays, "1.3, 1.6, 1.9")
         self.assertEqual(self.window.keyboard.press_delays, "1.3, 1.6, 1.9")
@@ -374,7 +325,7 @@ class PointerTabTest(MacWindowCase):
         self.start()
 
         self.assertEqual(self.hidden, ["hide"])
-        self.assertEqual(self.awake, [("keep", "Clicking positions")])
+        self.assertEqual(self.awake, [("keep", "Clicking options")])
 
         self.stop()
 
@@ -544,7 +495,7 @@ class PointerTabTest(MacWindowCase):
         self.assertTrue(self.tab.button.isEnabled())
 
         for row in self.tab.step_rows:
-            self.assertFalse(any(widget.isEnabled() for widget in (row.entry, row.where, row.times, row.remove)))
+            self.assertFalse(any(widget.isEnabled() for widget in (row.key, row.entry, row.times, row.remove)))
 
         self.assertFalse(any(widget.isEnabled() for widget in (self.tab.add_button, self.tab.count_check, *self.tab.spot_chips, *self.tab.shortcut_boxes)))
         self.assertTrue(self.tab.reset_button.isEnabled())  # it works while the run goes on
@@ -569,7 +520,7 @@ class PointerTabTest(MacWindowCase):
         self.assertTrue(window.start_button.isEnabled())
 
         for row in self.tab.step_rows:
-            self.assertTrue(all(widget.isEnabled() for widget in (row.entry, row.where, row.times, row.remove)))
+            self.assertTrue(all(widget.isEnabled() for widget in (row.key, row.entry, row.times, row.remove)))
 
     def test_the_keyboard_tab_cannot_be_cancelled_by_this_one_nor_the_other_way_round(self):
         window = self.window
@@ -610,18 +561,18 @@ class PointerTabTest(MacWindowCase):
 
     # ----- the step under way
 
-    def test_the_number_of_the_step_on_top_is_orange_before_anything_runs_and_only_that_one(self):
+    def test_the_option_of_the_step_on_top_is_orange_before_anything_runs_and_only_that_one(self):
         self.rows((A, None, "0"), (B, None, "0"), (C, None, "0"))
 
         self.assertEqual(self.marked(), [1])
 
-    def test_the_orange_is_only_the_number_and_nothing_else_of_the_row(self):
+    def test_the_orange_is_only_the_option_and_nothing_else_of_the_row(self):
         self.rows((A, None, "0"), (B, None, "0"))
         self.start()
 
         row = self.tab.step_rows[0]
 
-        for widget in (row.entry, row.where, row.times, row.remove):
+        for widget in (row.entry, row.times, row.remove):
             self.assertEqual(self.orange_pixels(self.window, widget), 0)
 
         self.assertEqual(self.marked(), [1])  # also while the list cannot be edited
@@ -760,7 +711,7 @@ class PointerTabTest(MacWindowCase):
         for row, made in zip(self.tab.step_rows, (0, 37, 100)):
             row.set_made(made)
 
-        title = self.tab.step_headings[3]
+        title = self.tab.step_headings[2]
         title_left = title.mapTo(window, title.rect().topLeft()).x()
         lefts = [row.made.mapTo(window, row.made.rect().topLeft()).x() for row in self.tab.step_rows]
 
@@ -905,13 +856,13 @@ class PointerTabTest(MacWindowCase):
 
         self.stop()
 
-    def test_a_file_of_the_first_version_with_a_time_in_its_steps_keeps_their_position_and_action_and_has_no_limit(self):
+    def test_a_file_of_an_earlier_version_with_positions_gives_each_step_the_option_of_its_place_and_keeps_its_action(self):
         with open(self.state_file, "w") as file:
             json.dump({"version": 1, "tab": 2, "pointer": {"steps": [{"position": [10, 20], "entry": 1, "time": "01:30"}, {"position": [30, 40], "entry": None, "time": "00:00"}]}}, file)
 
         again = self.make_window()
 
-        self.assertEqual([row.values() for row in again.pointer.step_rows], [((10, 20), 1, "0"), ((30, 40), None, "0")])
+        self.assertEqual([row.values() for row in again.pointer.step_rows], [("1", 1, "0"), ("2", None, "0")])
         self.assertTrue(again.pointer.button.isEnabled())
 
     # ----- what is kept
@@ -930,7 +881,7 @@ class PointerTabTest(MacWindowCase):
         with open(self.state_file) as file:
             kept = json.load(file)
 
-        self.assertEqual(kept["pointer"]["steps"], [{"position": [300, 200], "entry": 1, "times": "5"}, {"position": None, "entry": 2, "times": "100"}])
+        self.assertEqual(kept["pointer"]["steps"], [{"option": "1", "entry": 1, "times": "5"}, {"option": "4", "entry": 2, "times": "100"}])
         self.assertEqual(kept["pointer"]["positions"], [[11, 12], [21, 22], None])
         self.assertEqual(kept["pointer"]["current_step"], 1)
         self.assertTrue(kept["pointer"]["count"])
@@ -953,20 +904,19 @@ class PointerTabTest(MacWindowCase):
         again = self.make_window()
         pointer = again.pointer
 
-        self.assertEqual([row.values() for row in pointer.step_rows], [(A, 1, "5"), (None, 2, "100"), (C, None, "0")])
+        self.assertEqual([row.values() for row in pointer.step_rows], [("1", 1, "5"), ("4", 2, "100"), ("3", None, "0")])
         self.assertEqual(pointer.shortcut_positions, [DONE, RETRY, None])
         self.assertEqual(pointer.shortcut_boxes[2].text(), "Ctrl+K")
         self.assertEqual(pointer.current_step, 2)
         self.assertTrue(pointer.count_check.isChecked())
         self.assertTrue(pointer.count_on)
         self.assertEqual(pointer.spoken.snapshot(), snapshot)
-        self.assertEqual([row.number.text() for row in pointer.step_rows], ["1", "2", "3"])
         self.assertEqual(again.keyboard.shortcut_boxes[2].text(), "Opt+,")  # the keyboard did not get any of it
 
         again.tabs.setCurrentIndex(2)
         self.pump(0.3)
 
-        self.assertEqual([number for number, row in enumerate(pointer.step_rows, 1) if self.orange_pixels(again, row.number) > 5], [3])
+        self.assertEqual([number for number, row in enumerate(pointer.step_rows, 1) if self.orange_pixels(again, row.key) > 5], [3])
 
     def test_the_tab_in_view_is_kept_and_it_can_be_the_pointer(self):
         self.window.save_state()
@@ -982,7 +932,7 @@ class PointerTabTest(MacWindowCase):
 
         again = self.make_window()
 
-        self.assertEqual([row.values() for row in again.pointer.step_rows], [(None, None, "0"), (None, None, "0")])
+        self.assertEqual([row.values() for row in again.pointer.step_rows], [("1", None, "0"), ("2", None, "0")])
         self.assertEqual(again.pointer.current_step, 0)
         self.assertEqual(again.pointer.shortcut_positions, [None, None, None])
         self.assertEqual([row.key.text() for row in again.keyboard.step_rows], ["a"])
@@ -994,7 +944,7 @@ class PointerTabTest(MacWindowCase):
 
             again = self.make_window()
 
-            self.assertEqual([row.values() for row in again.pointer.step_rows], [(None, None, "0"), (None, None, "0")], pointer)
+            self.assertEqual([row.values() for row in again.pointer.step_rows], [("1", None, "0"), ("2", None, "0")], pointer)
             self.assertEqual(again.pointer.current_step, 0, pointer)
             self.assertEqual(again.pointer.shortcut_positions, [None, None, None], pointer)
             self.assertEqual([box.text() for box in again.pointer.shortcut_boxes], ["Opt+/", "Opt+.", "Opt+,"], pointer)

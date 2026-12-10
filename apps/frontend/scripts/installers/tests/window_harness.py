@@ -64,6 +64,7 @@ class MacWindowCase(unittest.TestCase):
         self.allowed = True  # what macOS says of Accessibility; a test turns it off
         self.escape = {"down": False}  # whether Esc is held; a test presses it
         self.asked = []  # the times the window asked with a prompt
+        self.settings_opened = []  # the times the page of System Settings for Accessibility was opened
         self.pressed = []
         self.press_times = []  # when each key of `pressed` was pressed, on the same clock as `click_times`
         self.clicked = []
@@ -85,6 +86,7 @@ class MacWindowCase(unittest.TestCase):
         patches = [
             mock.patch.object(mac_system, "AXIsProcessTrusted", side_effect=lambda: self.allowed),
             mock.patch.object(mac_system, "AXIsProcessTrustedWithOptions", side_effect=lambda _options: (self.asked.append(True), self.allowed)[1]),
+            mock.patch.object(mac_system, "open_accessibility_settings", side_effect=lambda: self.settings_opened.append(True)),
             mock.patch.object(mac_system, "press_key", side_effect=lambda code, gap=0: (self.pressed.append(code), self.press_times.append(time.monotonic()))),
             mock.patch.object(mac_system, "force_click", side_effect=lambda x, y, count=1, gap=0.02, flags=None: (self.clicked.append((x, y, count, flags)), self.click_times.append(time.monotonic()))),
             mock.patch.object(mac_system, "escape_pressed", side_effect=lambda: self.escape["down"]),

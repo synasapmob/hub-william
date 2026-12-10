@@ -3,7 +3,8 @@ click through winsound and the spoken count through the speech of Windows (Syste
 
 Windows lets an app do all of that to the apps of the same person without asking, with two limits it keeps: an app run as
 administrator does not take keys and clicks from one that is not (UIPI), and a few games and anti-cheat programs refuse them.
-Only the standard library is used, and the calls go through `user32`, which a test can replace, so the logic is tested on any system.
+Apart from where an answer is (found through UI Automation, with the `uiautomation` package), only the standard library is used, and the calls go
+through `user32`, which a test can replace, so the logic is tested on any system.
 """
 import ctypes
 import os
@@ -26,6 +27,8 @@ ABSOLUTE_MAX = 65535  # the pointer is told where it is as a part of this, over 
 KEY_GAP = 0.02  # between a key going down and coming up
 MODIFIER_WAIT = 0.6  # the most a key waits for the modifier the person holds to come up
 CREATE_NO_WINDOW = 0x08000000
+SEARCH_LIMIT = 4000  # the most elements one look for an answer goes through: the window of an app has some hundreds
+SEARCH_TIME = 2.0  # seconds one look may take
 
 VK_ESCAPE, VK_LBUTTON = 0x1B, 0x01
 VK_ALT, VK_SHIFT, VK_CONTROL, VK_LWIN, VK_RWIN = 0x12, 0x10, 0x11, 0x5B, 0x5C  # VK_MENU is either Alt
@@ -254,6 +257,32 @@ class WindowsSystem:
                 self.send(mouse_input(MOUSEEVENTF_LEFTDOWN))
                 time.sleep(KEY_GAP)
                 self.send(mouse_input(MOUSEEVENTF_LEFTUP))
+
+    @staticmethod
+    def find_option(number):
+        """Where the answer that begins with `number` and a dash is, in the window in front (None when it is not there): asked of the app itself through
+        UI Automation, which says the text and the place of what it shows, so nothing on the screen is read."""
+        import uiautomation  # here and nowhere else: the rest of this file needs nothing that is not in Python
+
+        with uiautomation.UIAutomationInitializerInThread():  # the thread of the engine is not the one that began COM
+            window = uiautomation.GetForegroundControl()
+
+            if window is None or window.ProcessId == os.getpid():
+                return None  # this window has not stepped aside yet
+
+            deadline = time.monotonic() + SEARCH_TIME
+
+            for count, (control, _depth) in enumerate(uiautomation.WalkControl(window, includeTop=True)):
+                if count >= SEARCH_LIMIT or time.monotonic() > deadline:
+                    return None
+
+                if key_sequence.option_matches(control.Name, number):
+                    area = control.BoundingRectangle
+
+                    if area.width() > 0 and area.height() > 0:
+                        return area.xcenter(), area.ycenter()
+
+        return None
 
     def pointer(self):
         """(x, y, whether the left button is down) of the cursor, on the whole desktop."""

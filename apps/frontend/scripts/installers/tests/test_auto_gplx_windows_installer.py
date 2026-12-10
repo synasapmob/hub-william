@@ -137,6 +137,7 @@ class ScriptTest(unittest.TestCase):
         requirements = (PUBLIC / "auto-gplx" / "requirements-windows.txt").read_text()
 
         self.assertIn("PySide6-Essentials", requirements)
+        self.assertIn("uiautomation", requirements)  # where an answer is, asked of the app through UI Automation
 
     def test_it_installs_for_the_person_and_not_for_the_machine(self):
         self.assertIn("LOCALAPPDATA", self.text)

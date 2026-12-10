@@ -4,8 +4,6 @@ import math
 import random
 import re
 
-from app_state import as_position
-
 STEP_DELAYS = "1.3, 1.6, 1.9"  # on the Keyboard and Pointer tabs, every wait (before the action, between a press or click and the arrow and the next, before Done): one of these, at random; not shown, not kept
 CLOCK_HELP = "use minutes and seconds like 00:03"  # (a time was what a step had before it had a number of times: it is only read from an old file of settings)
 SAY_EVERY = (2, 3, 4, 5)  # the count is said after this many presses or clicks, one picked at random each time
@@ -195,6 +193,31 @@ def parse_key(text):
     return KEY_CODES[name]
 
 
+OPTION_COUNT = 4  # the answers of a question, which begin with 1- to 4-
+OPTION_HELP = f"use a number from 1 to {OPTION_COUNT}"
+OPTION_DASHES = "-–—"  # the hyphen and the dashes that may follow the number of an answer: "1-", "1 -", "1–"
+
+
+def parse_option(text):
+    """The number of the answer a step clicks, from the text of its box (1 to OPTION_COUNT); ValueError, with what to do, otherwise."""
+    text = text.strip()
+
+    if not re.fullmatch(f"[1-{OPTION_COUNT}]", text):
+        raise ValueError(OPTION_HELP)
+
+    return int(text)
+
+
+def option_matches(text, number):
+    """Whether `text`, the text of something on the screen, is the answer `number`: it begins with the number and a dash ("1-this one").
+
+    One piece of text that holds several answers (a later line begins with a number and a dash too) is none of them: its middle is not where any one is."""
+    lines = [line for line in str(text).splitlines() if line.strip()]
+    begins = lambda line, digits: re.match(rf"\s*[{digits}]\s*[{OPTION_DASHES}]", line) is not None
+
+    return bool(lines) and begins(lines[0], str(number)) and not any(begins(line, "1-9") for line in lines[1:])
+
+
 def parse_entry(text):
     """The shortcut that fires when a step begins, as an index of SHORTCUTS: None for none, 1 for Opt+. and 2 for Opt+, (Alt for Opt). Opt+/ is no
     choice: it is what fires when the time of a step is up, so a step does not start with it."""
@@ -215,7 +238,7 @@ TIMES_HELP = f"use a whole number of times from 0 to {MAX_TIMES} (0 keeps the st
 
 
 def parse_times(text):
-    """How many times a step presses its key or clicks its position, from the text of its box: 0 (or empty) is no limit. ValueError, with what to do, otherwise."""
+    """How many times a step presses its key or clicks its option, from the text of its box: 0 (or empty) is no limit. ValueError, with what to do, otherwise."""
     text = text.strip()
 
     if not text:
@@ -228,7 +251,7 @@ def parse_times(text):
 
 
 class Step(namedtuple("Step", "code entry times")):
-    """One step of the list of the Keyboard or the Pointer tab: what it presses or clicks (`code`: a key code, or an (x, y)), the shortcut that fires when it begins
+    """One step of the list of the Keyboard or the Pointer tab: what it presses or clicks (`code`: a key code, or the number of an answer), the shortcut that fires when it begins
     (an index of SHORTCUTS, or None) and how many times it presses or clicks before Done runs (0 keeps it until Done is pressed by hand)."""
 
 
@@ -374,7 +397,7 @@ class StepPhases:
 
     Every wait is one of the delays of the cycle (`STEP_DELAYS`: 1.3, 1.6 or 1.9 s), picked at random each time. A step begins; if it has an action, a delay
     later the action is clicked (for the first step of a run the delay is counted from the moment Start was pressed, and `waited` is how much of it has passed
-    already, while the app stepped aside). Only then does the first press of the step (its key, or a click at its position) begin to be counted: a delay after
+    already, while the app stepped aside). Only then does the first press of the step (its key, or a click at its option) begin to be counted: a delay after
     the action. Each press is followed, a delay later, by the right arrow, and the next press a delay after that. When it has made as many presses as the step
     asks for (`times`; 0 asks for no number, and the step is never left by itself), and the right arrow that follows the last of them has been pressed, a delay
     later Done is clicked and the next step begins. The cycle (`StepCycle`) says where the run is and gives the delays; `due` is asked all the while and
@@ -536,11 +559,12 @@ def state_from_rows(rows):
     return [{"key": key, "entry": entry, "times": times} for key, entry, times in rows]
 
 
-DEFAULT_POINTER_ROWS = ((None, None, "0"), (None, None, "0"))  # the list of the Pointer tab on a first run: (position, entry, times), as the fields hold them
+DEFAULT_POINTER_ROWS = (("1", None, "0"), ("2", None, "0"))  # the list of the Pointer tab on a first run: (option, entry, times), as the fields hold them
 
 
-def valid_pointer_row(item):
-    """One saved row of the Pointer tab as (position, entry, times) when it would be accepted, else None. The position may be missing (None)."""
+def valid_pointer_row(item, number):
+    """One saved row of the Pointer tab as (option, entry, times) when it would be accepted, else None. `number` is its place in the list (1 is the first): a row
+    of an earlier version, which clicked a position and had no option, takes the option of its place."""
     if not isinstance(item, dict):
         return None
 
@@ -549,19 +573,25 @@ def valid_pointer_row(item):
     if type(entry) not in (int, type(None)) or entry not in ENTRY_CHOICES:
         return None
 
+    option = str(item.get("option", min(number, OPTION_COUNT))).strip()
     times = saved_times(item)
 
-    return None if times is None else (as_position(item.get("position")), entry, times)
+    try:
+        parse_option(option)
+    except ValueError:
+        return None
+
+    return None if times is None else (option, entry, times)
 
 
 def pointer_rows_from_state(pointer):
-    """The list of steps of the Pointer tab kept in the settings, as rows (position, entry, times): what makes no sense is left out, and no row at all gives
+    """The list of steps of the Pointer tab kept in the settings, as rows (option, entry, times): what makes no sense is left out, and no row at all gives
     the first-run list."""
     pointer = pointer if isinstance(pointer, dict) else {}
     saved = pointer.get("steps")
 
     if isinstance(saved, list):
-        rows = [row for row in (valid_pointer_row(item) for item in saved[:MAX_STEPS]) if row is not None]
+        rows = [row for row in (valid_pointer_row(item, number) for number, item in enumerate(saved[:MAX_STEPS], 1)) if row is not None]
 
         return rows or list(DEFAULT_POINTER_ROWS)
 
@@ -569,8 +599,8 @@ def pointer_rows_from_state(pointer):
 
 
 def state_from_pointer_rows(rows):
-    """The rows (position, entry, times) of the Pointer tab as they are kept in the settings."""
-    return [{"position": list(position) if position is not None else None, "entry": entry, "times": times} for position, entry, times in rows]
+    """The rows (option, entry, times) of the Pointer tab as they are kept in the settings."""
+    return [{"option": option, "entry": entry, "times": times} for option, entry, times in rows]
 
 
 SHORTCUT_ROLES = ("Done", "Retry", "Practice")  # what each of SHORTCUTS is called: on the chip of its spot, and in the list of what a step starts with

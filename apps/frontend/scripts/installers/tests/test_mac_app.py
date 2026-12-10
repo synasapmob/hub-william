@@ -56,6 +56,29 @@ class MacWindowTest(MacWindowCase):
         self.assertFalse(window.keyboard.button.isEnabled())
         self.assertIn("Accessibility", window.keyboard.button.toolTip())
 
+    def test_not_allowed_nothing_in_the_tabs_works_and_the_page_of_the_settings_is_opened_and_can_be_again(self):
+        self.allowed = False
+
+        window = self.make_window()
+
+        self.assertFalse(window.tabs.isEnabled())
+        self.assertEqual(len(self.settings_opened), 1)  # at the start, since macOS explains only once
+        self.assertTrue(window.settings_button.isVisibleTo(window))
+
+        window.settings_button.click()
+
+        self.assertEqual(len(self.settings_opened), 2)
+
+        self.allowed = True
+
+        self.assertTrue(self.wait_for(lambda: window.tabs.isEnabled(), 3))
+        self.assertFalse(window.settings_button.isVisibleTo(window))
+
+    def test_allowed_the_tabs_work_and_the_settings_are_not_opened(self):
+        self.assertTrue(self.window.tabs.isEnabled())
+        self.assertEqual(self.settings_opened, [])
+        self.assertFalse(self.window.settings_button.isVisibleTo(self.window))
+
     def test_the_moment_it_is_allowed_the_notice_goes_and_the_buttons_come(self):
         self.allowed = False
 

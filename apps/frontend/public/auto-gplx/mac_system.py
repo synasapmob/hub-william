@@ -1,4 +1,5 @@
-"""What Auto GPLX asks of macOS: the keys and clicks (Quartz events), the keys held, the Accessibility permission, the sounds and the camera.
+"""What Auto GPLX asks of macOS: the keys and clicks (Quartz events), where an answer is (Accessibility), the keys held, the Accessibility permission, the
+sounds and the camera.
 
 The window (qt_app.py) and the engine (engine.py) are the same as on Windows; this is the `system` they are given here.
 Keys and clicks are posted as events of the session, and macOS lets that happen only for an app that has the Accessibility permission
@@ -9,8 +10,29 @@ import os
 import re
 import subprocess
 import time
+from collections import deque
 
-from ApplicationServices import AXIsProcessTrusted, AXIsProcessTrustedWithOptions, kAXTrustedCheckOptionPrompt
+from ApplicationServices import (
+    AXIsProcessTrusted,
+    AXIsProcessTrustedWithOptions,
+    AXUIElementCopyAttributeValue,
+    AXUIElementCreateApplication,
+    AXUIElementSetAttributeValue,
+    AXUIElementSetMessagingTimeout,
+    AXValueGetValue,
+    kAXChildrenAttribute,
+    kAXDescriptionAttribute,
+    kAXErrorSuccess,
+    kAXFocusedWindowAttribute,
+    kAXPositionAttribute,
+    kAXSizeAttribute,
+    kAXTitleAttribute,
+    kAXTrustedCheckOptionPrompt,
+    kAXValueAttribute,
+    kAXValueCGPointType,
+    kAXValueCGSizeType,
+    kAXWindowsAttribute,
+)
 from Foundation import NSActivityUserInitiated, NSProcessInfo
 from Quartz import (
     CGEventCreate,
@@ -37,7 +59,7 @@ from Quartz import (
     kCGMouseEventClickState,
 )
 
-from key_sequence import KEY_CODES, SHORTCUT_KEY_CODES
+from key_sequence import KEY_CODES, SHORTCUT_KEY_CODES, option_matches
 
 ESCAPE_KEY = 53  # kVK_Escape
 KEY_GAP = 0.02  # between a key going down and coming up
@@ -46,11 +68,17 @@ SOUND_CAMERA = "/System/Library/Components/CoreAudio.component/Contents/SharedSu
 SOUND_CAMERA_FALLBACK = "/System/Library/Sounds/Glass.aiff"
 PLAYER = "/usr/bin/afplay"
 SPEAKER = "/usr/bin/say"
+SEARCH_LIMIT = 4000  # the most elements one look for an answer goes through: the window of an app has some hundreds
+SEARCH_TIME = 2.0  # seconds one look may take
+APP_TIMEOUT = 1.0  # seconds an app has to answer a question about its elements
+MANUAL_ACCESSIBILITY = "AXManualAccessibility"  # what an app made with Chromium (Electron...) is told so that it builds the tree of its elements: it does not for an app that says nothing
+told = set()  # the apps (by pid) that were told to build the tree
 PREFERRED_VOICES = ("Samantha", "Daniel", "Karen", "Moira", "Tessa")  # plain English voices, in the order tried
 ACCESSIBILITY_TEXT = (
     "Auto GPLX is not allowed to press keys and click yet. Turn it on in System Settings > Privacy & Security > Accessibility; "
     "it works as soon as it is on."
 )
+ACCESSIBILITY_SETTINGS = "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"  # the page of System Settings where it is turned on
 
 
 def trusted(prompt=False):
@@ -59,6 +87,11 @@ def trusted(prompt=False):
         return bool(AXIsProcessTrustedWithOptions({kAXTrustedCheckOptionPrompt: True}))
 
     return bool(AXIsProcessTrusted())
+
+
+def open_accessibility_settings():
+    """Open the page of System Settings where Accessibility is turned on: macOS explains it once only, so this is how the person gets there again."""
+    subprocess.run(["/usr/bin/open", ACCESSIBILITY_SETTINGS], check=False)
 
 
 def cursor_position():
@@ -126,6 +159,93 @@ def force_click(x, y, count=1, gap=0.02, flags=None):
             CGEventSetIntegerValueField(event, kCGMouseEventClickState, number)
             CGEventPost(kCGHIDEventTap, event)
             time.sleep(gap)
+
+
+def element_attribute(element, attribute):
+    """What an element of an app says of itself under `attribute`, or None when it says nothing (or the app does not answer)."""
+    error, value = AXUIElementCopyAttributeValue(element, attribute, None)
+
+    return value if error == kAXErrorSuccess else None
+
+
+def element_middle(element):
+    """The middle (x, y) of an element on the screen, in the points that a click is made in, or None when it has no place or no size."""
+    position, size = element_attribute(element, kAXPositionAttribute), element_attribute(element, kAXSizeAttribute)
+
+    if position is None or size is None:
+        return None
+
+    found_position, point = AXValueGetValue(position, kAXValueCGPointType, None)
+    found_size, area = AXValueGetValue(size, kAXValueCGSizeType, None)
+
+    if not (found_position and found_size) or area.width <= 0 or area.height <= 0:
+        return None
+
+    return round(point.x + area.width / 2), round(point.y + area.height / 2)
+
+
+def find_in(roots, number, now=time.monotonic):
+    """The middle of the first element, going down from `roots` a level at a time, whose text (its value, its title or its description) is the answer `number`.
+
+    None when there is none, or when the look took SEARCH_TIME or went through SEARCH_LIMIT elements.
+    """
+    queue = deque(roots)
+    deadline = now() + SEARCH_TIME
+
+    for _ in range(SEARCH_LIMIT):
+        if not queue or now() > deadline:
+            return None
+
+        element = queue.popleft()
+        texts = (element_attribute(element, attribute) for attribute in (kAXValueAttribute, kAXTitleAttribute, kAXDescriptionAttribute))
+
+        if any(isinstance(text, str) and option_matches(text, number) for text in texts):
+            middle = element_middle(element)
+
+            if middle is not None:
+                return middle
+
+        queue.extend(element_attribute(element, kAXChildrenAttribute) or ())
+
+    return None
+
+
+def front_app_element():
+    """The element of the app in front, or None when that is this one (its window has not stepped aside yet)."""
+    from AppKit import NSWorkspace
+
+    app = NSWorkspace.sharedWorkspace().frontmostApplication()
+
+    if app is None or app.processIdentifier() == os.getpid():
+        return None
+
+    element = AXUIElementCreateApplication(app.processIdentifier())
+
+    AXUIElementSetMessagingTimeout(element, APP_TIMEOUT)
+
+    if app.processIdentifier() not in told:
+        told.add(app.processIdentifier())
+        AXUIElementSetAttributeValue(element, MANUAL_ACCESSIBILITY, True)  # an app that does not know it is refused, which is no matter
+
+    return element
+
+
+def front_windows(element):
+    """The window in front of an app, or all its windows when none is."""
+    window = element_attribute(element, kAXFocusedWindowAttribute)
+
+    return [window] if window is not None else list(element_attribute(element, kAXWindowsAttribute) or ())
+
+
+def find_option(number):
+    """Where the answer that begins with `number` and a dash is, in the window in front of the app in front (None when it is not there): asked of the app
+    itself through Accessibility, which says the text and the place of what it shows, so nothing on the screen is read."""
+    element = front_app_element()
+
+    if element is None:
+        return None
+
+    return find_in(front_windows(element), number)
 
 
 def press_key(code, gap=KEY_GAP):
@@ -256,6 +376,10 @@ class MacSystem:
     @staticmethod
     def click(x, y, count=1, gap=0.02):
         force_click(x, y, count, gap, flags=0)  # no flag: a click made while a modifier is still down would be a modified click
+
+    @staticmethod
+    def find_option(number):
+        return find_option(number)
 
     @staticmethod
     def shortcuts_down(bindings):

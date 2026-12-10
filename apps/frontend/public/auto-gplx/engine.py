@@ -7,6 +7,7 @@ with a clock that is not real. `system` has these methods (all of them may be ca
     wait(cancel, seconds)    sleep up to `seconds`; True when `cancel` was set before that
     press_key(name)          press and release a key by its name ("1", "right", "space"...) in the app in front
     click(x, y)              click there, with no modifier key
+    find_option(number)      where (x, y) the answer that begins with `number` and a dash ("1-this one") is in the app in front, or None when it is not there
     shortcuts_down(bindings) for each of `bindings` (the shortcuts as they are now: Binding of key_sequence), whether it is held now: its key
                              with exactly its modifiers
     modifier_down()          whether any modifier key (Ctrl, Option or Alt, Shift, Command or Windows) is held
@@ -25,10 +26,12 @@ class InputUnavailable(Exception):
 START_DELAY = 1.0  # seconds for the app that gets the keys to come to the front before the first one is pressed
 POLL = 0.01  # seconds between two looks for the shortcuts
 MODIFIER_WAIT = 0.6  # the most a click waits for the modifiers to come up, so that it is not a modified click
+FIND_WAIT = 3.0  # the most a step waits for its answer to be on the screen (the question may still be coming in)
+FIND_POLL = 0.25  # seconds between two looks for it
 
 
 class StepEngine:
-    """The round of a tab of steps, one thing at a time: a click at the position of the step, or a key pressed (what the tab is), and the right arrow after it.
+    """The round of a tab of steps, one thing at a time: a click at the option of the step, or a key pressed (what the tab is), and the right arrow after it.
 
     `phases` is a `StepPhases`, which says what is to be done and when: the action of the step, then its press or click and the right arrow again and again, as
     many times as the step asks, and then Done. Nothing is counted while something else is waited for, and what follows a click or a key is counted from the
@@ -48,7 +51,7 @@ class StepEngine:
         self.bindings = list(bindings or DEFAULT_BINDINGS)  # the keys of the shortcuts, as they were when the run began
 
     def act(self, step, cancel):
-        """What a step does each time: a click at its position, or its key. False when the run was cancelled while it waited."""
+        """What a step does each time: a click at its option, or its key. False when the run was cancelled while it waited."""
         raise NotImplementedError
 
     def run(self, cancel):
@@ -147,10 +150,26 @@ class StepEngine:
 
 
 class PointerEngine(StepEngine):
-    """Each step clicks its position."""
+    """Each step clicks its option: the answer that begins with its number, wherever it is on the screen each time. When it is not there after FIND_WAIT
+    the run is over (and the step stays in orange), rather than click somewhere else."""
 
     def act(self, step, cancel):
-        return self.click_spot(step.code, cancel)
+        system = self.system
+        deadline = system.now() + FIND_WAIT
+
+        while True:
+            position = system.find_option(step.code)
+
+            if position is not None:
+                return self.click_spot(position, cancel)
+
+            if system.now() >= deadline:
+                cancel.set()
+
+                return False
+
+            if system.wait(cancel, FIND_POLL):
+                return False
 
 
 class KeyboardEngine(StepEngine):
