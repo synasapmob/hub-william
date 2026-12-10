@@ -1,57 +1,100 @@
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import ExtensionsAutoGplxRoute from "./route";
 
+function renderPage() {
+  return render(
+    <MemoryRouter initialEntries={["/extensions/auto-gplx"]}>
+      <ExtensionsAutoGplxRoute />
+    </MemoryRouter>,
+  );
+}
+
 describe("ExtensionsAutoGplxRoute", () => {
-  it("shows the app, the command that installs it and how to use it", () => {
-    const { origin } = window.location;
-
-    render(
-      <MemoryRouter initialEntries={["/extensions/auto-gplx"]}>
-        <ExtensionsAutoGplxRoute />
-      </MemoryRouter>,
+  beforeEach(() => {
+    // A person who prefers less motion: the tour is still, so nothing runs by itself.
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn().mockImplementation((query: string) => ({
+        addEventListener: vi.fn(),
+        matches: query.includes("prefers-reduced-motion"),
+        removeEventListener: vi.fn(),
+      })),
     );
+  });
 
-    expect(screen.getByRole("heading", { name: "Auto GPLX" })).toBeVisible();
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("says what the app does, and nothing more", () => {
+    renderPage();
 
     expect(
-      screen.getByRole("img", { name: /The Auto GPLX window/ }),
-    ).toHaveAttribute("src", "/assets/auto-gplx-overview.png");
+      screen.getByRole("heading", {
+        name: "Click, type and point on a schedule.",
+      }),
+    ).toBeVisible();
+    expect(
+      screen.getByText(/Auto GPLX moves the mouse to a spot you save/),
+    ).toBeVisible();
+    expect(screen.getByText(/press Esc to stop, from any app/)).toBeVisible();
+    // The page is the heading, the tour and the install: no buttons that lead down it, no guide.
+    expect(screen.queryByRole("link", { name: "Install" })).toBeNull();
+    expect(screen.queryByText(/How to use/)).toBeNull();
+    expect(screen.queryByText(/Your settings/)).toBeNull();
+    expect(screen.queryByText(/OCR|Screen Recording/)).toBeNull();
+  });
 
+  it("shows the tour of the app, with a tab for each of its tabs", () => {
+    renderPage();
+
+    expect(
+      screen.getByRole("tablist", { name: "Tabs of the app" }),
+    ).toBeVisible();
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
+      "Click",
+      "Keyboard",
+      "Pointer",
+    ]);
+    expect(screen.getByText("Simulation · loops")).toBeVisible();
+  });
+
+  it("gives the command that installs it on each system, from the site it is served from", () => {
+    const { origin } = window.location;
+
+    renderPage();
+
+    expect(screen.getByRole("heading", { name: "Install" })).toBeVisible();
+    expect(screen.getByText("macOS")).toBeVisible();
+    expect(screen.getByText("One command, in the Terminal")).toBeVisible();
     expect(
       screen.getByText(
         `curl -fsSL ${origin}/auto-gplx.sh | bash -s -- --url=${origin}`,
       ),
     ).toBeVisible();
+    expect(screen.getByText("Windows")).toBeVisible();
+    expect(screen.getByText("One command, in PowerShell")).toBeVisible();
+    expect(
+      screen.getByText(
+        `& ([scriptblock]::Create((irm ${origin}/auto-gplx-windows.ps1))) -Url ${origin}`,
+      ),
+    ).toBeVisible();
+  });
 
-    expect(screen.getByText(/Press Esc to stop/)).toBeVisible();
+  it("says in one line what each command needs", () => {
+    renderPage();
+
+    expect(screen.getByText(/xcode-select --install/)).toBeVisible();
     expect(
-      screen.getByText(/Count says how many times the key was pressed/),
+      screen.getByText(/winget installs Python 3\.10 or newer/),
     ).toBeVisible();
-    expect(
-      screen.getByText(/Count says how many times it has clicked/),
-    ).toBeVisible();
-    expect(
-      screen.getByText(/The steps cannot be moved, only added/),
-    ).toBeVisible();
-    expect(screen.getByText(/starts working as soon as you do/)).toBeVisible();
-    expect(
-      screen.getByText(/The Pointer tab works like the Keyboard tab/),
-    ).toBeVisible();
-    expect(
-      screen.getByRole("img", { name: /Click, Keyboard and Pointer tabs/ }),
-    ).toBeVisible();
-    expect(screen.queryByText(/OCR|Screen Recording/)).toBeNull();
   });
 
   it("leads back to the list of extensions", () => {
-    render(
-      <MemoryRouter initialEntries={["/extensions/auto-gplx"]}>
-        <ExtensionsAutoGplxRoute />
-      </MemoryRouter>,
-    );
+    renderPage();
 
     expect(screen.getByRole("link", { name: "Extensions" })).toHaveAttribute(
       "href",

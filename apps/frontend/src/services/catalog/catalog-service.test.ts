@@ -269,5 +269,8 @@ describe("installer URLs", () => {
     expect(catalogService.autoGplxInstallerUrl("https://hub.example")).toBe(
       "https://hub.example/auto-gplx.sh",
     );
+    expect(
+      catalogService.autoGplxWindowsInstallerUrl("https://hub.example"),
+    ).toBe("https://hub.example/auto-gplx-windows.ps1");
   });
 });
