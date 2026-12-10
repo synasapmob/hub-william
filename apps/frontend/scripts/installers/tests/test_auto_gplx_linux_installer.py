@@ -236,10 +236,12 @@ class LinuxInstallerTest(unittest.TestCase):
             source = (PUBLIC / "auto-gplx" / f"{module}.py").read_text()
 
             for imported in re.findall(r"^\s*(?:from|import) (\w+)", source, re.MULTILINE):  # also the ones loaded inside a function
-                if imported in shipped and imported != "windows_system":  # the one for the other system is not for this one
+                if imported in shipped and imported not in ("windows_system", "mac_system"):  # the ones for the other systems are not for this one
                     pending.append(imported)
 
         self.assertEqual(needed - installed, set())
+        self.assertNotIn("mac_system", installed)
+        self.assertNotIn("windows_system", installed)
 
     def test_the_python_packages_are_the_two_it_needs(self):
         requirements = (PUBLIC / "auto-gplx" / "requirements-linux.txt").read_text()

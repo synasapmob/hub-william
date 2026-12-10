@@ -1,11 +1,12 @@
-"""Auto GPLX for Linux and Windows: the window (Qt) over the same engine, parsers and saved state as the Mac app.
+"""Auto GPLX: the window (Qt), the same on macOS, Windows and Linux, over the same engine, parsers and saved state.
 
 What differs by system is the `system` the engine is given (what sends the keys and clicks and reads the keys held):
+  macOS                 mac_system.py       Quartz events, and the Accessibility permission
   Windows               windows_system.py   SendInput and GetAsyncKeyState
   Linux, Xorg session   linux_system.py     the X server (XTEST)
   Linux, Wayland        uinput_system.py    a virtual keyboard and mouse; the spot of a click is chosen on a clear layer over the screen
-Only the one that is used is imported. `auto-gplx --check` tells whether this machine lets it. The shortcuts are Alt with / . or ,
-where the Mac has Option.
+Only the one that is used is imported. `auto-gplx --check` tells whether this machine lets it. The shortcuts are Option with / . or ,
+on a Mac and Alt with them elsewhere.
 """
 import json
 import os
@@ -34,6 +35,7 @@ from key_sequence import (
 )
 
 WINDOWS = sys.platform == "win32"
+MAC = sys.platform == "darwin"
 
 APP_TITLE = "Auto GPLX"
 START_TEXT = "Start click"
@@ -50,11 +52,13 @@ SECTION_STYLE = "font-weight: bold; margin-top: 6px;"
 STEP_KEY_WIDTH, STEP_ENTRY_WIDTH, STEP_TIME_WIDTH, STEP_REMOVE_WIDTH, STEP_HANDLE_WIDTH, STEP_GAP = 84, 104, 84, 28, 28, 8
 DRAGGED_STYLE = "StepRow { background: rgba(47, 129, 247, 0.25); border-radius: 4px; }"  # the row that is being moved
 REFRESH_WIDTH = 104
+CAMERA_CHECK_MS = 500  # how often the camera is looked at, on a Mac, while the keys or the clicks run
+PERMISSION_CHECK_MS = 500  # how often a Mac is asked whether Accessibility is allowed yet
 STATE_SAVE_MS = 2000  # how often the app looks whether what it keeps for the next run has changed
 STOP_CHECK_MS = 100  # how often it looks whether the Esc watcher stopped the run
 CAPTURE_POLL_MS = 10
 CANCEL_STYLE = "QPushButton { background-color: #d93a2f; color: white; } QPushButton:disabled { background-color: #4a4a4a; color: #8a8a8a; }"
-SHORTCUT_NAMES = [name.replace("Opt+", "Alt+") for name, _key, _next in SHORTCUTS]  # the Mac's Option is Alt here
+SHORTCUT_NAMES = [name if MAC else name.replace("Opt+", "Alt+") for name, _key, _next in SHORTCUTS]  # the Mac's Option is Alt elsewhere
 
 
 def caption(text, width=None):
@@ -91,7 +95,10 @@ def row(*widgets, spacing=8):
 
 
 def input_mode():
-    """"win32", "x11" or "uinput": how the keys and clicks are sent on this machine."""
+    """"mac", "win32", "x11" or "uinput": how the keys and clicks are sent on this machine."""
+    if MAC:
+        return "mac"
+
     if WINDOWS:
         return "win32"
 
@@ -102,7 +109,7 @@ def input_mode():
 
 def session_notice(mode):
     """What the person should know about the session, or None."""
-    if mode == "win32":
+    if mode in ("mac", "win32"):
         return None
 
     from linux_system import session_warning
@@ -111,7 +118,9 @@ def session_notice(mode):
 
 
 def make_sounds(mode):
-    if mode == "win32":
+    if mode == "mac":
+        from mac_system import Sounds
+    elif mode == "win32":
         from windows_system import Sounds
     else:
         from linux_system import Sounds
@@ -119,8 +128,30 @@ def make_sounds(mode):
     return Sounds()
 
 
+def permitted(mode, prompt=False):
+    """Whether this system lets the app send keys and clicks to the other apps. Only a Mac asks the person for it (Accessibility); `prompt`:
+    and when it is not allowed, macOS explains and offers the settings."""
+    if mode != "mac":
+        return True
+
+    from mac_system import trusted
+
+    return trusted(prompt)
+
+
+def accessibility_text():
+    from mac_system import ACCESSIBILITY_TEXT
+
+    return ACCESSIBILITY_TEXT
+
+
 def make_system(mode, desktop, sounds, show_step):
     """The system of the engine for `mode`. Raises InputUnavailable, with what to do, when this machine does not let it."""
+    if mode == "mac":
+        from mac_system import MacSystem
+
+        return MacSystem(sounds=sounds, show_step=show_step)
+
     if mode == "win32":
         from windows_system import WindowsSystem
 
@@ -207,7 +238,13 @@ def run_check():
     """`auto-gplx --check`: what this machine lets the app do, in lines a person can read and send."""
     mode = input_mode()
 
-    if mode == "win32":
+    if mode == "mac":
+        from mac_system import check as mac_check
+
+        print("system: macOS; keys and clicks are sent as Quartz events")
+
+        lines = mac_check()
+    elif mode == "win32":
         from windows_system import check as windows_check
 
         print("system: Windows; keys and clicks are sent by SendInput")
@@ -422,6 +459,10 @@ class Window(QWidget):
         except InputUnavailable as error:
             self.problem = f"Cannot send keys and clicks: {error}."
             self.system = None
+
+        if self.problem is None and not permitted(self.mode, prompt=True):  # a Mac asks once; until it is allowed the window says so
+            self.problem = accessibility_text()
+
         self.position = None  # where the clicks of the Click tab go
         self.shortcut_positions = [None] * len(SHORTCUTS)  # where each shortcut clicks
         self.capturing = False
@@ -434,7 +475,10 @@ class Window(QWidget):
         self.click_sound_on = False
         self.count_on = False
         self.step_rows = []  # the list of steps, a row each
-        self.camera_kept = True  # the Mac app's Camera setting is not used here, but a state file carries it through
+        self.camera_kept = True  # the Camera setting (only a Mac has it; the state file carries it through on the other systems)
+        self.camera_was_on = False
+        self.camera_timer = QTimer(self)
+        self.permission_timer = QTimer(self)
         self.spoken = SpokenCount(SAY_EVERY)  # lives as long as the app: only a change of the Press number starts it again
         self.refresh_requested = threading.Event()  # set by Refresh while the keys run; the run starts over when it sees it
         self.state_file = state_path()
@@ -449,6 +493,12 @@ class Window(QWidget):
         self.refresh_start()
         self.refresh_keys_start()
         self.capture_timer.timeout.connect(self.poll_capture)
+        self.camera_timer.timeout.connect(self.poll_camera)
+        self.permission_timer.timeout.connect(self.poll_permission)
+
+        if self.problem and self.mode == "mac":
+            self.permission_timer.start(PERMISSION_CHECK_MS)
+
         self.every(STOP_CHECK_MS, self.check_stopped)
         self.every(STATE_SAVE_MS, self.save_state)
 
@@ -469,12 +519,12 @@ class Window(QWidget):
 
         warning = self.problem or session_notice(self.mode)
 
-        if warning:
-            note = QLabel(warning)
+        self.note = QLabel(warning or "")  # there when there is something to say; a Mac's goes when Accessibility is allowed
 
-            note.setWordWrap(True)
-            note.setStyleSheet("background: #fff3cd; color: #5c4600; border: 1px solid #e0c36a; border-radius: 4px; padding: 6px;")
-            layout.addWidget(note)
+        self.note.setWordWrap(True)
+        self.note.setStyleSheet("background: #fff3cd; color: #5c4600; border: 1px solid #e0c36a; border-radius: 4px; padding: 6px;")
+        self.note.setVisible(bool(warning))
+        layout.addWidget(self.note)
 
         self.tabs = QTabWidget()
 
@@ -505,6 +555,7 @@ class Window(QWidget):
         self.click_check = QCheckBox("Click")
         self.click_check.setToolTip("Sound on click")
         self.click_check.toggled.connect(lambda on: setattr(self, "click_sound_on", on))
+        self.camera_check = self.make_camera_check()  # the same setting on both tabs; only a Mac has it
         self.first_clicks_field = field(DEFAULT_FIRST_CLICKS, 44)
         self.first_clicks_field.setToolTip("Clicks made as soon as Start is pressed, before the timer begins")
         self.first_clicks_field.textChanged.connect(self.changed)
@@ -519,7 +570,7 @@ class Window(QWidget):
         grid.addWidget(QLabel("Click type"), 1, 0)
         grid.addLayout(row(*self.click_buttons, spacing=0), 1, 1)
         grid.addWidget(QLabel("Extensions"), 2, 0)
-        grid.addLayout(row(self.click_check, QLabel("First clicks"), self.first_clicks_field, spacing=12), 2, 1)
+        grid.addLayout(row(self.click_check, *([self.camera_check] if self.mode == "mac" else []), QLabel("First clicks"), self.first_clicks_field, spacing=12), 2, 1)
         grid.addWidget(self.save_button, 3, 0, 1, 2)
         grid.setVerticalSpacing(12)
 
@@ -621,6 +672,7 @@ class Window(QWidget):
         self.count_check.setIcon(self.style().standardIcon(QStyle.SP_MediaVolume))  # a speaker: it says the count aloud
         self.count_check.setToolTip("Say aloud how many times the right arrow has been pressed")
         self.count_check.toggled.connect(self.count_toggled)
+        self.keys_camera_check = self.make_camera_check()
 
         self.keys_button = QPushButton(START_KEYS_TEXT)
         self.keys_button.clicked.connect(self.start_keys_clicked)
@@ -635,7 +687,7 @@ class Window(QWidget):
         buttons.addWidget(self.keys_button, 1)
         buttons.addWidget(self.refresh_button)
         layout.addSpacing(6)
-        layout.addLayout(row(self.count_check))
+        layout.addLayout(row(self.count_check, *([self.keys_camera_check] if self.mode == "mac" else []), spacing=12))
         layout.addLayout(buttons)
         layout.addStretch(1)
 
@@ -656,6 +708,16 @@ class Window(QWidget):
         label.setFixedWidth(70)
 
         return label
+
+    def make_camera_check(self):
+        check = QCheckBox("Camera")
+
+        check.setIcon(self.style().standardIcon(QStyle.SP_MediaVolume))
+        check.setToolTip("Sound when the camera turns on")
+        check.setChecked(self.camera_kept)
+        check.toggled.connect(self.camera_toggled)
+
+        return check
 
     # ----- the spots
 
@@ -928,6 +990,12 @@ class Window(QWidget):
             self.save_button.setText(save_title(*position))
 
         self.camera_kept = as_bool(saved.get("camera"), True)
+
+        for check in (self.camera_check, self.keys_camera_check):
+            check.blockSignals(True)
+            check.setChecked(self.camera_kept)
+            check.blockSignals(False)
+
         self.press_delays_field.setText(valid(keyboard.get("press_delays"), DEFAULT_PRESS_DELAYS, parse_delays))
         self.then_delays_field.setText(valid(keyboard.get("then_delays"), DEFAULT_THEN_DELAYS, parse_delays))
 
@@ -964,6 +1032,83 @@ class Window(QWidget):
             return
 
         self.saved_text = text
+
+    def camera_toggled(self, on):
+        """Both tabs show the Camera setting, and it is one setting: the two boxes always agree."""
+        self.camera_kept = on
+
+        for check in (self.camera_check, self.keys_camera_check):
+            check.blockSignals(True)
+            check.setChecked(on)
+            check.blockSignals(False)
+
+        self.sync_camera_watch()
+
+    def sync_camera_watch(self):
+        """Looks at the camera only while the keys or the clicks run, and only when the Camera setting is on."""
+        watching = self.mode == "mac" and self.cancel is not None and self.camera_kept
+
+        if watching and not self.camera_timer.isActive():
+            self.camera_was_on = self.system.camera_in_use()
+
+            self.camera_timer.start(CAMERA_CHECK_MS)
+        elif not watching:
+            self.camera_timer.stop()
+
+    def poll_camera(self):
+        on = self.system.camera_in_use()
+
+        if on and not self.camera_was_on:
+            self.system.camera_sound()
+
+        self.camera_was_on = on
+
+    def show_problem(self, text):
+        self.problem = text
+
+        self.note.setText(text)
+        self.note.setVisible(bool(text))
+        self.refresh_start()
+        self.refresh_keys_start()
+        QTimer.singleShot(0, self.fit)
+
+    def poll_permission(self):
+        """A Mac: the window opens to its work the moment the person allows Accessibility."""
+        if permitted(self.mode):
+            self.permission_timer.stop()
+            self.show_problem(None)
+
+    def allowed(self):
+        """False when the permission was turned off while the app is open: macOS explains and offers the settings, and this window says so."""
+        if permitted(self.mode, prompt=True):
+            return True
+
+        self.show_problem(accessibility_text())
+        self.permission_timer.start(PERMISSION_CHECK_MS)
+
+        return False
+
+    def keep_awake(self, reason):
+        """A Mac slows down an app that is in the background: not while it presses keys or clicks."""
+        keep = getattr(self.system, "keep_awake", None)
+
+        if keep is not None:
+            keep(reason)
+
+    def let_sleep(self):
+        let = getattr(self.system, "let_sleep", None)
+
+        if let is not None:
+            let()
+
+    def step_aside(self):
+        """Out of the way of the keys, which go to the app that comes to the front."""
+        hide = getattr(self.system, "hide_app", None)
+
+        if hide is not None:
+            hide()
+        else:
+            self.showMinimized()
 
     def stop_speaking(self):
         if self.system is not None:
@@ -1063,6 +1208,11 @@ class Window(QWidget):
         self.open_window()
 
     def open_window(self):
+        show = getattr(self.system, "show_app", None)
+
+        if show is not None:
+            show()
+
         self.showNormal()
         self.raise_()
         self.activateWindow()
@@ -1105,7 +1255,7 @@ class Window(QWidget):
             self.begin()
 
     def begin(self):
-        if self.capturing or self.start_blocker() is not None:
+        if self.capturing or self.start_blocker() is not None or not self.allowed():
             return
 
         mode = self.mode_control.currentIndex()
@@ -1116,6 +1266,8 @@ class Window(QWidget):
         self.update_desktop()
         self.set_inputs_enabled(False)
         self.cancel = cancel = threading.Event()
+        self.keep_awake("Auto clicking")
+        self.sync_camera_watch()
         self.start_button.setText(CANCEL_TEXT)
         self.start_button.setStyleSheet(CANCEL_STYLE)
         self.start_button.setEnabled(True)
@@ -1155,7 +1307,7 @@ class Window(QWidget):
             self.begin_keys()
 
     def begin_keys(self):
-        if self.capturing or self.keys_blocker() is not None:
+        if self.capturing or self.keys_blocker() is not None or not self.allowed():
             return
 
         steps = self.current_steps()
@@ -1170,12 +1322,14 @@ class Window(QWidget):
 
         self.cancel = cancel = threading.Event()
         self.window_hidden = True
+        self.keep_awake("Pressing keys")
+        self.sync_camera_watch()
 
         self.keys_button.setText(CANCEL_TEXT)
         self.keys_button.setStyleSheet(CANCEL_STYLE)
         self.keys_button.setEnabled(True)
         self.keys_button.setToolTip("")
-        self.showMinimized()  # the keys go to the app that comes to the front, not to this one
+        self.step_aside()  # the keys go to the app that comes to the front, not to this one
 
         keys = KeysEngine(self.system, cycle, list(self.shortcut_positions), phases, self.spoken, self.refresh_requested, lambda: self.count_on)
 
@@ -1198,6 +1352,8 @@ class Window(QWidget):
             self.cancel = None
 
         self.stop_speaking()
+        self.let_sleep()
+        self.sync_camera_watch()
         self.save_state()
         self.start_button.setText(START_TEXT)
         self.start_button.setStyleSheet("")

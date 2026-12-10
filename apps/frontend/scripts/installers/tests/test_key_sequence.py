@@ -439,29 +439,30 @@ class SayEveryTest(unittest.TestCase):
 
 
 class NoShadowingTest(unittest.TestCase):
-    """autogplx.py imports names from its own modules and defines many of its own: one must never hide the other."""
+    """The windows and systems import names from their own modules and define many of their own: one must never hide the other."""
 
-    def test_nothing_defined_in_autogplx_hides_a_name_it_imports(self):
+    def test_nothing_defined_in_a_module_hides_a_name_it_imports(self):
         import ast
 
-        tree = ast.parse((SOURCE / "autogplx.py").read_text(encoding="utf-8"))
-        imported, defined = {}, {}
+        for name in ("qt_app.py", "mac_system.py"):
+            tree = ast.parse((SOURCE / name).read_text(encoding="utf-8"))
+            imported, defined = {}, {}
 
-        for node in tree.body:
-            if isinstance(node, ast.ImportFrom):
-                for alias in node.names:
-                    imported[alias.asname or alias.name] = node.module
-            elif isinstance(node, (ast.FunctionDef, ast.ClassDef)):
-                defined[node.name] = node.lineno
-            elif isinstance(node, ast.Assign):
-                for target in node.targets:
-                    for name in ast.walk(target):
-                        if isinstance(name, ast.Name):
-                            defined[name.id] = node.lineno
+            for node in tree.body:
+                if isinstance(node, ast.ImportFrom):
+                    for alias in node.names:
+                        imported[alias.asname or alias.name] = node.module
+                elif isinstance(node, (ast.FunctionDef, ast.ClassDef)):
+                    defined[node.name] = node.lineno
+                elif isinstance(node, ast.Assign):
+                    for target in node.targets:
+                        for part in ast.walk(target):
+                            if isinstance(part, ast.Name):
+                                defined[part.id] = node.lineno
 
-        hidden = {name: (imported[name], defined[name]) for name in imported if name in defined}
+            hidden = {item: (imported[item], defined[item]) for item in imported if item in defined}
 
-        self.assertEqual(hidden, {}, "defined again in autogplx.py, so the import is not what runs: {name: (module, line)}")
+            self.assertEqual(hidden, {}, f"defined again in {name}, so the import is not what runs: {{name: (module, line)}}")
 
 
 class ParseClockTest(unittest.TestCase):

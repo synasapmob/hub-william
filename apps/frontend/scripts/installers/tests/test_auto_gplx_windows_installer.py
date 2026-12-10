@@ -127,12 +127,13 @@ class ScriptTest(unittest.TestCase):
             needed.add(module)
 
             for imported in re.findall(r"^\s*(?:from|import) (\w+)", (PUBLIC / "auto-gplx" / f"{module}.py").read_text(), re.MULTILINE):
-                if imported in shipped and imported not in ("linux_system", "uinput_system"):  # the ones for the other systems
+                if imported in shipped and imported not in ("linux_system", "uinput_system", "mac_system"):  # the ones for the other systems
                     pending.append(imported)
 
         self.assertEqual(needed - installed, set())
         self.assertNotIn("linux_system", installed)
         self.assertNotIn("uinput_system", installed)
+        self.assertNotIn("mac_system", installed)
 
     def test_the_windows_modules_do_not_import_what_only_linux_has(self):
         for name in ("windows_system", "qt_app", "engine", "key_sequence", "click_timing", "click_sound", "app_state"):

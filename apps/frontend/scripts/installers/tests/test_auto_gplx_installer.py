@@ -88,7 +88,7 @@ class AutoGplxInstallerTest(unittest.TestCase):
         result = self.run_installer("--url=https://example.test/", curl_status=22)
 
         self.assertEqual(result.returncode, 1)
-        self.assertIn("Could not download https://example.test/auto-gplx/autogplx.py", result.stderr)
+        self.assertIn("Could not download https://example.test/auto-gplx/qt_app.py", result.stderr)
         self.assertFalse(self.apps.exists())
 
     def test_every_downloaded_file_is_published(self):
@@ -100,6 +100,46 @@ class AutoGplxInstallerTest(unittest.TestCase):
         for name in listed.group(1).split():
             self.assertTrue((PUBLIC / "auto-gplx" / name).is_file(), f"{name} is downloaded but not published")
 
+    def test_every_module_the_app_imports_from_its_folder_is_downloaded_and_none_of_the_other_systems(self):
+        script = INSTALLER.read_text()
+        downloaded = {name[:-3] for name in re.search(r"for file in ([^;]+); do", script).group(1).split() if name.endswith(".py")}
+        shipped = {path.stem for path in (PUBLIC / "auto-gplx").glob("*.py")}
+        others = ("linux_system", "uinput_system", "windows_system")  # the ones for the other systems
+        pending = ["qt_app"]
+        needed = set()
+
+        while pending:
+            module = pending.pop()
+
+            if module in needed:
+                continue
+
+            needed.add(module)
+
+            for imported in re.findall(r"^\s*(?:from|import) (\w+)", (PUBLIC / "auto-gplx" / f"{module}.py").read_text(), re.MULTILINE):
+                if imported in shipped and imported not in others:
+                    pending.append(imported)
+
+        self.assertEqual(needed - downloaded, set())
+        self.assertEqual(downloaded & set(others), set())
+
+    def test_the_python_packages_are_those_of_a_qt_window_over_quartz(self):
+        requirements = (PUBLIC / "auto-gplx" / "requirements-mac.txt").read_text()
+
+        self.assertIn("PySide6-Essentials", requirements)
+        self.assertIn("pyobjc-framework-Quartz", requirements)
+        self.assertIn("pyobjc-framework-ApplicationServices", requirements)
+        self.assertNotIn("Vision", requirements)  # nothing reads the screen any more
+
+    def test_the_app_is_cut_down_to_the_parts_of_qt_it_uses_before_it_is_signed(self):
+        script = INSTALLER.read_text()
+
+        self.assertIn("prune_qt", script)
+        self.assertLess(script.index('prune_qt "$BUILT_APP"'), script.index("codesign --force --sign"))
+
+        for kept in ("QtCore", "QtGui", "QtWidgets", "QtDBus"):  # QtGui loads QtDBus: without it the window does not open
+            self.assertIn(kept, script)
+
     def test_published_setup_builds_the_app_the_installer_installs(self):
         script = INSTALLER.read_text()
         setup = (PUBLIC / "auto-gplx" / "setup.py").read_text()
@@ -108,7 +148,7 @@ class AutoGplxInstallerTest(unittest.TestCase):
 
         self.assertIn(f'name="{app_name}"', setup)
         self.assertIn(f'"CFBundleIdentifier": "{identifier}"', setup)
-        self.assertIn('app=["autogplx.py"]', setup)
+        self.assertIn('app=["qt_app.py"]', setup)
 
     def test_script_never_asks_for_administrator_rights(self):
         self.assertNotIn("sudo", INSTALLER.read_text())
