@@ -38,6 +38,12 @@ export const meta: Route.MetaFunction = () => {
     },
     { charSet: "utf-8" },
 
+    // Proves to ChatGPT Business that this site belongs to our business profile
+    {
+      name: "business-profile-verification",
+      content: "lVVYUN7ZHhhKmibcYnvijq9HlOd-e_ius4J8qmzroJI",
+    },
+
     // Open Graph / Facebook / Slack / Discord
     { property: "og:type", content: "website" },
     { property: "og:title", content: title },
