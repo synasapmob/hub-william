@@ -15,8 +15,8 @@ import threading
 import time
 import traceback
 
-from PySide6.QtCore import QCoreApplication, QEvent, QPoint, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QGuiApplication, QPainter, QPalette
+from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QPointF, QRectF, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QGuiApplication, QIcon, QPainter, QPainterPath, QPalette, QPixmap
 from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton,
     QStyle, QTabWidget, QVBoxLayout, QWidget,
@@ -48,7 +48,11 @@ WIDTH = 460
 DELAYS_FIELD_WIDTH = 150
 SHORTCUT_NAME_WIDTH, SPOT_CHIP_WIDTH, SPOT_ARROW_WIDTH, COORDINATE_WIDTH = 44, 196, 34, 72
 SPOT_WARNING_STYLE = "color: #f59e0b; font-size: 11px;"
-SECTION_STYLE = "font-weight: bold; margin-top: 6px;"
+SECTION_STYLE = "font-weight: bold;"
+MARGIN_TOP, MARGIN_SIDE, MARGIN_BOTTOM = 28, 24, 22  # between the window and what is in it
+SECTION_GAP = 18  # between the sections of a tab (Steps, Click spots, Delays)
+BLOCK_GAP = 26  # the least space between the form of a tab and its buttons; a taller window gives them more
+ICON_SIZE = 56
 STEP_KEY_WIDTH, STEP_ENTRY_WIDTH, STEP_TIME_WIDTH, STEP_REMOVE_WIDTH, STEP_HANDLE_WIDTH, STEP_GAP = 84, 104, 84, 28, 28, 8
 DRAGGED_STYLE = "StepRow { background: rgba(47, 129, 247, 0.25); border-radius: 4px; }"  # the row that is being moved
 REFRESH_WIDTH = 104
@@ -165,6 +169,47 @@ def make_system(mode, desktop, sounds, show_step):
     from linux_system import X11System
 
     return X11System(sounds=sounds, show_step=show_step)
+
+
+def app_icon(size):
+    """The icon of the app: a pointer on a blue square with round corners, drawn here (there is no picture file to ship)."""
+    scale = 2  # drawn twice as large and told so, so it is sharp on a screen of twice the pixels
+    pixmap = QPixmap(size * scale, size * scale)
+
+    pixmap.setDevicePixelRatio(scale)
+    pixmap.fill(Qt.transparent)
+
+    painter = QPainter(pixmap)
+
+    painter.setRenderHint(QPainter.Antialiasing)
+
+    square = QPainterPath()
+
+    square.addRoundedRect(QRectF(0, 0, size, size), size * 0.22, size * 0.22)
+    painter.fillPath(square, QColor("#2f81f7"))
+
+    pointer = QPainterPath()
+    points = [(0.30, 0.17), (0.30, 0.79), (0.45, 0.65), (0.55, 0.85), (0.65, 0.80), (0.55, 0.61), (0.75, 0.61)]
+
+    pointer.moveTo(QPointF(points[0][0] * size, points[0][1] * size))
+
+    for x, y in points[1:]:
+        pointer.lineTo(QPointF(x * size, y * size))
+
+    pointer.closeSubpath()
+    painter.fillPath(pointer, QColor("white"))
+    painter.end()
+
+    return pixmap
+
+
+def app_icons():
+    icon = QIcon()
+
+    for size in (16, 32, 64, 128, 256, 512):
+        icon.addPixmap(app_icon(size))
+
+    return icon
 
 
 def dark_palette():
@@ -444,6 +489,33 @@ class StepRow(QWidget):
         self.handle.setEnabled(enabled and several)
 
 
+class Tabs(QTabWidget):
+    """The tabs, as tall as the tab in view wants: a QTabWidget is as tall as the tallest of its tabs, and the short one would be left with a gap."""
+
+    def current_height(self, base, hint):
+        heights = [hint(self.widget(index)).height() for index in range(self.count())]
+        current = self.currentWidget()
+
+        if current is None or not heights:
+            return base.height()
+
+        return base.height() - max(heights) + hint(current).height()
+
+    def sizeHint(self):
+        size = super().sizeHint()
+
+        size.setHeight(self.current_height(size, lambda page: page.sizeHint()))
+
+        return size
+
+    def minimumSizeHint(self):
+        size = super().minimumSizeHint()
+
+        size.setHeight(self.current_height(size, lambda page: page.minimumSizeHint()))
+
+        return size
+
+
 class Window(QWidget):
     def __init__(self, sounds=None, mode=None):
         super().__init__()
@@ -512,11 +584,23 @@ class Window(QWidget):
     # ----- the window
 
     def build(self):
+        """Three blocks, spread over the height of the window: the header (the icon, the name and, centred, the tabs), the tab (its form, and at
+        the foot its buttons) and, between them, whatever space the window has to give."""
         layout = QVBoxLayout(self)
-        title = QLabel(APP_TITLE)
 
-        title.setStyleSheet("font-size: 22px; font-weight: bold;")
-        layout.addWidget(title)
+        layout.setContentsMargins(MARGIN_SIDE, MARGIN_TOP, MARGIN_SIDE, MARGIN_BOTTOM)
+        layout.setSpacing(6)
+
+        self.icon_label = QLabel()
+        self.icon_label.setPixmap(app_icon(ICON_SIZE))
+        self.icon_label.setAlignment(Qt.AlignHCenter)
+        self.title = QLabel(APP_TITLE)
+
+        self.title.setAlignment(Qt.AlignHCenter)
+        self.title.setStyleSheet("font-size: 22px; font-weight: bold;")
+        layout.addWidget(self.icon_label)
+        layout.addWidget(self.title)
+        layout.addSpacing(14)
 
         warning = self.problem or session_notice(self.mode)
 
@@ -527,12 +611,13 @@ class Window(QWidget):
         self.note.setVisible(bool(warning))
         layout.addWidget(self.note)
 
-        self.tabs = QTabWidget()
+        self.tabs = Tabs()
 
+        self.tabs.setStyleSheet("QTabWidget::tab-bar { alignment: center; }")  # the tabs are under the name, in the middle
         self.tabs.addTab(self.build_click_tab(), "Click")
         self.tabs.addTab(self.build_keys_tab(), "Keyboard")
         self.tabs.currentChanged.connect(lambda *_: QTimer.singleShot(0, self.fit))  # the list of steps may be longer than the Click tab is
-        layout.addWidget(self.tabs)
+        layout.addWidget(self.tabs, 1)
 
     def build_click_tab(self):
         page = QWidget()
@@ -554,6 +639,7 @@ class Window(QWidget):
         self.click_buttons[0].setChecked(True)
 
         self.click_check = QCheckBox("Click")
+        self.click_check.setIcon(self.style().standardIcon(QStyle.SP_MediaVolume))  # a speaker, as Count and Camera have
         self.click_check.setToolTip("Sound on click")
         self.click_check.toggled.connect(lambda on: setattr(self, "click_sound_on", on))
         self.camera_check = self.make_camera_check()  # the same setting on both tabs; only a Mac has it
@@ -572,14 +658,15 @@ class Window(QWidget):
         grid.addLayout(row(*self.click_buttons, spacing=0), 1, 1)
         grid.addWidget(QLabel("Extensions"), 2, 0)
         grid.addLayout(row(self.click_check, *([self.camera_check] if self.mode == "mac" else []), QLabel("First clicks"), self.first_clicks_field, spacing=12), 2, 1)
-        grid.addWidget(self.save_button, 3, 0, 1, 2)
         grid.setVerticalSpacing(12)
 
         layout = QVBoxLayout(page)
 
         layout.addLayout(grid)
+        layout.addSpacing(BLOCK_GAP)
+        layout.addStretch(1)  # a taller window gives its space to this gap: the buttons stay at the foot
+        layout.addWidget(self.save_button)
         layout.addWidget(self.start_button)
-        layout.addStretch(1)
 
         return page
 
@@ -610,6 +697,7 @@ class Window(QWidget):
         self.spot_popover.moved.connect(self.spot_moved)
         self.spot_popover.picking.connect(self.begin_capture)
 
+        layout.addSpacing(SECTION_GAP)
         layout.addWidget(self.section("Click spots"))
 
         for index, name in enumerate(SHORTCUT_NAMES):
@@ -664,6 +752,7 @@ class Window(QWidget):
         for edit in (self.press_delays_field, self.then_delays_field):
             edit.textChanged.connect(self.changed)
 
+        layout.addSpacing(SECTION_GAP)
         layout.addWidget(self.section("Delays"))
         layout.addLayout(row(self.name_label("Press:"), self.press_delays_field))
         layout.addLayout(row(self.name_label("Navigate:"), self.then_delays_field))
@@ -687,10 +776,11 @@ class Window(QWidget):
         buttons.setSpacing(12)
         buttons.addWidget(self.keys_button, 1)
         buttons.addWidget(self.refresh_button)
-        layout.addSpacing(6)
+        layout.addSpacing(SECTION_GAP)
         layout.addLayout(row(self.count_check, *([self.keys_camera_check] if self.mode == "mac" else []), spacing=12))
+        layout.addSpacing(BLOCK_GAP)
+        layout.addStretch(1)  # a taller window gives its space to this gap: the buttons stay at the foot
         layout.addLayout(buttons)
-        layout.addStretch(1)
 
         self.set_rows(DEFAULT_ROWS)
 
@@ -835,6 +925,8 @@ class Window(QWidget):
 
     def fit(self):
         """Make the window the size its content wants, the layouts (those of the tabs not in view too) being told to count again first."""
+        self.tabs.updateGeometry()
+
         for index in range(self.tabs.count()):
             self.tabs.widget(index).layout().invalidate()
 
@@ -1379,6 +1471,7 @@ def main():
     app.setApplicationName(APP_TITLE)
 
     apply_theme(app)
+    app.setWindowIcon(app_icons())
 
     try:
         window = Window(make_sounds(input_mode()))

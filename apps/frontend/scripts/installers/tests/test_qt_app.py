@@ -726,6 +726,119 @@ class WindowTest(unittest.TestCase):
 
         self.assertTrue(window.keys_button.isEnabled())
 
+    # ----- the layout of the window: a header, a form and its buttons, spread over the height
+
+    def centre_of(self, window, widget):
+        """The middle of `widget` across the window, in pixels from the window's left edge."""
+        return widget.mapTo(window, widget.rect().center()).x()
+
+    def top_of(self, window, widget):
+        return widget.mapTo(window, widget.rect().topLeft()).y()
+
+    def bottom_of(self, window, widget):
+        return widget.mapTo(window, widget.rect().bottomLeft()).y()
+
+    def test_the_icon_is_over_the_name_and_both_are_in_the_middle_with_the_tabs_under_them(self):
+        window = self.window
+
+        self.pump(0.3)
+
+        middle = window.width() // 2
+
+        self.assertFalse(window.icon_label.pixmap().isNull())
+        self.assertLess(self.bottom_of(window, window.icon_label), self.top_of(window, window.title))
+        self.assertLess(self.bottom_of(window, window.title), self.top_of(window, window.tabs.tabBar()))
+        self.assertAlmostEqual(self.centre_of(window, window.icon_label), middle, delta=3)
+        self.assertAlmostEqual(self.centre_of(window, window.title), middle, delta=3)
+        self.assertAlmostEqual(self.centre_of(window, window.tabs.tabBar()), middle, delta=4)
+
+    def test_the_buttons_are_at_the_foot_of_each_tab_and_the_form_keeps_its_distance_from_them(self):
+        window = self.window
+
+        self.pump(0.3)
+
+        # the Click tab: the form, then Save position and Start click under it
+        form = self.bottom_of(window, window.click_check)
+
+        self.assertGreaterEqual(self.top_of(window, window.save_button) - form, self.module.BLOCK_GAP - 2)
+        self.assertLess(self.bottom_of(window, window.save_button), self.top_of(window, window.start_button))
+        self.assertLessEqual(window.height() - self.bottom_of(window, window.start_button), self.module.MARGIN_BOTTOM + self.module.MARGIN_SIDE + 8)
+
+        window.tabs.setCurrentIndex(1)
+        self.pump(0.4)
+
+        self.assertGreaterEqual(self.top_of(window, window.keys_button) - self.bottom_of(window, window.count_check), self.module.BLOCK_GAP - 2)
+        self.assertLessEqual(window.height() - self.bottom_of(window, window.keys_button), self.module.MARGIN_BOTTOM + self.module.MARGIN_SIDE + 8)
+
+    def test_a_taller_window_gives_its_space_between_the_form_and_the_buttons(self):
+        window = self.window
+
+        window.tabs.setCurrentIndex(1)
+        self.pump(0.4)
+
+        header = self.top_of(window, window.title)
+        steps = self.top_of(window, window.step_rows[0])
+        buttons = self.top_of(window, window.keys_button)
+        height = window.height()
+
+        window.resize(window.width(), height + 120)
+        self.pump(0.4)
+
+        self.assertEqual(self.top_of(window, window.title), header)  # the header and the form stay where they were
+        self.assertEqual(self.top_of(window, window.step_rows[0]), steps)
+        self.assertAlmostEqual(self.top_of(window, window.keys_button), buttons + 120, delta=3)  # the buttons stay at the foot
+
+    def test_the_sections_of_the_keyboard_tab_are_a_section_gap_apart_and_not_one_lump(self):
+        window = self.window
+
+        window.tabs.setCurrentIndex(1)
+        self.pump(0.4)
+
+        spots_heading = [label for label in window.findChildren(self.module.QLabel) if label.text() == "Click spots"][0]
+        delays_heading = [label for label in window.findChildren(self.module.QLabel) if label.text() == "Delays"][0]
+
+        self.assertGreaterEqual(self.top_of(window, spots_heading) - self.bottom_of(window, window.add_button), self.module.SECTION_GAP)
+        self.assertGreaterEqual(self.top_of(window, delays_heading) - self.bottom_of(window, window.spot_chips[-1]), self.module.SECTION_GAP)
+
+    def test_each_tab_is_as_tall_as_it_wants_and_the_short_one_has_no_gap_left_at_the_foot(self):
+        window = self.window
+
+        self.pump(0.3)
+
+        click_height = window.height()
+        click_hints = (window.tabs.sizeHint().height(), window.tabs.minimumSizeHint().height())
+
+        window.tabs.setCurrentIndex(1)
+        self.pump(0.4)
+
+        keys_height = window.height()
+        keys_hints = (window.tabs.sizeHint().height(), window.tabs.minimumSizeHint().height())
+
+        self.assertGreater(keys_hints[0], click_hints[0])  # what the tabs ask for is what the tab in view needs: both the size they like...
+        self.assertGreater(keys_hints[1], click_hints[1])  # ...and the least they can have
+        self.assertGreater(keys_height, click_height)
+        self.assertGreaterEqual(keys_height, window.sizeHint().height() - 2)
+
+        window.tabs.setCurrentIndex(0)
+        self.pump(0.4)
+
+        self.assertEqual(window.height(), click_height)  # and back to the height of the short one
+
+    def test_the_icon_is_drawn_in_every_size_it_is_asked_for(self):
+        icon = self.module.app_icons()
+
+        self.assertFalse(icon.isNull())
+        self.assertGreaterEqual(len(icon.availableSizes()), 4)
+
+        pixmap = self.module.app_icon(56)
+
+        self.assertEqual(pixmap.deviceIndependentSize().width(), 56)
+        self.assertEqual(pixmap.toImage().pixelColor(pixmap.width() // 2, 4).alpha(), 255)  # the square is there...
+        self.assertEqual(pixmap.toImage().pixelColor(0, 0).alpha(), 0)  # ...and its corners are round
+
+    def test_the_click_box_has_the_icon_of_a_speaker_like_count_and_camera(self):
+        self.assertFalse(self.window.click_check.icon().isNull())
+
     # ----- moving a step by its grip
 
     def grip_to(self, window, step_row, y, release=True):
