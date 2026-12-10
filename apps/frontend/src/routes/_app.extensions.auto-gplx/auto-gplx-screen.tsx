@@ -1,18 +1,21 @@
 import { cn } from "@/utils/utils.class-names";
 
 import type { Scene } from "./auto-gplx-scene";
-import { Reveal } from "./auto-gplx-window";
 import {
   ACTION_ROLES,
   formatElapsed,
-  keyId,
-  PAD_IDS,
-  type PadId,
+  OPTIONS,
+  type OptionNumber,
   type SimTab,
 } from "./auto-gplx-timeline";
 
-/** Where each position of the Pointer tab is on the screen: a row on the middle line of the white card. */
-const PAD_LEFT: Record<PadId, string> = { A: "25%", B: "50%", C: "75%" };
+/** The answers of the question on the screen: the Pointer tab clicks the one that begins with the number of a step. */
+const ANSWERS: Record<OptionNumber, string> = {
+  1: "1- This one",
+  2: "2- Another answer",
+  3: "3- A third answer",
+  4: "4- The last one",
+};
 
 const ACTION_BORDER = {
   Done: "border-green-300",
@@ -47,7 +50,7 @@ function statsOf(scene: Scene, tab: SimTab) {
   }
 
   return [
-    [tab === "keyboard" ? "Key presses" : "Clicks", scene.stats.n],
+    ["Clicks", scene.stats.n],
     ["Arrows", scene.stats.r],
     ["Actions", scene.stats.a],
   ] as const;
@@ -81,41 +84,30 @@ function ActionTargets({ scene }: { scene: Scene }) {
   ));
 }
 
-/** The shortcut of each step, with the number of times its key was pressed. */
-function ShortcutBadges({ scene }: { scene: Scene }) {
+/** The question on the screen, with its answers wherever it puts them: each says how many times it was clicked. */
+function Answers({ scene }: { scene: Scene }) {
   return (
-    <div className="absolute inset-x-2.5 top-[14%] bottom-[22%] grid place-content-center">
-      <div aria-hidden="true">
-        {[0, 1, 2].map((row) => {
-          const label = scene.fields[`key-${row}`];
-          const lit = scene.lit.includes(keyId(label));
-          const count = scene.counts[`row-${row}`] ?? 0;
+    <div className="absolute inset-x-8 top-[18%] bottom-[26%] flex flex-col justify-center gap-2">
+      {OPTIONS.map((option) => (
+        <div
+          key={option}
+          data-sim={`ans-${option}`}
+          className={cn(
+            "flex items-center justify-between rounded-lg border-2 border-slate-300 bg-white px-3 py-1.5 text-[13px] font-semibold text-slate-700 shadow-[0_4px_12px_rgba(30,41,59,0.12)] transition-[box-shadow,border-color] duration-150",
+            scene.hit.includes(`ans-${option}`) && LANDED,
+          )}
+        >
+          {ANSWERS[option]}
 
-          return (
-            <Reveal key={row} shown={row < scene.rows}>
-              <div className="flex w-36 items-center justify-between py-1.5">
-                <span
-                  key={`key-${label}`}
-                  className={cn(
-                    "animate-in grid h-8 min-w-12 place-items-center rounded-lg border border-b-[3px] border-slate-300 bg-linear-to-b from-white to-slate-100 px-3 font-mono text-sm font-bold text-slate-700 transition-colors duration-100 fade-in",
-                    lit &&
-                      "translate-y-px border-b border-[#0062cc] bg-[#007bff] bg-none text-white",
-                  )}
-                >
-                  {label}
-                </span>
-
-                <span
-                  key={`count-${count}`}
-                  className="animate-in font-mono text-2xl font-bold text-slate-900 tabular-nums duration-200 zoom-in-75"
-                >
-                  {count}
-                </span>
-              </div>
-            </Reveal>
-          );
-        })}
-      </div>
+          <small className="text-[11px] font-semibold text-[#8b93a1]">
+            clicked{" "}
+            <b className="font-bold text-slate-900">
+              {scene.counts[`ans-${option}`] ?? 0}
+            </b>
+            ×
+          </small>
+        </div>
+      ))}
     </div>
   );
 }
@@ -152,34 +144,7 @@ export default function AutoGplxScreen({ scene, tab }: AutoGplxScreenProps) {
         </div>
       ) : null}
 
-      {tab === "keyboard" ? <ShortcutBadges scene={scene} /> : null}
-
-      {tab === "pointer"
-        ? PAD_IDS.map((pad, index) => (
-            <div
-              key={pad}
-              data-sim={`pad-${pad}`}
-              style={{ left: PAD_LEFT[pad], top: "46%" }}
-              className={cn(
-                "absolute grid h-17.5 w-24 place-items-center rounded-xl border-2 border-slate-400 bg-white text-center font-bold text-slate-700 shadow-[0_4px_12px_rgba(30,41,59,0.12)] transition-[box-shadow,border-color,opacity,scale] duration-500 -translate-1/2 motion-reduce:transition-none",
-                // A step that + Add made fades in with its position.
-                index < scene.rows
-                  ? "scale-100 opacity-100"
-                  : "scale-90 opacity-0",
-                scene.hit.includes(`pad-${pad}`) && LANDED,
-              )}
-            >
-              <div>
-                <small className="block text-[11px] font-semibold text-[#8b93a1]">
-                  Position {pad}
-                </small>
-                <b className="block text-xl leading-none text-slate-900">
-                  {scene.counts[`pad-${pad}`] ?? 0}
-                </b>
-              </div>
-            </div>
-          ))
-        : null}
+      {tab === "pointer" ? <Answers scene={scene} /> : null}
 
       {tab === "click" ? null : <ActionTargets scene={scene} />}
 

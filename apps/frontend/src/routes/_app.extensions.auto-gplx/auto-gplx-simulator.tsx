@@ -13,7 +13,6 @@ const FRAME_SECONDS = 1 / 30;
 
 const TAB_NAMES: Record<SimTab, string> = {
   click: "Click",
-  keyboard: "Keyboard",
   pointer: "Pointer",
 };
 

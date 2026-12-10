@@ -65,7 +65,6 @@ describe("AutoGplxSimulator", () => {
         .map((tab) => [tab.textContent, tab.getAttribute("aria-selected")]),
     ).toEqual([
       ["Click", "true"],
-      ["Keyboard", "false"],
       ["Pointer", "false"],
     ]);
     expect(screen.getByText("Simulation · loops")).toBeVisible();
@@ -117,23 +116,20 @@ describe("AutoGplxSimulator", () => {
     render(<AutoGplxSimulator />);
 
     play(10);
-    pressTab(/Keyboard/);
+    pressTab(/Pointer/);
 
-    expect(screen.getByRole("tab", { name: /Keyboard/ })).toHaveAttribute(
+    expect(screen.getByRole("tab", { name: /Pointer/ })).toHaveAttribute(
       "aria-selected",
       "true",
     );
-    expect(screen.getByText("Key presses")).toBeVisible();
-    // Two steps, as in a first run: the third comes with + Add.
-    expect(screen.getByText("1", { selector: "span" })).toBeVisible();
-
-    pressTab(/Pointer/);
-
-    expect(screen.getByText("Position A")).toBeVisible();
-    expect(screen.getByText("Position C")).toBeVisible();
+    // The question on the screen has its four answers, whichever of them the steps click.
+    expect(screen.getByText("1- This one")).toBeVisible();
+    expect(screen.getByText("4- The last one")).toBeVisible();
+    expect(screen.getByText("Option ↻")).toBeVisible();
+    expect(screen.queryByText(/Position A|Keyboard/)).toBeNull();
   });
 
-  it.each(["click", "keyboard", "pointer"] as const)(
+  it.each(["click", "pointer"] as const)(
     "plays the whole tour of the %s tab without React saying anything is wrong",
     (name) => {
       const error = vi.spyOn(console, "error").mockImplementation(() => {});

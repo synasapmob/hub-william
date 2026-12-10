@@ -21,6 +21,8 @@ const FOCUS = "bg-blue-50 bg-none outline-2 -outline-offset-1 outline-blue-500";
 const PRESSED = "translate-y-px brightness-90";
 const SILVER = "text-[#8b93a1]";
 const ORANGE = "text-[#ea6a00]";
+/** The Option, the Action and the Times of a step. */
+const STEP_COLUMNS = "grid-cols-[62px_80px_1fr]";
 
 interface WindowProps {
   scene: Scene;
@@ -68,7 +70,7 @@ function CheckBox({ checked, label }: { checked?: boolean; label: string }) {
 function Extensions({
   count,
 }: {
-  /** The Keyboard and Pointer tabs have Count, and the Click tab the sound of its clicks. */
+  /** The Pointer tab has Count, and the Click tab the sound of its clicks. */
   count: boolean;
 }) {
   return (
@@ -304,75 +306,40 @@ function ClickPane({ scene }: { scene: Scene }) {
   );
 }
 
-function StepsPane({
-  scene,
-  tab,
-}: {
-  scene: Scene;
-  tab: "keyboard" | "pointer";
-}) {
-  const keyboard = tab === "keyboard";
-  const columns = keyboard
-    ? "grid-cols-[62px_80px_1fr]"
-    : "grid-cols-[30px_62px_1fr_74px]";
-
+function StepsPane({ scene }: { scene: Scene }) {
   return (
     <>
-      <Heading>{keyboard ? "Steps" : "Pointers"}</Heading>
+      <Heading>Pointers</Heading>
 
-      <div className={cn("grid gap-1.5 text-[10.5px]", columns, SILVER)}>
-        {keyboard ? (
-          <>
-            <span>Shortcut ↻</span>
-            <span>Action</span>
-            <span>Times</span>
-          </>
-        ) : (
-          <>
-            <span>Step ↻</span>
-            <span>Action</span>
-            <span>Position</span>
-            <span>Times</span>
-          </>
-        )}
+      <div className={cn("grid gap-1.5 text-[10.5px]", STEP_COLUMNS, SILVER)}>
+        <span>Option ↻</span>
+        <span>Action</span>
+        <span>Times</span>
       </div>
 
       <div>
-        {[0, 1, 2].map((row) => {
-          const active = scene.active === row;
-
-          return (
-            <Reveal key={row} shown={row < scene.rows}>
-              <div className={cn("grid items-center gap-1.5 py-0.75", columns)}>
-                {keyboard ? (
-                  <div
-                    data-sim={`key-${row}`}
-                    className={cn(
-                      BOX,
-                      "transition-colors duration-300",
-                      active && ORANGE,
-                      (scene.highlighted === `key-${row}` ||
-                        scene.flashing.includes(`key-${row}`)) &&
-                        FOCUS,
-                    )}
-                  >
-                    {scene.fields[`key-${row}`]}
-                  </div>
-                ) : (
-                  <span className={cn("font-semibold", active && ORANGE)}>
-                    {row + 1}
-                  </span>
+        {[0, 1, 2].map((row) => (
+          <Reveal key={row} shown={row < scene.rows}>
+            <div
+              className={cn("grid items-center gap-1.5 py-0.75", STEP_COLUMNS)}
+            >
+              <div
+                data-sim={`opt-${row}`}
+                className={cn(
+                  BOX,
+                  "transition-colors duration-300",
+                  scene.active === row && ORANGE,
                 )}
-
-                <Action scene={scene} row={row} />
-
-                {keyboard ? null : <Chip id={`chip-${row}`} scene={scene} />}
-
-                <Times scene={scene} row={row} />
+              >
+                {scene.fields[`opt-${row}`]}
               </div>
-            </Reveal>
-          );
-        })}
+
+              <Action scene={scene} row={row} />
+
+              <Times scene={scene} row={row} />
+            </div>
+          </Reveal>
+        ))}
       </div>
 
       <Actions scene={scene} />
@@ -417,7 +384,7 @@ export default function AutoGplxWindow({ scene, tab }: WindowProps) {
         {tab === "click" ? (
           <ClickPane scene={scene} />
         ) : (
-          <StepsPane scene={scene} tab={tab} />
+          <StepsPane scene={scene} />
         )}
       </div>
     </div>

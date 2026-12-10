@@ -34,7 +34,7 @@ describe("ExtensionsAutoGplxRoute", () => {
 
     expect(
       screen.getByRole("heading", {
-        name: "Click, type and point on a schedule.",
+        name: "Click and point on a schedule.",
       }),
     ).toBeVisible();
     expect(
@@ -56,7 +56,6 @@ describe("ExtensionsAutoGplxRoute", () => {
     ).toBeVisible();
     expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
       "Click",
-      "Keyboard",
       "Pointer",
     ]);
     expect(screen.getByText("Simulation · loops")).toBeVisible();
