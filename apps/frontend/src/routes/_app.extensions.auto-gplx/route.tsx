@@ -124,19 +124,20 @@ export default function ExtensionsAutoGplxRoute() {
             <p className={text()}>
               The Keyboard tab runs a list of steps from the top down. Press +
               Add for each step you want and give it a key (a letter, a number,
-              an arrow...), what it does when it begins (none, do wrong or do
-              all) and how long it lasts. When the time is up it runs next step
+              an arrow...), what it does when it begins (none, Retry or
+              Practice) and how long it lasts. When the time is up it runs Done
               and moves on, then starts again from the first. Drag the grip at
               the end of a row to move a step up or down: the one on top runs
               first. A step presses its key and then the right arrow, round and
               round, each after a short random delay (a little over a second).
               Under Clicks, each shortcut has its keys and the spot it clicks:
-              Opt+/ is next step, Opt+. is do wrong and Opt+, is do all. Press
-              the keys of one and then the keys you want instead (with Opt,
-              Shift, Ctrl or Cmd), and pick a spot on the screen or type its X
-              and Y. Count says how many times the arrow was pressed, now and
-              then; Refresh starts over from the first step. While the keys run,
-              the key of the step under way is in orange. Esc stops.
+              Opt+/ is Done, Opt+. is Retry and Opt+, is Practice. Press the
+              keys of one and then the keys you want instead (with Opt, Shift,
+              Ctrl or Cmd), and pick a spot on the screen or type its X and Y.
+              Count says how many times the arrow was pressed, now and then;
+              Refresh starts over from the first step. The key of the step under
+              way is always in orange: it is the first one before anything runs,
+              and it goes down the list while the keys run. Esc stops.
             </p>
           </div>
 

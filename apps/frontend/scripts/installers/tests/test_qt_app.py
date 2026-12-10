@@ -37,7 +37,7 @@ class WindowTest(MacWindowCase):
     def test_each_shortcut_has_a_row_of_three_boxes_what_it_does_its_keys_and_where(self):
         window = self.window
 
-        self.assertEqual([box.text() for box in window.role_boxes], ["next step", "do wrong", "do all"])
+        self.assertEqual([box.text() for box in window.role_boxes], ["Done", "Retry", "Practice"])
         self.assertEqual([box.text() for box in window.shortcut_boxes], ["Opt+/", "Opt+.", "Opt+,"])
         self.assertEqual([chip.text() for chip in window.spot_chips], ["X=0, Y=0"] * 3)  # the numbers are there before a spot is set
         self.assertFalse(hasattr(window, "spot_arrows"))  # no menu box: the box of where is pressed to change it
@@ -193,7 +193,7 @@ class WindowTest(MacWindowCase):
     def test_the_warning_follows_a_change_of_the_entry_of_a_row(self):
         window = self.window
 
-        window.step_rows[0].entry.setCurrentIndex(window.step_rows[0].entry.findText("do all"))
+        window.step_rows[0].entry.setCurrentIndex(window.step_rows[0].entry.findText("Practice"))
 
         self.assertEqual(window.spot_warnings[2].text(), "\u26a0 step 1 uses it")
 
@@ -786,7 +786,7 @@ class WindowTest(MacWindowCase):
         self.assertFalse({"Key", "On start", "Lasts"} & texts)
         self.assertIn("key", row.key.toolTip().lower())
         self.assertIn("does", row.entry.toolTip())
-        self.assertIn("do wrong: Opt+.", row.entry.toolTip())  # the keys of each are in the tooltip, not in the list
+        self.assertIn("Retry: Opt+.", row.entry.toolTip())  # the keys of each are in the tooltip, not in the list
         self.assertIn("lasts", row.time.toolTip().lower())
 
     def test_count_has_the_icon_of_a_speaker_because_it_speaks(self):
@@ -961,10 +961,43 @@ class WindowTest(MacWindowCase):
 
         return window
 
-    def test_no_key_is_orange_until_the_keys_run(self):
+    def test_the_key_of_the_step_on_top_is_orange_before_anything_runs_and_only_that_one(self):
         window = self.start_three_steps()
 
-        self.assertEqual(self.marked(window), [])
+        self.assertFalse(window.keys_button.text() == "Cancel (ESC)")  # nothing runs
+        self.assertEqual(self.marked(window), [0])  # it is the step that would run first
+
+    def test_the_orange_is_on_the_step_on_top_when_the_list_is_changed_before_a_run(self):
+        window = self.start_three_steps()
+
+        window.add_step()
+        self.pump(0.3)
+
+        self.assertEqual(self.marked(window), [0])  # a step added at the end: the top is still the one
+
+        window.remove_step(window.step_rows[0])  # the one on top taken out
+        self.pump(0.3)
+
+        self.assertEqual(window.step_rows[0].key.text(), "2")
+        self.assertEqual(self.marked(window), [0])  # and the new top has it
+
+        window.set_rows([("x", None, "00:00"), ("y", None, "00:00")])
+        self.pump(0.3)
+
+        self.assertEqual(self.marked(window), [0])
+
+    def test_a_step_moved_to_the_top_by_its_grip_has_the_orange_there(self):
+        window = self.start_three_steps()
+
+        first = window.step_rows[0]
+
+        self.grip_to(window, window.step_rows[2], first.mapToGlobal(first.rect().center()).y() - 5)  # the third step to the top
+
+        self.assertEqual(window.step_rows[0].key.text(), "3")
+        self.assertEqual(self.marked(window), [0])  # the orange is on the one on top, not on the one that was
+
+        for step_row in window.step_rows[1:]:
+            self.assertEqual(self.orange_pixels(window, step_row.key), 0)
 
     def test_the_key_of_the_first_step_is_orange_as_the_keys_start_and_nothing_else_of_the_row(self):
         window = self.start_three_steps()
@@ -988,7 +1021,7 @@ class WindowTest(MacWindowCase):
 
         seen = []
 
-        for _ in range(7):  # next step is what the time of a step ends with, here by hand: the real engine, its thread and its word to the window
+        for _ in range(7):  # Done is what the time of a step ends with, here by hand: the real engine, its thread and its word to the window
             self.hold_shortcut_by_hand(0)
             self.assertTrue(self.wait_for(lambda: len(self.marked(window)) == 1, 3))
             seen.append(self.marked(window)[0])
@@ -1025,23 +1058,24 @@ class WindowTest(MacWindowCase):
 
         window.keys_button.click()
 
-    def test_when_the_keys_stop_nothing_is_orange_and_a_late_word_of_the_engine_does_not_bring_it_back(self):
+    def test_when_the_keys_stop_the_orange_goes_back_to_the_step_on_top_and_a_late_word_of_the_engine_does_not_move_it(self):
         window = self.start_three_steps()
 
         window.keys_button.click()
-        self.pump(0.3)
+        self.pump(1.3)
+        self.hold_shortcut_by_hand(0)
 
-        self.assertEqual(self.marked(window), [0])
+        self.assertTrue(self.wait_for(lambda: self.marked(window) == [1], 3))  # the second step is under way
 
         window.keys_button.click()  # Cancel
         self.pump(0.1)
 
-        self.assertEqual(self.marked(window), [])
+        self.assertEqual(self.marked(window), [0])  # the one that would run first, as before it began
 
         window.step_shown.emit(2)  # the engine said so just before it was stopped, and it arrives now
         self.pump(0.2)
 
-        self.assertEqual(self.marked(window), [])
+        self.assertEqual(self.marked(window), [0])
 
     def test_the_click_sound_is_off_on_a_first_run_and_a_saved_choice_is_kept(self):
         window = self.window
@@ -1146,7 +1180,7 @@ class WindowTest(MacWindowCase):
         box = window.shortcut_boxes[0]
 
         box.click()
-        self.press(box, Qt.Key_Period, Qt.AltModifier, self.code("."), ".")  # Opt+. is "do wrong"
+        self.press(box, Qt.Key_Period, Qt.AltModifier, self.code("."), ".")  # Opt+. is "Retry"
 
         self.assertTrue(box.recording)
         self.assertEqual(window.shortcut_bindings, list(self.module.DEFAULT_BINDINGS))
@@ -1325,7 +1359,7 @@ class WindowTest(MacWindowCase):
     def test_each_row_offers_none_and_the_two_entries_that_click_and_not_next_step(self):
         row = self.window.step_rows[0]
 
-        self.assertEqual([row.entry.itemText(index) for index in range(row.entry.count())], ["none", "do wrong", "do all"])  # by what each does, not by its keys, and not "next step": that is what the time ends with
+        self.assertEqual([row.entry.itemText(index) for index in range(row.entry.count())], ["none", "Retry", "Practice"])  # by what each does, not by its keys, and not "Done": that is what the time ends with
 
     def test_what_is_typed_and_saved_is_there_in_the_next_window(self):
         window = self.window

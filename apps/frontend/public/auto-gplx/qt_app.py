@@ -658,6 +658,7 @@ class Window(QWidget):
         self.shortcut_positions = [None] * len(SHORTCUTS)  # where each shortcut clicks
         self.shortcut_bindings = list(DEFAULT_BINDINGS)  # the keys of each: the person may change them
         self.press_delays = DEFAULT_PRESS_DELAYS  # how long the key of a step waits...
+        self.current_step = 0  # the step under way: while the keys run what the engine says, and otherwise the one that would run first, the one on top
         self.then_delays = DEFAULT_THEN_DELAYS  # ...and the other key, the right arrow: neither is shown or kept, and a settings file does not change them
         self.capturing = False
         self.capture_target = None  # the shortcut whose position is being saved; None for the spot of the clicks
@@ -1019,12 +1020,15 @@ class Window(QWidget):
 
     def mark_step(self, index):
         """The key of the step under way is in orange: the one that moves on when its time is up, then the next, and from the first again after the
-        last, for as long as the keys run. Nothing is marked when they do not, whatever a late word from the engine says."""
-        if self.cancel is None:
-            index = None
+        last, for as long as the keys run. It is there before they run too, on the step that would run first (the one on top), and goes back to it when
+        they stop, whatever a late word from the engine says."""
+        self.current_step = index if (self.cancel is not None and index is not None) else 0
 
+        self.apply_marks()
+
+    def apply_marks(self):
         for position, step_row in enumerate(self.step_rows):
-            step_row.set_active(position == index)
+            step_row.set_active(position == self.current_step)
 
     def move_step(self, step_row, y):
         """The grip of `step_row` is held with the pointer at `y` on the screen: the row goes where the pointer is, between the rows it has passed."""
@@ -1042,6 +1046,7 @@ class Window(QWidget):
         self.steps_layout.removeWidget(step_row)
         self.steps_layout.insertWidget(place, step_row)
         self.steps_layout.activate()  # the rows take their new places now: the next move is measured from them
+        self.apply_marks()  # the orange is on the step on top, whichever it is now
         self.changed()  # the order is what the spots say ("step 1 uses it") and what is kept
 
     def refresh_steps(self, resize=True, enabled=None):
@@ -1055,6 +1060,7 @@ class Window(QWidget):
             step_row.set_inputs_enabled(not running, len(self.step_rows) > 1)
 
         self.add_button.setEnabled(not running and len(self.step_rows) < MAX_STEPS)
+        self.apply_marks()  # a row that was added or taken out may be the one on top
 
         if resize:
             QTimer.singleShot(0, self.fit)  # not now: the layout has not taken the row into its size yet

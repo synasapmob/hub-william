@@ -846,8 +846,8 @@ class BindingsTest(unittest.TestCase):
     def test_two_shortcuts_cannot_be_the_same_and_the_message_says_which(self):
         mine = list(keys.DEFAULT_BINDINGS)
 
-        self.assertEqual(keys.binding_error(keys.Binding(frozenset({"alt"}), "."), mine, 0, True), "Opt+. is already do wrong")
-        self.assertEqual(keys.binding_error(keys.Binding(frozenset({"alt"}), ","), mine, 1, False), "Alt+, is already do all")
+        self.assertEqual(keys.binding_error(keys.Binding(frozenset({"alt"}), "."), mine, 0, True), "Opt+. is already Retry")
+        self.assertEqual(keys.binding_error(keys.Binding(frozenset({"alt"}), ","), mine, 1, False), "Alt+, is already Practice")
         self.assertIsNone(keys.binding_error(keys.Binding(frozenset({"alt"}), "/"), mine, 0, True))  # its own is no clash
         self.assertIsNone(keys.binding_error(keys.Binding(frozenset({"alt", "shift"}), "."), mine, 0, True))  # another modifier is another shortcut
 
@@ -877,9 +877,9 @@ class SpotsTest(unittest.TestCase):
     ROWS = [("1", 1, "00:10"), ("2", 2, "00:20"), ("3", 1, "00:05"), ("4", None, "00:00")]
 
     def test_each_shortcut_has_a_role_and_a_sentence(self):
-        self.assertEqual(keys.SHORTCUT_ROLES, ("next step", "do wrong", "do all"))
+        self.assertEqual(keys.SHORTCUT_ROLES, ("Done", "Retry", "Practice"))
         self.assertEqual(len(keys.SHORTCUT_ABOUT), len(keys.SHORTCUTS))
-        self.assertIn("next step", keys.SHORTCUT_ABOUT[keys.ADVANCE])  # the one that moves on says so
+        self.assertIn("next step", keys.SHORTCUT_ABOUT[keys.ADVANCE])  # the one that moves on says so (Done)
         self.assertTrue(keys.SHORTCUTS[keys.ADVANCE][2])
 
     def test_the_box_says_where_the_spot_is(self):

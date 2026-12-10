@@ -479,7 +479,7 @@ def state_from_rows(rows):
     return [{"key": key, "entry": entry, "time": clock} for key, entry, clock in rows]
 
 
-SHORTCUT_ROLES = ("next step", "do wrong", "do all")  # what each of SHORTCUTS is called: on the chip of its spot, and in the list of what a step starts with
+SHORTCUT_ROLES = ("Done", "Retry", "Practice")  # what each of SHORTCUTS is called: on the chip of its spot, and in the list of what a step starts with
 SHORTCUT_ABOUT = ("Clicks its spot, then goes on to the next step", "Clicks its spot", "Clicks its spot")  # and in a sentence, for its popover
 
 
