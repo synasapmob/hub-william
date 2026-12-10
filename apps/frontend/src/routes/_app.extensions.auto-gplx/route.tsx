@@ -74,9 +74,9 @@ export default function ExtensionsAutoGplxRoute() {
 
         <div className="max-w-xl space-y-6 px-5 pb-8 sm:px-6">
           <img
-            alt="The Auto GPLX window, light, with its icon and name over centred Click and Keyboard tabs, on its Keyboard tab: a list of steps with titles over its columns (Shortcut, Action and Time), the key, what each does when it begins, how long it lasts, an x that removes it and a grip that moves it, an Add button at the end of the Steps heading, the three clicks, each with what it does, its keys and where it clicks, the Extensions Count and Camera, and the Start Auto and Refresh buttons."
+            alt="The Auto GPLX window, light, with its icon and name over centred Click and Keyboard tabs, on its Keyboard tab: a list of steps with titles over its columns (Shortcut, Action and Time), the key, what each does when it begins, how long it lasts, an x that removes it and a grip that moves it, an Add button at the end of the Steps heading, the three clicks, each with what it does, its keys and where it clicks, the Extensions Count and Camera, small arrows of refreshing beside Shortcut and Time, and the Start Auto button."
             className="w-full rounded-xl border border-slate-200 shadow-sm"
-            height={1258}
+            height={1268}
             src={`${import.meta.env.BASE_URL}assets/auto-gplx-overview.png`}
             width={920}
           />
@@ -127,17 +127,20 @@ export default function ExtensionsAutoGplxRoute() {
               an arrow...), what it does when it begins (none, Retry or
               Practice) and how long it lasts. When the time is up it runs Done
               and moves on, then starts again from the first. Drag the grip at
-              the end of a row to move a step up or down: the one on top runs
-              first. A step presses its key and then the right arrow, round and
-              round, each after a short random delay (a little over a second).
-              Under Clicks, each shortcut has its keys and the spot it clicks:
-              Opt+/ is Done, Opt+. is Retry and Opt+, is Practice. Press the
-              keys of one and then the keys you want instead (with Opt, Shift,
-              Ctrl or Cmd), and pick a spot on the screen or type its X and Y.
-              Count says how many times the arrow was pressed, now and then;
-              Refresh starts over from the first step. The key of the step under
-              way is always in orange: it is the first one before anything runs,
-              and it goes down the list while the keys run. Esc stops.
+              the end of a row to move a step up or down: moving a step starts
+              everything again from the first. A step presses its key and then
+              the right arrow, round and round, each after a short random delay
+              (a little over a second). Under Clicks, each shortcut has its keys
+              and the spot it clicks: Opt+/ is Done, Opt+. is Retry and Opt+, is
+              Practice. Press the keys of one and then the keys you want instead
+              (with Opt, Shift, Ctrl or Cmd), and pick a spot on the screen or
+              type its X and Y. Count says how many times the arrow was pressed,
+              now and then; The arrow beside Shortcut starts over from the first
+              step, and the one beside Time puts every time to 00:00. The key of
+              the step under way is always in orange: it is the first one before
+              anything runs, it goes down the list while the keys run, and it
+              stays where it was when you cancel: Start Auto goes on from there,
+              with the time of that step counted from zero. Esc stops.
             </p>
           </div>
 

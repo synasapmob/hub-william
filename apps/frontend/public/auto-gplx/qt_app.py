@@ -16,7 +16,7 @@ from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPalette, QPixmap
 from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton,
-    QStyle, QTabWidget, QToolTip, QVBoxLayout, QWidget,
+    QStyle, QTabWidget, QToolButton, QToolTip, QVBoxLayout, QWidget,
 )
 
 from app_state import as_bool, as_int, as_position, as_text, load_state, state_path, write_state
@@ -39,7 +39,6 @@ APP_TITLE = "Auto GPLX"
 START_TEXT = "Start Auto"  # both tabs have one: the clicks start from the Click tab and the keys from the Keyboard tab
 CANCEL_TEXT = "Cancel (ESC)"
 START_KEYS_TEXT = START_TEXT
-REFRESH_TEXT = "Refresh"
 SAVE_TEXT = "Save position"
 TAB_CLICK, TAB_KEYBOARD = 0, 1
 WIDTH = 460
@@ -53,10 +52,11 @@ ICON_SIZE = 56
 STEP_KEY_WIDTH, STEP_ENTRY_WIDTH, STEP_TIME_WIDTH, STEP_REMOVE_WIDTH, STEP_HANDLE_WIDTH, STEP_GAP = 84, 104, 84, 28, 28, 8
 ADD_WIDTH = 72  # the + Add button, at the right end of the heading of the steps
 GRIP_HELD_STYLE = "QPushButton { color: #2f81f7; }"  # the grip while it is held: only its icon takes the colour, the row does not
-REFRESH_WIDTH = 104
+ICON_BUTTON = 18  # the little buttons with an arrow of refreshing, in the titles of the columns of the steps
+ICON_BUTTON_STYLE = "QToolButton { color: gray; border: none; font-size: 14px; } QToolButton:hover { color: #333333; } QToolButton:disabled { color: #cfcfcf; }"
 CAMERA_CHECK_MS = 500  # how often the camera is looked at, on a Mac, while the keys or the clicks run
 PERMISSION_CHECK_MS = 500  # how often a Mac is asked whether Accessibility is allowed yet
-STATE_SAVE_MS = 2000  # how often the app looks whether what it keeps for the next run has changed
+STATE_SAVE_MS = 500  # how often the app looks whether what it keeps has changed, and writes it when it has: the file is a few KB, so this costs nothing
 STOP_CHECK_MS = 100  # how often it looks whether the Esc watcher stopped the run
 CAPTURE_POLL_MS = 10
 BUTTON_HEIGHT = 32  # the big buttons of a tab: Start Auto, Refresh and Save position
@@ -658,7 +658,8 @@ class Window(QWidget):
         self.shortcut_positions = [None] * len(SHORTCUTS)  # where each shortcut clicks
         self.shortcut_bindings = list(DEFAULT_BINDINGS)  # the keys of each: the person may change them
         self.press_delays = DEFAULT_PRESS_DELAYS  # how long the key of a step waits...
-        self.current_step = 0  # the step under way: while the keys run what the engine says, and otherwise the one that would run first, the one on top
+        self.current_step = 0  # the step under way: what the engine says while the keys run, and, when they stop, where they were: the next run begins there
+        self.cycle = None  # the cycle of the run of the keys, while there is one: it knows where the run is
         self.then_delays = DEFAULT_THEN_DELAYS  # ...and the other key, the right arrow: neither is shown or kept, and a settings file does not change them
         self.capturing = False
         self.capture_target = None  # the shortcut whose position is being saved; None for the spot of the clicks
@@ -819,17 +820,26 @@ class Window(QWidget):
         layout.addLayout(heading)
 
         # the titles of the columns of the list, in the silver of the hint of the Click tab, each over the box it is about
-        self.step_headings = [
-            self.column_title("Shortcut", STEP_KEY_WIDTH, "The key this step presses: a letter, a number, an arrow (arrow-right), space, return or tab"),
-            self.column_title("Action", STEP_ENTRY_WIDTH, "What it does when this step begins: none, Retry or Practice"),
-            self.column_title("Time", STEP_TIME_WIDTH, "How long this step lasts, as mm:ss; 00:00 keeps it until Done is pressed"),
-        ]
+        self.reset_button = self.icon_button("Back to the first step: the time of the step and the count start again from the beginning", self.start_over)
+        self.zero_button = self.icon_button("Every time back to 00:00", self.reset_times)
+        self.step_headings, self.step_title_boxes = [], []  # the words, and what is put in the row (the words, and the button of refreshing beside two of them)
+
+        for text, width, tip, button in (
+            ("Shortcut", STEP_KEY_WIDTH, "The key this step presses: a letter, a number, an arrow (arrow-right), space, return or tab", self.reset_button),
+            ("Action", STEP_ENTRY_WIDTH, "What it does when this step begins: none, Retry or Practice", None),
+            ("Time", STEP_TIME_WIDTH, "How long this step lasts, as mm:ss; 00:00 keeps it until Done is pressed", self.zero_button),
+        ):
+            word, box = self.column_title(text, width, tip, button)
+
+            self.step_headings.append(word)
+            self.step_title_boxes.append(box)
+
         titles = QHBoxLayout()
 
         titles.setContentsMargins(0, 0, 0, 0)
         titles.setSpacing(STEP_GAP)
 
-        for title in self.step_headings:
+        for title in self.step_title_boxes:
             titles.addWidget(title)
 
         titles.addStretch(1)
@@ -855,9 +865,9 @@ class Window(QWidget):
         spots.setVerticalSpacing(6)  # as far apart as the steps
 
         self.click_headings = [
-            self.column_title("Action", ROLE_WIDTH, "What the shortcut does: Done, Retry or Practice"),
-            self.column_title("Shortcut", KEYS_WIDTH, "The keys that fire it: press the box, then the keys you want"),
-            self.column_title("Position", WHERE_WIDTH, "Where it clicks: press the box to change it"),
+            self.column_title("Action", ROLE_WIDTH, "What the shortcut does: Done, Retry or Practice")[0],
+            self.column_title("Shortcut", KEYS_WIDTH, "The keys that fire it: press the box, then the keys you want")[0],
+            self.column_title("Position", WHERE_WIDTH, "Where it clicks: press the box to change it")[0],
         ]
 
         for column, title in enumerate(self.click_headings):
@@ -903,34 +913,54 @@ class Window(QWidget):
         self.keys_button.setStyleSheet(START_STYLE)
         self.keys_button.setFixedHeight(BUTTON_HEIGHT)
         self.keys_button.clicked.connect(self.start_keys_clicked)
-        self.refresh_button = QPushButton(REFRESH_TEXT)
-        self.refresh_button.setFixedWidth(REFRESH_WIDTH)
-        self.refresh_button.setFixedHeight(BUTTON_HEIGHT)
-        self.refresh_button.setToolTip("Start over: back to the first step, the count from one, and the time of the step from 0 s. What is typed stays")
-        self.refresh_button.clicked.connect(self.refresh_clicked)
-
-        buttons = QHBoxLayout()
-
-        buttons.setSpacing(12)
-        buttons.addWidget(self.keys_button, 1)
-        buttons.addWidget(self.refresh_button)
         layout.addSpacing(SECTION_GAP)
         layout.addLayout(row(QLabel("Extensions"), self.count_check, *([self.keys_camera_check] if self.mode == "mac" else []), spacing=12))  # as on the Click tab
         layout.addSpacing(BLOCK_GAP)
         layout.addStretch(1)  # a taller window gives its space to this gap: the buttons stay at the foot
-        layout.addLayout(buttons)
+        layout.addWidget(self.keys_button)
 
         self.set_rows(DEFAULT_ROWS)
 
         return page
 
-    def column_title(self, text, width, tip):
-        """The title of a column: small and silver (the colour of the hint of the Click tab), as wide as the box it is over."""
-        label = caption(text, width)
+    def column_title(self, text, width, tip, button=None):
+        """The title of a column: small and silver (the colour of the hint of the Click tab), as wide as the box it is over. Returns the words and what
+        goes in the row: the same, or, with a `button`, a box as wide as the column with the words and the button beside them."""
+        label = caption(text)
 
         label.setToolTip(tip)
 
-        return label
+        if button is None:
+            label.setFixedWidth(width)
+
+            return label, label
+
+        box = QWidget()
+        inside = QHBoxLayout(box)
+
+        box.setFixedWidth(width)
+        inside.setContentsMargins(0, 0, 0, 0)
+        inside.setSpacing(2)
+        inside.addWidget(label)
+        inside.addWidget(button)
+        inside.addStretch(1)
+
+        return label, box
+
+    def icon_button(self, tip, callback):
+        """A little flat button with the arrow of refreshing, in the silver of the titles (a glyph, so it is the same on every system: the icon a style
+        would give is another picture on each, and coloured)."""
+        button = QToolButton()
+
+        button.setText("\u21bb")
+        button.setStyleSheet(ICON_BUTTON_STYLE)
+        button.setFixedSize(ICON_BUTTON, ICON_BUTTON)
+        button.setAutoRaise(True)
+        button.setCursor(Qt.PointingHandCursor)
+        button.setToolTip(tip)
+        button.clicked.connect(lambda _checked=False: callback())
+
+        return button
 
     def section(self, text):
         label = QLabel(text)
@@ -1050,19 +1080,44 @@ class Window(QWidget):
         step_row.hide()
         step_row.deleteLater()
         self.refresh_steps()
+        self.start_over()  # the steps are not the ones they were: everything begins again from the first
         self.changed()
 
     def mark_step(self, index):
-        """The key of the step under way is in orange: the one that moves on when its time is up, then the next, and from the first again after the
-        last, for as long as the keys run. It is there before they run too, on the step that would run first (the one on top), and goes back to it when
-        they stop, whatever a late word from the engine says."""
-        self.current_step = index if (self.cancel is not None and index is not None) else 0
+        """The engine says which step is under way (0 is the first): while the keys run it is the step of the orange key, the one that moves on when its
+        time is up, then the next, and from the first again after the last. A word that comes after they stopped is late and not taken: where the run
+        was is what the cycle of the run said at the stop."""
+        if self.cancel is not None and index is not None:
+            self.current_step = index
 
         self.apply_marks()
 
     def apply_marks(self):
+        """The orange is on the step under way, which is always one of the steps of the list: before anything runs the first, and after a run where it
+        stopped."""
+        if self.current_step >= len(self.step_rows):
+            self.current_step = 0
+
         for position, step_row in enumerate(self.step_rows):
             step_row.set_active(position == self.current_step)
+
+    def start_over(self):
+        """Back to the first step, with the count from one and the time of the step from 0 s: what the arrow of refreshing at Shortcut does, and what a
+        step moved or taken out does too, since the list is not the one the run was in. What is typed stays."""
+        self.spoken.restart()
+
+        if self.cancel is None:  # nothing runs: nothing counts either, and the next run begins at the first step
+            self.current_step = 0
+
+            self.apply_marks()
+            self.save_state()
+        else:  # the keys run: the run starts over where it is, and tells the window which step it is on
+            self.refresh_requested.set()
+
+    def reset_times(self):
+        """Every time back to 00:00 (the list cannot be edited while the keys run, and then this is off)."""
+        for step_row in self.step_rows:
+            step_row.time.setText("00:00")
 
     def move_step(self, step_row, y):
         """The grip of `step_row` is held with the pointer at `y` on the screen: the row goes where the pointer is, between the rows it has passed."""
@@ -1080,7 +1135,7 @@ class Window(QWidget):
         self.steps_layout.removeWidget(step_row)
         self.steps_layout.insertWidget(place, step_row)
         self.steps_layout.activate()  # the rows take their new places now: the next move is measured from them
-        self.apply_marks()  # the orange is on the step on top, whichever it is now
+        self.start_over()  # the order is another: everything begins again from the first step, the one on top now
         self.changed()  # the order is what the spots say ("step 1 uses it") and what is kept
 
     def refresh_steps(self, resize=True, enabled=None):
@@ -1188,7 +1243,7 @@ class Window(QWidget):
         for control in (
             self.mode_control, self.time_field, *self.click_buttons, self.first_clicks_field, self.click_check, self.save_button,
             *self.spot_chips, *self.shortcut_boxes,
-            self.count_check, self.tabs.tabBar(),
+            self.count_check, self.zero_button, self.tabs.tabBar(),
         ):
             control.setEnabled(enabled)
 
@@ -1215,6 +1270,7 @@ class Window(QWidget):
                 "steps": state_from_rows([step_row.values() for step_row in self.step_rows]),
                 "positions": [listed(position) for position in self.shortcut_positions],
                 "shortcuts": state_from_bindings(self.shortcut_bindings),
+                "current_step": self.current_step,
                 "count": self.count_check.isChecked(),
             },
             "count": self.spoken.snapshot(),
@@ -1277,6 +1333,9 @@ class Window(QWidget):
 
         self.set_rows(rows)
         self.refresh_spots()  # the names of the shortcuts are those that were kept
+        self.current_step = as_int(keyboard.get("current_step"), 0, len(rows) - 1, 0)  # the step the last run stopped on (the first when there is none, or it is gone)
+
+        self.apply_marks()
 
         self.count_check.setChecked(as_bool(keyboard.get("count"), False))
         self.count_on = self.count_check.isChecked()
@@ -1546,9 +1605,13 @@ class Window(QWidget):
             return
 
         steps = self.current_steps()
-        cycle = KeyCycle(
+
+        self.apply_marks()  # (a step that is no longer there is the first)
+
+        self.cycle = cycle = KeyCycle(
             steps, parse_delays(self.press_delays), parse_key(DEFAULT_THEN), parse_delays(self.then_delays),  # the other key is the right arrow
-        )  # it always starts at the first step, the one on top
+            self.current_step,
+        )  # it begins at the step of the orange key, where the last run stopped (the first one, the first time), and its time counts from 0 s
         phases = Phases(steps)
 
         self.set_inputs_enabled(False)
@@ -1558,7 +1621,7 @@ class Window(QWidget):
         self.window_hidden = True
         self.keep_awake("Pressing keys")
         self.sync_camera_watch()
-        self.mark_step(0)  # a run begins with the first step, the one on top
+        self.mark_step(self.current_step)
 
         self.keys_button.setText(CANCEL_TEXT)
         self.keys_button.setStyleSheet(CANCEL_STYLE)
@@ -1573,22 +1636,17 @@ class Window(QWidget):
         threading.Thread(target=self.guarded, args=(cancel, keys.run, cancel), daemon=True).start()
         threading.Thread(target=self.watch_escape, args=(cancel,), daemon=True).start()
 
-    def refresh_clicked(self):
-        """Start over without typing anything again: back to the first step, the count from one, the time of the step from 0 s."""
-        if self.cancel is None:  # the keys are stopped: nothing runs, and a run starts from zero anyway
-            self.spoken.restart()
-            self.refresh_keys_start()
-            self.save_state()
-        else:  # they run: the run thread starts over where it is, and the field shows it at once
-            self.refresh_requested.set()
-
     def finish(self):
         if self.cancel is not None:
             self.cancel.set()
 
             self.cancel = None
 
-        self.mark_step(None)
+        if self.cycle is not None:  # where the run of the keys was is where the next begins
+            self.current_step = self.cycle.index
+            self.cycle = None
+
+        self.apply_marks()
         self.stop_speaking()
         self.let_sleep()
         self.sync_camera_watch()

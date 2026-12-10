@@ -7,7 +7,9 @@ from pathlib import Path
 import contextlib
 import io
 import json
+import os
 import sys
+import time
 import threading
 import unittest
 from unittest import mock
@@ -235,13 +237,13 @@ class WindowTest(MacWindowCase):
 
         window.keys_button.click()
 
-    def test_refresh_when_stopped_starts_the_count_from_one_again(self):
+    def test_the_arrow_at_shortcut_when_stopped_starts_the_count_from_one_again(self):
         window = self.window
 
         window.set_rows(self.ROWS)
         window.spoken.pressed(3)
         window.spoken.pressed(3)
-        window.refresh_button.click()
+        window.reset_button.click()
 
         snapshot = window.spoken.snapshot()
 
@@ -787,11 +789,11 @@ class WindowTest(MacWindowCase):
         self.assertEqual([title.text() for title in window.step_headings], ["Shortcut", "Action", "Time"])
         self.assertEqual([title.text() for title in window.click_headings], ["Action", "Shortcut", "Position"])
 
-        for title, box in list(zip(window.step_headings, (row.key, row.entry, row.time))) + list(
-            zip(window.click_headings, (window.role_boxes[0], window.shortcut_boxes[0], window.spot_chips[0]))
-        ):
-            self.assertEqual(self.centre_of(window, title) - title.width() // 2, self.centre_of(window, box) - box.width() // 2)  # the same left edge
-            self.assertEqual(title.width(), box.width())
+        widths = [title_box.width() for title_box in window.step_title_boxes] + [title.width() for title in window.click_headings]
+
+        for (title, width), box in list(zip(zip(window.step_headings + window.click_headings, widths), (row.key, row.entry, row.time, window.role_boxes[0], window.shortcut_boxes[0], window.spot_chips[0]))):
+            self.assertEqual(title.mapTo(window, title.rect().topLeft()).x(), box.mapTo(window, box.rect().topLeft()).x())  # the same left edge
+            self.assertEqual(width, box.width())  # and as wide as the column (the word, and the arrow beside it for two of them)
             self.assertLess(self.bottom_of(window, title), self.top_of(window, box))  # over it
             self.assertLess(self.top_of(window, box) - self.bottom_of(window, title), 12)  # and close to it
 
@@ -881,14 +883,14 @@ class WindowTest(MacWindowCase):
 
         return image.pixelColor(int(point.x() * ratio), int(point.y() * ratio)).getRgb()[:3]
 
-    def test_start_auto_refresh_and_save_position_are_32_pixels_high_and_stay_so_while_a_run_goes_on(self):
+    def test_start_auto_and_save_position_are_32_pixels_high_and_stay_so_while_a_run_goes_on(self):
         window = self.window
 
         window.tabs.setCurrentIndex(1)
         self.pump(0.4)
 
         self.assertEqual(self.module.BUTTON_HEIGHT, 32)
-        self.assertEqual([button.height() for button in (window.start_button, window.keys_button, window.refresh_button, window.save_button)], [32, 32, 32, 32])
+        self.assertEqual([button.height() for button in (window.start_button, window.keys_button, window.save_button)], [32, 32, 32])
 
         window.keys_button.click()  # Start Auto becomes Cancel: the same button, the same height
         self.pump(0.3)
@@ -1092,13 +1094,13 @@ class WindowTest(MacWindowCase):
 
         self.assertTrue(self.wait_for(lambda: self.marked(window) == [2], 3))
 
-        window.refresh_button.click()
+        window.reset_button.click()
 
         self.assertTrue(self.wait_for(lambda: self.marked(window) == [0], 3))
 
         window.keys_button.click()
 
-    def test_when_the_keys_stop_the_orange_goes_back_to_the_step_on_top_and_a_late_word_of_the_engine_does_not_move_it(self):
+    def test_when_the_keys_stop_the_orange_stays_where_the_run_was_and_a_late_word_of_the_engine_does_not_move_it(self):
         window = self.start_three_steps()
 
         window.keys_button.click()
@@ -1108,14 +1110,268 @@ class WindowTest(MacWindowCase):
         self.assertTrue(self.wait_for(lambda: self.marked(window) == [1], 3))  # the second step is under way
 
         window.keys_button.click()  # Cancel
-        self.pump(0.1)
+        self.pump(0.2)
 
-        self.assertEqual(self.marked(window), [0])  # the one that would run first, as before it began
+        self.assertEqual(self.marked(window), [1])  # it stays: the next run begins there
+        self.assertEqual(window.current_step, 1)
 
         window.step_shown.emit(2)  # the engine said so just before it was stopped, and it arrives now
         self.pump(0.2)
 
+        self.assertEqual(self.marked(window), [1])
+
+    def test_escape_stops_the_run_and_leaves_the_orange_where_it_was(self):
+        window = self.start_three_steps()
+
+        window.keys_button.click()
+        self.pump(1.3)
+        self.hold_shortcut_by_hand(0)
+        self.hold_shortcut_by_hand(0)
+
+        self.assertTrue(self.wait_for(lambda: self.marked(window) == [2], 3))
+
+        self.escape["down"] = True
+        self.assertTrue(self.wait_for(lambda: window.cancel is None, 3))
+        self.escape["down"] = False
+
+        self.assertEqual(self.marked(window), [2])
+        self.assertEqual(window.keys_button.text(), "Start Auto")
+
+    def test_the_next_run_begins_at_the_step_of_the_orange_key_and_counts_its_time_from_zero_again(self):
+        window = self.window
+
+        window.tabs.setCurrentIndex(1)
+        window.set_rows([("1", None, "00:02"), ("2", None, "00:02"), ("3", None, "00:02")])
+        window.press_delays = "0.2"
+        window.then_delays = "0.2"
+        self.pump(0.4)
+
+        window.keys_button.click()
+        self.pump(1.3)
+        self.hold_shortcut_by_hand(0)
+
+        self.assertTrue(self.wait_for(lambda: self.marked(window) == [1], 3))
+
+        window.keys_button.click()  # Cancel with the second step under way, and a time of two seconds that has begun
+        self.pump(0.3)
+
+        self.assertEqual(self.marked(window), [1])
+
+        self.pressed.clear()
+
+        window.keys_button.click()  # Start Auto again
+        started = time.monotonic()
+
+        self.assertEqual(self.marked(window), [1])  # the orange has not moved
+        self.assertTrue(self.wait_for(lambda: bool(self.pressed), 3))
+        self.assertEqual(self.pressed[0], KEY_CODES["2"])  # the first key is that of the second step, not of the first
+
+        self.assertTrue(self.wait_for(lambda: self.marked(window) == [2], 6))  # its time is up: Done, and the third step is under way
+
+        waited = time.monotonic() - started
+
+        self.assertGreater(waited, 2.5)  # a second of the engine, and the two seconds of the step counted from the start again, not what was left
+        self.assertLess(waited, 5.0)
+
+        window.keys_button.click()
+
+    def test_the_step_the_run_stopped_on_is_kept_for_the_next_window(self):
+        window = self.start_three_steps()
+
+        window.keys_button.click()
+        self.pump(1.3)
+        self.hold_shortcut_by_hand(0)
+        self.hold_shortcut_by_hand(0)
+
+        self.assertTrue(self.wait_for(lambda: self.marked(window) == [2], 3))
+
+        window.keys_button.click()
+        self.pump(0.2)
+
+        with open(self.state_file) as file:
+            self.assertEqual(json.load(file)["keys"]["current_step"], 2)
+
+        again = self.make_window()
+
+        self.assertEqual(again.current_step, 2)
+        self.assertEqual(self.marked(again), [2])
+
+    def test_a_kept_step_that_is_no_longer_there_or_makes_no_sense_is_the_first(self):
+        for kept in (7, -1, "2", 1.5, None, True):
+            with open(self.state_file, "w") as file:
+                json.dump({"version": 1, "keys": {"steps": [{"key": "a", "entry": None, "time": "00:00"}, {"key": "b", "entry": None, "time": "00:00"}], "current_step": kept}}, file)
+
+            window = self.make_window()
+
+            window.tabs.setCurrentIndex(1)  # (to see the keys)
+            self.pump(0.3)
+
+            self.assertEqual(window.current_step, 0, kept)
+            self.assertEqual(self.marked(window), [0], kept)
+
+    def test_pressing_start_auto_and_cancel_do_not_move_the_orange(self):
+        window = self.start_three_steps()
+
+        window.current_step = 2
+        window.apply_marks()
+        window.keys_button.click()
+        self.pump(0.4)
+
+        self.assertEqual(self.marked(window), [2])  # begun where it was
+        self.assertEqual(window.cycle.index, 2)
+
+        window.keys_button.click()
+        self.pump(0.2)
+
+        self.assertEqual(self.marked(window), [2])
+
+    # ----- the arrows of refreshing in the titles
+
+    def test_there_is_no_refresh_button_any_more_and_start_auto_has_the_whole_width_of_its_row(self):
+        from PySide6.QtWidgets import QPushButton
+
+        window = self.window
+
+        window.tabs.setCurrentIndex(1)
+        self.pump(0.4)
+
+        self.assertFalse(hasattr(window, "refresh_button"))
+        self.assertNotIn("Refresh", [button.text() for button in window.findChildren(QPushButton)])
+        self.assertGreater(window.keys_button.width(), window.tabs.widget(1).width() - 40)
+
+    def test_the_arrows_are_beside_shortcut_and_time_and_only_there(self):
+        from PySide6.QtWidgets import QToolButton
+
+        window = self.window
+
+        window.tabs.setCurrentIndex(1)
+        self.pump(0.4)
+
+        shortcut, _action, time_title = window.step_headings
+
+        self.assertEqual(window.reset_button.text(), "\u21bb")
+        self.assertEqual(window.zero_button.text(), "\u21bb")
+        self.assertLess(self.centre_of(window, shortcut), self.centre_of(window, window.reset_button))  # after the word
+        self.assertLess(abs(self.top_of(window, window.reset_button) + window.reset_button.height() // 2 - (self.top_of(window, shortcut) + shortcut.height() // 2)), 6)
+        self.assertLess(self.centre_of(window, time_title), self.centre_of(window, window.zero_button))
+        self.assertEqual({button for button in window.findChildren(QToolButton) if button.text() == "\u21bb"}, {window.reset_button, window.zero_button})  # no other arrow anywhere
+
+    def test_the_arrow_at_shortcut_puts_everything_back_to_the_first_step_and_the_count_and_the_time_from_the_start(self):
+        window = self.start_three_steps()
+
+        window.current_step = 2
+        window.apply_marks()
+        window.spoken.pressed(3)
+
+        window.reset_button.click()
+
         self.assertEqual(self.marked(window), [0])
+        self.assertEqual(window.current_step, 0)
+        self.assertEqual(window.spoken.snapshot()["count"], 0)  # the count from one again
+
+        with open(self.state_file) as file:
+            self.assertEqual(json.load(file)["keys"]["current_step"], 0)  # and it is kept at once
+
+    def test_while_the_keys_run_the_arrow_at_shortcut_starts_over_from_the_first_step_and_its_time_from_zero(self):
+        window = self.window
+
+        window.tabs.setCurrentIndex(1)
+        window.set_rows([("1", None, "00:00"), ("2", None, "00:00"), ("3", None, "00:00")])
+        window.press_delays = "0.2"
+        window.then_delays = "0.2"
+        self.pump(0.4)
+
+        window.keys_button.click()
+        self.pump(1.3)
+        self.hold_shortcut_by_hand(0)
+        self.hold_shortcut_by_hand(0)
+
+        self.assertTrue(self.wait_for(lambda: self.marked(window) == [2], 3))
+        self.assertTrue(window.reset_button.isEnabled())  # it works while the keys run
+
+        before = len(self.pressed)
+
+        window.reset_button.click()
+
+        self.assertTrue(self.wait_for(lambda: self.marked(window) == [0], 3))
+        self.assertTrue(self.wait_for(lambda: len(self.pressed) > before, 3))
+        self.assertEqual(self.pressed[before], KEY_CODES["1"])  # the round begins again with the first step's key
+
+        window.keys_button.click()
+
+    def test_the_arrow_at_time_puts_every_time_to_00_00_and_nothing_else(self):
+        window = self.window
+
+        window.tabs.setCurrentIndex(1)
+        window.set_rows([("a", 1, "03:00"), ("b", 2, "04:30"), ("c", None, "00:10")])
+        self.pump(0.3)
+
+        window.zero_button.click()
+
+        self.assertEqual([step_row.values() for step_row in window.step_rows], [("a", 1, "00:00"), ("b", 2, "00:00"), ("c", None, "00:00")])  # no question asked
+
+        window.save_state()
+
+        with open(self.state_file) as file:
+            self.assertEqual([step["time"] for step in json.load(file)["keys"]["steps"]], ["00:00"] * 3)
+
+    def test_the_arrow_at_time_is_off_while_the_keys_run_as_the_times_are(self):
+        window = self.start_three_steps()
+
+        window.keys_button.click()
+        self.pump(0.3)
+
+        self.assertFalse(window.zero_button.isEnabled())
+
+        window.zero_button.click()  # (a click on a button that is off does nothing)
+
+        window.keys_button.click()
+        self.pump(0.2)
+
+        self.assertTrue(window.zero_button.isEnabled())
+
+    def test_a_step_moved_by_its_grip_or_taken_out_puts_everything_back_to_the_first_step_and_a_step_added_does_not(self):
+        window = self.start_three_steps()
+
+        window.current_step = 2
+        window.apply_marks()
+        window.spoken.pressed(3)
+
+        window.add_step()  # at the end: the others are where they were
+
+        self.assertEqual((window.current_step, self.marked(window)), (2, [2]))
+
+        first = window.step_rows[0]
+
+        self.grip_to(window, window.step_rows[2], first.mapToGlobal(first.rect().center()).y() - 5)  # the third step to the top
+
+        self.assertEqual((window.current_step, self.marked(window)), (0, [0]))  # the list is another: from the first
+        self.assertEqual(window.spoken.snapshot()["count"], 0)
+
+        window.current_step = 1
+        window.apply_marks()
+        window.remove_step(window.step_rows[3])
+
+        self.assertEqual((window.current_step, self.marked(window)), (0, [0]))
+
+    def test_what_is_kept_is_written_within_half_a_second_of_a_change_and_not_when_nothing_changed(self):
+        window = self.window
+
+        self.assertEqual(self.module.STATE_SAVE_MS, 500)
+
+        window.tabs.setCurrentIndex(1)
+        window.step_rows[0].key.setText("q")
+
+        self.assertTrue(self.wait_for(lambda: os.path.exists(self.state_file), 2))  # by itself: nothing called save_state
+
+        with open(self.state_file) as file:
+            self.assertEqual(json.load(file)["keys"]["steps"][0]["key"], "q")
+
+        stamp = os.stat(self.state_file).st_mtime_ns
+
+        self.pump(1.2)
+
+        self.assertEqual(os.stat(self.state_file).st_mtime_ns, stamp)  # nothing changed: nothing written
 
     def test_the_click_sound_is_off_on_a_first_run_and_a_saved_choice_is_kept(self):
         window = self.window
@@ -1569,7 +1825,7 @@ class WindowTest(MacWindowCase):
 
         before = len(self.pressed)
 
-        window.refresh_button.click()
+        window.reset_button.click()
         self.pump(1.5)
 
         self.assertEqual(self.pressed[before:][:1], [KEY_CODES["1"]])  # the round begins again with the key of the first step
