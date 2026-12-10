@@ -14,7 +14,7 @@ with a clock that is not real. `system` has these methods (all of them may be ca
     say(words)               say the words aloud
     show_step(index)         the step under way changed (0 is the first of the list): show it
 """
-from key_sequence import DEFAULT_BINDINGS, KEY_NAMES, SHORTCUTS, fired, number_words
+from key_sequence import ADVANCE, DEFAULT_BINDINGS, KEY_NAMES, SHORTCUTS, PointerPhases, fired, number_words
 
 
 
@@ -92,20 +92,13 @@ class KeysEngine:
                     system.show_step(cycle.reset())
 
             if not restart:
-                if not self.press(code, cancel):
-                    return
+                system.press_key(KEY_NAMES[code])
 
                 if cycle.pressed():  # the other key: counted every time, said now and then
                     count = self.spoken.pressed(cycle.index)
 
                     if count is not None and self.count_on():
                         system.say(number_words(count))
-
-    def press(self, code, cancel):
-        """Do what the round says is next: press the key with this code. False when the run was cancelled while it waited."""
-        self.system.press_key(KEY_NAMES[code])
-
-        return True
 
     def click_spot(self, position, cancel):
         """Click `position` once the modifiers are up (so it is no modified click). False when the run was cancelled while waiting."""
@@ -138,7 +131,69 @@ class KeysEngine:
 
 
 class PointerEngine(KeysEngine):
-    """The same round, with a click where the keys were pressed: each step clicks its position, over and over, until its time is up."""
+    """The round of the Pointer tab: a click at the position of the step where the keys were pressed, and everything one thing at a time.
 
-    def press(self, position, cancel):
-        return self.click_spot(position, cancel)
+    `phases` is a `PointerPhases`, which says what is to be clicked and when: the action of the step, then its position again and again, and, when its
+    time is up, Done. Nothing is counted while something else is waited for, and what follows a click is counted from the end of the click. The shortcuts
+    pressed by hand work as on the Keyboard tab.
+    """
+
+    def run(self, cancel):
+        system, cycle, phases = self.system, self.cycle, self.phases
+
+        if system.wait(cancel, self.start_delay):
+            return
+
+        was_down = system.shortcuts_down(self.bindings)
+
+        while True:
+            if system.wait(cancel, POLL):
+                return
+
+            down = system.shortcuts_down(self.bindings)
+            by_hand = fired(down, was_down)
+            was_down = down
+
+            for index in by_hand:
+                if not self.press_shortcut(index, cancel):
+                    return
+
+            if self.refresh.is_set():  # the arrow at Step: the list begins again from its first step, the times from zero
+                self.refresh.clear()
+
+                phases.restart()
+                self.spoken.restart()
+                system.show_step(cycle.reset())
+
+            what = phases.due(system.now())
+
+            if what is not None:
+                if not self.fire(what, by_hand, cancel):
+                    return
+
+                phases.completed(what, system.now())
+
+    def fire(self, what, by_hand, cancel):
+        """Do what the phases say. False when the run was cancelled while it waited."""
+        system, cycle = self.system, self.cycle
+
+        if what == PointerPhases.POSITION:
+            if not self.click_spot(cycle.steps[cycle.index].code, cancel):
+                return False
+
+            if cycle.pressed():  # every click is counted, said now and then
+                count = self.spoken.pressed(cycle.index)
+
+                if count is not None and self.count_on():
+                    system.say(number_words(count))
+
+            return True
+
+        index = cycle.steps[cycle.index].entry if what == PointerPhases.ACTION else ADVANCE
+
+        system.ping()  # it fired by itself: a sound
+
+        if index in by_hand:
+            return True  # the same one was pressed by hand as it fired: not run twice
+
+        return self.press_shortcut(index, cancel)

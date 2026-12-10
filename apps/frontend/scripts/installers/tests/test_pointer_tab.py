@@ -393,6 +393,43 @@ class PointerTabTest(MacWindowCase):
 
         self.stop()
 
+    def test_the_action_is_clicked_first_a_second_after_start_and_the_position_is_counted_only_after_it(self):
+        self.tab.shortcut_positions[:] = [DONE, RETRY, PRACTICE]
+        self.rows((A, 2, "00:00"), (B, None, "00:00"))
+
+        started = time.monotonic()
+
+        self.start()
+
+        self.assertTrue(self.wait_for(lambda: len(self.clicked) >= 3, 6))
+        self.stop()
+
+        self.assertEqual([click[:2] for click in self.clicked[:3]], [PRACTICE, A, A])  # Practice first, and only then the position, again and again
+        self.assertAlmostEqual(self.click_times[0] - started, 1.0, delta=0.4)  # a second after Start (the one the app waits to step aside)
+        self.assertGreaterEqual(self.click_times[1] - self.click_times[0], 0.15)  # the delay of the position is counted from the action: nothing is counted before it
+        self.assertGreaterEqual(self.click_times[2] - self.click_times[1], 0.15)
+
+    def test_when_the_time_is_up_done_is_clicked_a_second_later_and_then_the_next_step_waits_its_second_for_its_action(self):
+        self.tab.shortcut_positions[:] = [DONE, RETRY, PRACTICE]
+        self.rows((A, None, "00:01"), (B, 1, "00:00"))
+        self.start()
+
+        self.assertTrue(self.wait_for(lambda: bool(self.clicks_at(RETRY)), 9))
+        self.stop()
+
+        done = [time_ for click, time_ in zip(self.clicked, self.click_times) if click[:2] == DONE]
+        retry = [time_ for click, time_ in zip(self.clicked, self.click_times) if click[:2] == RETRY]
+        positions_of_a = [time_ for click, time_ in zip(self.clicked, self.click_times) if click[:2] == A]
+
+        self.assertEqual(len(done), 1)
+        self.assertGreaterEqual(done[0] - positions_of_a[-1], 0.95)  # nothing is clicked for a second before Done
+        self.assertGreaterEqual(retry[0] - done[0], 0.95)  # and a second to the action of the next step
+        self.assertEqual([click[:2] for click in self.clicked if click[:2] in (A, B)][-1], A)  # (the position of the next step is only counted after Retry)
+
+    def test_the_tooltip_of_a_time_says_that_done_comes_a_second_later_here_and_not_on_the_keyboard_tab(self):
+        self.assertIn("1 s later Done runs", self.tab.step_rows[0].time.toolTip())
+        self.assertNotIn("later", self.window.keyboard.step_rows[0].time.toolTip())
+
     def test_after_the_last_step_it_is_the_first_again(self):
         self.rows((A, None, "00:00"), (B, None, "00:00"))
         self.start()

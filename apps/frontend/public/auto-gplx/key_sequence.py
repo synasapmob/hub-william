@@ -433,6 +433,70 @@ class Phases:
         return fired
 
 
+DONE_DELAY = 1.0  # seconds on the Pointer tab between the time of a step being up and Done being clicked
+
+
+class PointerPhases:
+    """What fires by itself on the Pointer tab, one thing after the other and never two at once: nothing is counted while something else is waited for.
+
+    A step begins; if it has an action, ENTRY_DELAY later (none at all for the first step of a run, which has waited a second to be let in) the action is
+    clicked. Only then does the first of the clicks of its position begin to be counted: one of the delays of the cycle after the action, and the same after
+    each click of the position. When the time of the step is up, counted from its beginning, the clicks of the position stop, and DONE_DELAY later Done is
+    clicked and the next step begins (an action still waiting is clicked first, and Done comes DONE_DELAY after it). A time of 0 means the step is never left
+    by itself. The cycle (`PointerCycle`) says where the run is and gives the delays; `due` is asked all the while and `completed` is told when what it said
+    has been done, since what comes next is counted from the end of it.
+    """
+
+    ACTION, POSITION, DONE = "action", "position", "done"
+
+    def __init__(self, cycle):
+        self.cycle = cycle
+        self.first = True  # the first step of a run has already waited its second, while the app stepped aside
+        self.restart()
+
+    def restart(self):
+        """Forget the step under way: the next look begins it again, and its time counts from zero."""
+        self.generation = None
+        self.upcoming = None  # (what, when) of the one thing that is waited for, as long as Done is not
+        self.time_end = None
+        self.done_at = None
+
+    def due(self, now):
+        """What is to be done now (ACTION, POSITION or DONE), or None. The same is said until `completed` is told it has been done."""
+        cycle = self.cycle
+        step = cycle.steps[cycle.index]
+
+        if cycle.generation != self.generation:
+            self.generation = cycle.generation
+            wait = 0 if self.first else ENTRY_DELAY
+            self.first = False
+            self.time_end = now + step.seconds if step.seconds > 0 else None
+            self.done_at = None
+            self.upcoming = (self.ACTION, now + wait) if step.entry is not None else (self.POSITION, now + cycle.upcoming()[1])
+
+        if self.done_at is None and self.time_end is not None and now >= self.time_end:
+            action_at = self.upcoming[1] if self.upcoming is not None and self.upcoming[0] == self.ACTION else 0
+            self.done_at = max(self.time_end, action_at) + DONE_DELAY
+
+            if self.upcoming is not None and self.upcoming[0] == self.POSITION:
+                self.upcoming = None  # no more clicks of the position: Done is what comes
+
+        if self.upcoming is not None and now >= self.upcoming[1]:
+            return self.upcoming[0]
+
+        if self.done_at is not None and now >= self.done_at:
+            return self.DONE
+
+        return None
+
+    def completed(self, what, now):
+        """`what` was done and is over, at `now`: whatever comes after it is counted from here."""
+        if what == self.DONE or self.done_at is not None:
+            self.upcoming = None  # a new step begins, or only Done is left
+        else:
+            self.upcoming = (self.POSITION, now + self.cycle.upcoming()[1])
+
+
 DEFAULT_ROWS = (("1", None, DEFAULT_TIMER), ("2", None, DEFAULT_TIMER))  # what the list is on a first run: (key, entry, time), as the fields hold them
 FIRST_VERSION_ENTRY = (2, 1, 1, 1)  # what the four numbers of the first version fired when they began: Opt+, for the first, Opt+. for the rest
 

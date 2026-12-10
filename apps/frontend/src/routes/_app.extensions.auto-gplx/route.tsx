@@ -153,10 +153,13 @@ export default function ExtensionsAutoGplxRoute() {
               do not take keys: a step clicks a position instead of pressing a
               key. Press + Add for each step, press its Position to pick it on
               the screen or type its X and Y, and give it what it does when it
-              begins (none, Retry or Practice) and how long it lasts. A step
+              begins (none, Retry or Practice) and how long it lasts. It all
+              goes one click at a time, and nothing is counted while another
+              click waits: a step waits a second and clicks its action, then
               clicks its position again and again, each after a short random
-              delay, until its time is up; then Done runs and the next step
-              begins, and after the last it is the first again. Its Actions,
+              delay counted from the click before. When its time is up it stops
+              clicking, waits a second and clicks Done, and the next step
+              begins; after the last it is the first again. Its Actions,
               shortcuts and positions are its own, not the Keyboard tab&apos;s.
               Count says how many times it has clicked. The number of the step
               under way is in orange, the arrow beside Step starts over from the

@@ -26,9 +26,9 @@ from click_timing import (
 )
 from engine import InputUnavailable, KeysEngine, PointerEngine
 from key_sequence import (
-    DEFAULT_PRESS_DELAYS, DEFAULT_POINTER_ROWS, DEFAULT_ROWS, DEFAULT_THEN, DEFAULT_THEN_DELAYS, DEFAULT_TIMER, ENTRY_CHOICES, ENTRY_DELAY, MAX_STEPS,
+    DONE_DELAY, DEFAULT_PRESS_DELAYS, DEFAULT_POINTER_ROWS, DEFAULT_ROWS, DEFAULT_THEN, DEFAULT_THEN_DELAYS, DEFAULT_TIMER, ENTRY_CHOICES, ENTRY_DELAY, MAX_STEPS,
     SAY_EVERY, DEFAULT_BINDINGS, MODIFIER_LABELS, MODIFIERS, SHORTCUT_ABOUT, SHORTCUT_KEY_NAMES, SHORTCUT_ROLES, SHORTCUTS, Binding, KeyCycle, Phases,
-    PointerCycle, SpokenCount, Step, binding_error, bindings_from_state, missing_spots, parse_clock, parse_delays, parse_key, pointer_rows_from_state,
+    PointerCycle, PointerPhases, SpokenCount, Step, binding_error, bindings_from_state, missing_spots, parse_clock, parse_delays, parse_key, pointer_rows_from_state,
     position_text, rows_from_state, spot_users, state_from_bindings, state_from_pointer_rows, state_from_rows, warning_text,
 )
 
@@ -654,6 +654,13 @@ class PointerRow(RowBase):
     def inputs(self):
         return (self.entry, self.where, self.time)
 
+    def set_names(self, names):
+        super().set_names(names)
+
+        self.time.setToolTip(
+            f"How long this step lasts. When it is up, {DONE_DELAY:g} s later {SHORTCUT_ROLES[0]} runs ({names[0]}) and the next step begins; 00:00 keeps it until you press {names[0]}"
+        )
+
     def set_number(self, number):
         self.number.setText(str(number))
 
@@ -806,6 +813,10 @@ class StepsTab(QWidget):
 
     def make_cycle(self, steps):
         raise NotImplementedError
+
+    def make_phases(self, steps, cycle):
+        """What fires by itself while the run goes on."""
+        return Phases(steps)
 
     def make_engine(self, cycle, phases):
         raise NotImplementedError
@@ -1210,7 +1221,7 @@ class StepsTab(QWidget):
         self.apply_marks()  # (a step that is no longer there is the first)
 
         self.cycle = cycle = self.make_cycle(steps)  # it begins at the step of the orange mark, where the last run stopped (the first one, the first time), and its time counts from 0 s
-        phases = Phases(steps)
+        phases = self.make_phases(steps, cycle)
 
         owner.set_inputs_enabled(False)
         self.refresh_requested.clear()
@@ -1356,6 +1367,9 @@ class PointerTab(StepsTab):
 
     def make_cycle(self, steps):
         return PointerCycle(steps, parse_delays(self.press_delays), self.current_step)
+
+    def make_phases(self, steps, cycle):
+        return PointerPhases(cycle)
 
     def make_engine(self, cycle, phases):
         return PointerEngine(

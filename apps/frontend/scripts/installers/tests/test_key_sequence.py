@@ -4,6 +4,7 @@ from pathlib import Path
 import random
 import sys
 import unittest
+from unittest import mock
 
 SOURCE = Path(__file__).resolve().parents[3] / "public" / "auto-gplx"
 
@@ -434,6 +435,138 @@ class PointerRowsTest(unittest.TestCase):
         saved = [{"position": [1, 2], "entry": None, "time": "00:05"}] * (keys.MAX_STEPS + 5)
 
         self.assertEqual(len(keys.pointer_rows_from_state({"steps": saved})), keys.MAX_STEPS)
+
+
+class PointerPhasesTest(unittest.TestCase):
+    def phases(self, steps, delay=1.3, index=0):
+        cycle = keys.PointerCycle(steps, [delay], index)
+
+        return cycle, keys.PointerPhases(cycle)
+
+    def test_a_step_with_an_action_has_it_clicked_after_the_second_of_a_step_and_nothing_else_before(self):
+        cycle, phases = self.phases([keys.Step((1, 2), 1, 0), keys.Step((3, 4), None, 0)])
+
+        phases.first = False  # (a step that is not the first of a run)
+
+        self.assertIsNone(phases.due(10.0))  # the step begins now
+        self.assertIsNone(phases.due(10.9))
+        self.assertEqual(phases.due(11.0), keys.PointerPhases.ACTION)
+
+    def test_the_first_step_of_a_run_has_its_action_at_once_because_it_waited_a_second_to_be_let_in(self):
+        cycle, phases = self.phases([keys.Step((1, 2), 1, 0)])
+
+        self.assertEqual(phases.due(5.0), keys.PointerPhases.ACTION)
+
+    def test_the_position_is_counted_from_the_end_of_the_action_and_not_before(self):
+        cycle, phases = self.phases([keys.Step((1, 2), 2, 0)], delay=1.3)
+
+        self.assertEqual(phases.due(5.0), keys.PointerPhases.ACTION)
+        self.assertEqual(phases.due(5.5), keys.PointerPhases.ACTION)  # the same is said until it is told it has been done
+
+        phases.completed(keys.PointerPhases.ACTION, 5.6)
+
+        self.assertIsNone(phases.due(6.8))  # 1.3 s after 5.6, and not after 5.0
+        self.assertEqual(phases.due(6.9), keys.PointerPhases.POSITION)
+
+        phases.completed(keys.PointerPhases.POSITION, 6.95)
+
+        self.assertIsNone(phases.due(8.2))
+        self.assertEqual(phases.due(8.25), keys.PointerPhases.POSITION)  # and each click counts the next from itself
+
+    def test_a_step_with_no_action_counts_the_position_from_its_beginning(self):
+        cycle, phases = self.phases([keys.Step((1, 2), None, 0)], delay=1.3)
+
+        self.assertIsNone(phases.due(5.0))
+        self.assertIsNone(phases.due(6.2))
+        self.assertEqual(phases.due(6.3), keys.PointerPhases.POSITION)
+
+    def test_when_the_time_is_up_the_position_stops_and_done_comes_a_second_later_and_not_before(self):
+        cycle, phases = self.phases([keys.Step((1, 2), None, 10)], delay=1.3)
+
+        phases.due(0.0)  # begins at 0: the time is up at 10
+
+        now = 1.3
+
+        while now < 9.5:
+            self.assertEqual(phases.due(now), keys.PointerPhases.POSITION)
+
+            phases.completed(keys.PointerPhases.POSITION, now)
+
+            now += 1.3
+
+        self.assertIsNone(phases.due(10.0))  # time up: the click that was waiting is not made
+        self.assertIsNone(phases.due(10.9))
+        self.assertEqual(phases.due(11.0), keys.PointerPhases.DONE)
+        self.assertEqual(phases.due(15.0), keys.PointerPhases.DONE)  # and it is said until it is told it was done
+
+    def test_an_action_still_waiting_when_the_time_is_up_comes_first_and_done_a_second_after_it(self):
+        cycle, phases = self.phases([keys.Step((1, 2), 1, 1)])
+
+        phases.first = False
+        phases.restart()
+
+        self.assertIsNone(phases.due(0.0))  # begins at 0: the action is at 1 and the time is up at 1
+        self.assertEqual(phases.due(1.0), keys.PointerPhases.ACTION)
+
+        phases.completed(keys.PointerPhases.ACTION, 1.0)
+
+        self.assertIsNone(phases.due(1.9))  # no click of the position: only Done is left
+        self.assertEqual(phases.due(2.0), keys.PointerPhases.DONE)
+
+    def test_done_never_comes_before_an_action_that_is_still_waiting_even_when_the_wait_is_longer_than_the_time(self):
+        with mock.patch.object(keys, "ENTRY_DELAY", 5.0):  # (a time is a second at least, and the wait of an action a second: so they only meet; here they do not)
+            cycle, phases = self.phases([keys.Step((1, 2), 1, 1)])
+
+            phases.first = False
+
+            self.assertIsNone(phases.due(0.0))
+            self.assertIsNone(phases.due(1.0))  # time up: Done is after the action, which is at 5
+            self.assertIsNone(phases.due(4.9))
+            self.assertEqual(phases.due(5.0), keys.PointerPhases.ACTION)
+
+            phases.completed(keys.PointerPhases.ACTION, 5.0)
+
+            self.assertIsNone(phases.due(5.9))
+            self.assertEqual(phases.due(6.0), keys.PointerPhases.DONE)
+
+    def test_done_by_hand_or_by_time_begins_the_next_step_with_a_second_before_its_action(self):
+        cycle, phases = self.phases([keys.Step((1, 2), None, 1), keys.Step((3, 4), 1, 0)])
+
+        phases.first = False
+        phases.due(0.0)
+
+        self.assertEqual(phases.due(2.0), keys.PointerPhases.DONE)
+
+        cycle.advance()  # what clicking Done does
+        phases.completed(keys.PointerPhases.DONE, 2.0)
+
+        self.assertIsNone(phases.due(2.5))
+        self.assertIsNone(phases.due(3.4))
+        self.assertEqual(phases.due(3.5), keys.PointerPhases.ACTION)  # a second after the begin that was seen at 2.5
+
+    def test_a_time_of_zero_never_ends_the_step_by_itself(self):
+        cycle, phases = self.phases([keys.Step((1, 2), None, 0)], delay=1.0)
+
+        phases.due(0.0)
+
+        for now in range(1, 200):
+            self.assertEqual(phases.due(float(now)), keys.PointerPhases.POSITION)
+
+            phases.completed(keys.PointerPhases.POSITION, float(now))
+
+    def test_restart_begins_the_step_again_with_its_time_from_zero(self):
+        cycle, phases = self.phases([keys.Step((1, 2), None, 3)], delay=500.0)  # (a delay so long that the position does not come into it)
+
+        phases.first = False
+
+        self.assertIsNone(phases.due(0.0))  # begins at 0
+        self.assertEqual(phases.due(4.0), keys.PointerPhases.DONE)  # time up at 3, Done at 4
+
+        phases.restart()
+
+        self.assertIsNone(phases.due(100.0))  # begins again at 100
+        self.assertIsNone(phases.due(103.9))
+        self.assertEqual(phases.due(104.0), keys.PointerPhases.DONE)  # 3 s and a second from there, and not from the first begin
 
 
 class SpokenCountTest(unittest.TestCase):
