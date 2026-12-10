@@ -197,21 +197,36 @@ class WindowTest(MacWindowCase):
 
         self.assertEqual(window.spot_warnings[2].text(), "\u26a0 step 1 uses it")
 
-    def test_the_delays_are_two_rows_press_and_navigate_and_the_other_key_is_not_shown(self):
+    def test_the_navigate_delays_are_not_shown_and_are_1_2_and_1_5_whatever_a_file_says(self):
+        from PySide6.QtWidgets import QLabel
+
         window = self.window
 
-        self.assertEqual((window.press_delays_field.text(), window.then_delays_field.text()), ("1.2, 1.5, 1.7", "0.5, 0.8, 1"))
+        self.assertEqual(window.press_delays_field.text(), "1.2, 1.5, 1.7")
+        self.assertEqual(window.then_delays, "1.2, 1.5")
+        self.assertFalse(hasattr(window, "then_delays_field"))
         self.assertFalse(hasattr(window, "then_key_field"))
+        self.assertNotIn("Navigate:", {label.text() for label in window.findChildren(QLabel)})
+
+        window.press_delays_field.setText("1.1, 1.3")  # a change, so that the settings are written
+        window.save_state()
+
+        with open(self.state_file) as file:
+            self.assertNotIn("then_delays", json.load(file)["keys"])  # not kept either
+
+        with open(self.state_file, "w") as file:
+            json.dump({"version": 1, "keys": {"then_delays": "0.1"}}, file)
+
+        self.assertEqual(self.make_window().then_delays, "1.2, 1.5")  # and an old file does not change it
 
     def test_a_delay_that_is_not_accepted_stops_the_start_and_says_which(self):
         window = self.window
 
-        window.then_delays_field.setText("x")
+        window.press_delays_field.setText("x")
 
         self.assertFalse(window.keys_button.isEnabled())
-        self.assertTrue(window.keys_button.toolTip().startswith("Navigate delay:"))
+        self.assertTrue(window.keys_button.toolTip().startswith("Press delay:"))
 
-        window.then_delays_field.setText("0.5")
         window.press_delays_field.setText("0")
 
         self.assertTrue(window.keys_button.toolTip().startswith("Press delay:"))
@@ -793,6 +808,25 @@ class WindowTest(MacWindowCase):
         self.assertLess(abs(self.top_of(window, add) + add.height() // 2 - (self.top_of(window, name) + name.height() // 2)), 6)  # and in the line of the name
         self.assertLess(self.bottom_of(window, add), self.top_of(window, window.step_rows[0]))  # over the list and not under it
 
+    def test_the_sounds_of_the_keyboard_tab_have_the_word_extensions_before_them_as_on_the_click_tab(self):
+        from PySide6.QtWidgets import QLabel
+
+        window = self.window
+
+        window.tabs.setCurrentIndex(1)
+        self.pump(0.4)
+
+        word = [label for label in window.tabs.widget(1).findChildren(QLabel) if label.text() == "Extensions"]
+
+        self.assertEqual(len(word), 1)
+        self.assertEqual([label.text() for label in window.tabs.widget(0).findChildren(QLabel) if label.text() == "Extensions"], ["Extensions"])  # the Click tab has it too
+
+        word = word[0]
+
+        self.assertLess(self.centre_of(window, word) + word.width() // 2, self.centre_of(window, window.count_check) - window.count_check.width() // 2 + 2)  # before the sounds
+        self.assertLess(abs(self.top_of(window, word) + word.height() // 2 - (self.top_of(window, window.count_check) + window.count_check.height() // 2)), 6)  # on their line
+        self.assertLess(self.bottom_of(window, window.press_delays_field), self.top_of(window, word))  # under the delays
+
     def test_the_click_sound_is_off_on_a_first_run_and_a_saved_choice_is_kept(self):
         window = self.window
 
@@ -1145,7 +1179,7 @@ class WindowTest(MacWindowCase):
         window = self.window
 
         window.press_delays_field.setText("0.2")
-        window.then_delays_field.setText("0.3")
+        window.then_delays = "0.3"
         window.set_rows(rows or self.ROWS)
 
         window.shortcut_positions = [SPOT, (250, 200), ENTRY_SPOT]
@@ -1253,6 +1287,7 @@ class WindowTest(MacWindowCase):
 
         self.window = self.make_window()
 
+        self.window.then_delays = "0.3"  # (shortened for the test; the file's "0.3" is not what is used)
         self.window.set_rows([("1", None, "00:00")])
         self.window.press_delays_field.setText("0.2")
         self.window.keys_button.click()

@@ -5,7 +5,7 @@ import random
 import re
 
 DEFAULT_PRESS_DELAYS = "1.2, 1.5, 1.7"
-DEFAULT_THEN, DEFAULT_THEN_DELAYS = "arrow-right", "0.5, 0.8, 1"
+DEFAULT_THEN, DEFAULT_THEN_DELAYS = "arrow-right", "1.2, 1.5"  # the other key of every step, and how long it waits: not shown, and not changed
 DEFAULT_TIMER = "00:00"  # the step stays until Opt+/ is pressed by hand
 CLOCK_HELP = "use minutes and seconds like 00:03 (empty or 00:00 keeps the step until Opt+/ is pressed)"
 SAY_EVERY = (2, 3, 4, 5)  # the count is said after this many presses of the other key, one picked at random each time

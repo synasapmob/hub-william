@@ -638,6 +638,7 @@ class Window(QWidget):
         self.position = None  # where the clicks of the Click tab go
         self.shortcut_positions = [None] * len(SHORTCUTS)  # where each shortcut clicks
         self.shortcut_bindings = list(DEFAULT_BINDINGS)  # the keys of each: the person may change them
+        self.then_delays = DEFAULT_THEN_DELAYS  # how long the other key, the right arrow, waits: not shown, not kept, and not changed by a settings file
         self.capturing = False
         self.capture_target = None  # the shortcut whose position is being saved; None for the spot of the clicks
         self.capture_seen_up = False
@@ -841,16 +842,12 @@ class Window(QWidget):
         # Delays
         self.press_delays_field = field(DEFAULT_PRESS_DELAYS, DELAYS_FIELD_WIDTH)
         self.press_delays_field.setToolTip("Seconds, picked at random from the list, that the key of a step waits: 1.2, 1.5, 1.7")
-        self.then_delays_field = field(DEFAULT_THEN_DELAYS, DELAYS_FIELD_WIDTH)  # the delays of the other key, which is the right arrow
-        self.then_delays_field.setToolTip("Seconds, picked at random from the list, that the right arrow waits after the key of a step: 0.5, 0.8, 1")
 
-        for edit in (self.press_delays_field, self.then_delays_field):
-            edit.textChanged.connect(self.changed)
+        self.press_delays_field.textChanged.connect(self.changed)
 
         layout.addSpacing(SECTION_GAP)
         layout.addWidget(self.section("Delays"))
         layout.addLayout(row(self.name_label("Press:"), self.press_delays_field))
-        layout.addLayout(row(self.name_label("Navigate:"), self.then_delays_field))
 
         # the rest
         self.count_check = QCheckBox("Count")
@@ -872,7 +869,7 @@ class Window(QWidget):
         buttons.addWidget(self.keys_button, 1)
         buttons.addWidget(self.refresh_button)
         layout.addSpacing(SECTION_GAP)
-        layout.addLayout(row(self.count_check, *([self.keys_camera_check] if self.mode == "mac" else []), spacing=12))
+        layout.addLayout(row(QLabel("Extensions"), self.count_check, *([self.keys_camera_check] if self.mode == "mac" else []), spacing=12))  # as on the Click tab
         layout.addSpacing(BLOCK_GAP)
         layout.addStretch(1)  # a taller window gives its space to this gap: the buttons stay at the foot
         layout.addLayout(buttons)
@@ -1102,7 +1099,6 @@ class Window(QWidget):
 
         for name, parse, edit in (
             ("Press delay", parse_delays, self.press_delays_field),
-            ("Navigate delay", parse_delays, self.then_delays_field),
             *[(f"Step {number} {part}", parse, field_of(step_row))
               for number, step_row in enumerate(self.step_rows, 1) for part, parse, field_of in (("key", parse_key, lambda r: r.key), ("time", parse_clock, lambda r: r.time))],
         ):
@@ -1132,7 +1128,7 @@ class Window(QWidget):
         for control in (
             self.mode_control, self.time_field, *self.click_buttons, self.first_clicks_field, self.click_check, self.save_button,
             *self.spot_chips, *self.shortcut_boxes, self.press_delays_field,
-            self.then_delays_field, self.count_check, self.tabs.tabBar(),
+            self.count_check, self.tabs.tabBar(),
         ):
             control.setEnabled(enabled)
 
@@ -1158,7 +1154,6 @@ class Window(QWidget):
             "keys": {
                 "steps": state_from_rows([step_row.values() for step_row in self.step_rows]),
                 "press_delays": self.press_delays_field.text(),
-                "then_delays": self.then_delays_field.text(),
                 "positions": [listed(position) for position in self.shortcut_positions],
                 "shortcuts": state_from_bindings(self.shortcut_bindings),
                 "count": self.count_check.isChecked(),
@@ -1209,7 +1204,6 @@ class Window(QWidget):
             check.blockSignals(False)
 
         self.press_delays_field.setText(valid(keyboard.get("press_delays"), DEFAULT_PRESS_DELAYS, parse_delays))
-        self.then_delays_field.setText(valid(keyboard.get("then_delays"), DEFAULT_THEN_DELAYS, parse_delays))
 
         self.shortcut_bindings = bindings_from_state(keyboard.get("shortcuts"))  # (the file of an older version has none: the three of a first run)
 
@@ -1495,7 +1489,7 @@ class Window(QWidget):
 
         steps = self.current_steps()
         cycle = KeyCycle(
-            steps, parse_delays(self.press_delays_field.text()), parse_key(DEFAULT_THEN), parse_delays(self.then_delays_field.text()),  # the other key is the right arrow
+            steps, parse_delays(self.press_delays_field.text()), parse_key(DEFAULT_THEN), parse_delays(self.then_delays),  # the other key is the right arrow
         )  # it always starts at the first step, the one on top
         phases = Phases(steps)
 

@@ -181,7 +181,7 @@ class MacWindowTest(MacWindowCase):
 
         window.set_rows([("a", None, "00:00"), ("b", None, "00:00")])
         window.press_delays_field.setText("0.2")
-        window.then_delays_field.setText("0.3")
+        window.then_delays = "0.3"
         window.keys_button.click()
 
         self.assertEqual(self.hidden, ["hide"])  # the keys go to the app behind, not to this one
@@ -200,7 +200,7 @@ class MacWindowTest(MacWindowCase):
 
         window.set_rows([("b", None, "00:00"), ("a", None, "00:00")])
         window.press_delays_field.setText("0.2")
-        window.then_delays_field.setText("0.3")
+        window.then_delays = "0.3"
         window.keys_button.click()
 
         self.assertTrue(self.wait_for(lambda: bool(self.pressed), 8))
