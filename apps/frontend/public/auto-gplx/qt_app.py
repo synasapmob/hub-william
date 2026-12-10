@@ -59,6 +59,7 @@ PERMISSION_CHECK_MS = 500  # how often a Mac is asked whether Accessibility is a
 STATE_SAVE_MS = 2000  # how often the app looks whether what it keeps for the next run has changed
 STOP_CHECK_MS = 100  # how often it looks whether the Esc watcher stopped the run
 CAPTURE_POLL_MS = 10
+BUTTON_HEIGHT = 32  # the big buttons of a tab: Start Auto, Refresh and Save position
 BUTTON_BOX = "border-radius: 4px; padding: 5px 12px;"  # the button draws its own box, flat, so its colour is exactly the one asked for (Fusion would shade it)
 START_STYLE = (
     f"QPushButton {{ background-color: #007bff; color: white; border: 1px solid #007bff; {BUTTON_BOX} }} "
@@ -768,10 +769,13 @@ class Window(QWidget):
         self.first_clicks_field.textChanged.connect(self.changed)
 
         self.save_button = QPushButton(SAVE_TEXT)
+
+        self.save_button.setFixedHeight(BUTTON_HEIGHT)
         self.save_button.clicked.connect(lambda: self.begin_capture(None))
         self.start_button = QPushButton(START_TEXT)
 
         self.start_button.setStyleSheet(START_STYLE)
+        self.start_button.setFixedHeight(BUTTON_HEIGHT)
         self.start_button.clicked.connect(self.start_clicked)
 
         grid.addWidget(QLabel("Click every"), 0, 0)
@@ -870,9 +874,11 @@ class Window(QWidget):
         self.keys_button = QPushButton(START_KEYS_TEXT)
 
         self.keys_button.setStyleSheet(START_STYLE)
+        self.keys_button.setFixedHeight(BUTTON_HEIGHT)
         self.keys_button.clicked.connect(self.start_keys_clicked)
         self.refresh_button = QPushButton(REFRESH_TEXT)
         self.refresh_button.setFixedWidth(REFRESH_WIDTH)
+        self.refresh_button.setFixedHeight(BUTTON_HEIGHT)
         self.refresh_button.setToolTip("Start over: back to the first step, the count from one, and the time of the step from 0 s. What is typed stays")
         self.refresh_button.clicked.connect(self.refresh_clicked)
 

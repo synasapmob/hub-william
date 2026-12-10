@@ -76,7 +76,7 @@ export default function ExtensionsAutoGplxRoute() {
           <img
             alt="The Auto GPLX window, light, with its icon and name over centred Click and Keyboard tabs, on its Keyboard tab: a list of steps with the key, what each does when it begins, how long it lasts, an x that removes it and a grip that moves it, an Add button at the end of the Steps heading, the three clicks, each with what it does, its keys and where it clicks, the Extensions Count and Camera, and the Start Auto and Refresh buttons."
             className="w-full rounded-xl border border-slate-200 shadow-sm"
-            height={1174}
+            height={1182}
             src={`${import.meta.env.BASE_URL}assets/auto-gplx-overview.png`}
             width={920}
           />

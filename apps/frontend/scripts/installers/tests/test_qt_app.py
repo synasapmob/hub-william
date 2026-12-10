@@ -841,6 +841,31 @@ class WindowTest(MacWindowCase):
 
         return image.pixelColor(int(point.x() * ratio), int(point.y() * ratio)).getRgb()[:3]
 
+    def test_start_auto_refresh_and_save_position_are_32_pixels_high_and_stay_so_while_a_run_goes_on(self):
+        window = self.window
+
+        window.tabs.setCurrentIndex(1)
+        self.pump(0.4)
+
+        self.assertEqual(self.module.BUTTON_HEIGHT, 32)
+        self.assertEqual([button.height() for button in (window.start_button, window.keys_button, window.refresh_button, window.save_button)], [32, 32, 32, 32])
+
+        window.keys_button.click()  # Start Auto becomes Cancel: the same button, the same height
+        self.pump(0.3)
+
+        self.assertEqual((window.keys_button.text(), window.keys_button.height()), ("Cancel (ESC)", 32))
+
+        window.keys_button.click()
+        self.pump(0.2)
+
+        self.assertEqual(window.keys_button.height(), 32)
+
+    def test_the_smaller_buttons_are_left_as_they_were(self):
+        window = self.window
+
+        self.assertLess(window.add_button.sizeHint().height(), 32)
+        self.assertLess(window.step_rows[0].remove.sizeHint().height(), 32)
+
     def test_both_start_buttons_say_start_auto(self):
         window = self.window
 
