@@ -211,6 +211,13 @@ class CatalogService {
   }
 
   /**
+   * The published script that builds the Auto GPLX app on a Mac
+   */
+  autoGplxInstallerUrl(origin?: string) {
+    return siteAssetUrl("auto-gplx.sh", origin);
+  }
+
+  /**
    * The published script that installs, or removes, the shared skills
    */
   linkSkillsScriptUrl(script: "link.sh" | "unlink.sh", origin?: string) {

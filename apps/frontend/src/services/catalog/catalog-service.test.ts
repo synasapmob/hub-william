@@ -266,5 +266,8 @@ describe("installer URLs", () => {
     expect(catalogService.downloadReelScriptUrl("https://hub.example")).toBe(
       "https://hub.example/download-reel.sh",
     );
+    expect(catalogService.autoGplxInstallerUrl("https://hub.example")).toBe(
+      "https://hub.example/auto-gplx.sh",
+    );
   });
 });

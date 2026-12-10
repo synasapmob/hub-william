@@ -49,6 +49,7 @@ export default {
     "/tools",
     "/extensions",
     "/extensions/jobs",
+    "/extensions/auto-gplx",
     "/agents",
     "/playground",
     ...toolContributors(),

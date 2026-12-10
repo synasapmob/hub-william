@@ -1,4 +1,10 @@
-import { ArrowRight, Briefcase, Puzzle, type LucideIcon } from "lucide-react";
+import {
+  ArrowRight,
+  Briefcase,
+  MousePointerClick,
+  Puzzle,
+  type LucideIcon,
+} from "lucide-react";
 import { Link } from "react-router";
 
 import Center from "@/components/ui/center";
@@ -6,6 +12,7 @@ import Flex from "@/components/ui/flex";
 import { EXTENSIONS } from "@/services/extensions/extensions-catalog";
 
 const extensionIcons: Record<string, LucideIcon> = {
+  "auto-gplx": MousePointerClick,
   jobs: Briefcase,
 };
 
