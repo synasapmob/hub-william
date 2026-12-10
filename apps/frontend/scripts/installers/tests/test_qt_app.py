@@ -776,14 +776,54 @@ class WindowTest(MacWindowCase):
         self.assertEqual(calls[1][1], self.module.Qt.ColorScheme.Light)
         self.assertGreater(calls[2][1], 220)
 
-    def test_the_columns_of_the_list_have_no_titles_over_them_and_the_tooltips_say_what_each_is(self):
+    def test_the_titles_of_the_steps_and_of_the_clicks_are_silver_small_and_each_over_its_own_box(self):
+        window = self.window
+
+        window.tabs.setCurrentIndex(1)
+        self.pump(0.4)
+
+        row = window.step_rows[0]
+
+        self.assertEqual([title.text() for title in window.step_headings], ["Shortcut", "Action", "Time"])
+        self.assertEqual([title.text() for title in window.click_headings], ["Action", "Shortcut", "Position"])
+
+        for title, box in list(zip(window.step_headings, (row.key, row.entry, row.time))) + list(
+            zip(window.click_headings, (window.role_boxes[0], window.shortcut_boxes[0], window.spot_chips[0]))
+        ):
+            self.assertEqual(self.centre_of(window, title) - title.width() // 2, self.centre_of(window, box) - box.width() // 2)  # the same left edge
+            self.assertEqual(title.width(), box.width())
+            self.assertLess(self.bottom_of(window, title), self.top_of(window, box))  # over it
+            self.assertLess(self.top_of(window, box) - self.bottom_of(window, title), 12)  # and close to it
+
+        hint = window.hint_label.styleSheet()  # the silver of hh:mm:ss on the Click tab
+
+        for title in window.step_headings + window.click_headings:
+            self.assertEqual(title.styleSheet(), hint)
+            self.assertIn("gray", title.styleSheet())
+            self.assertNotEqual(title.toolTip(), "")
+
+    def test_the_titles_come_under_the_name_of_their_section_and_over_the_first_row(self):
+        window = self.window
+
+        window.tabs.setCurrentIndex(1)
+        self.pump(0.4)
+
+        names = {label.text(): label for label in window.tabs.widget(1).findChildren(self.module.QLabel)}
+
+        self.assertLess(self.bottom_of(window, names["Steps"]), self.top_of(window, window.step_headings[0]))
+        self.assertLess(self.bottom_of(window, window.step_headings[0]), self.top_of(window, window.step_rows[0]))
+        self.assertLess(self.bottom_of(window, names["Clicks"]), self.top_of(window, window.click_headings[0]))
+        self.assertLess(self.bottom_of(window, window.click_headings[0]), self.top_of(window, window.role_boxes[0]))
+
+    def test_the_columns_of_the_list_have_titles_over_them_and_the_tooltips_say_what_each_is(self):
         from PySide6.QtWidgets import QLabel
 
         window = self.window
         texts = {label.text() for label in window.findChildren(QLabel)}
         row = window.step_rows[0]
 
-        self.assertFalse({"Key", "On start", "Lasts"} & texts)
+        self.assertTrue({"Shortcut", "Action", "Time"} <= texts)
+        self.assertFalse({"Key", "On start", "Lasts"} & texts)  # not the names an earlier version had
         self.assertIn("key", row.key.toolTip().lower())
         self.assertIn("does", row.entry.toolTip())
         self.assertIn("Retry: Opt+.", row.entry.toolTip())  # the keys of each are in the tooltip, not in the list

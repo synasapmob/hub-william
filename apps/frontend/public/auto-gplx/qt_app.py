@@ -817,6 +817,23 @@ class Window(QWidget):
         heading.addStretch(1)
         heading.addWidget(self.add_button)
         layout.addLayout(heading)
+
+        # the titles of the columns of the list, in the silver of the hint of the Click tab, each over the box it is about
+        self.step_headings = [
+            self.column_title("Shortcut", STEP_KEY_WIDTH, "The key this step presses: a letter, a number, an arrow (arrow-right), space, return or tab"),
+            self.column_title("Action", STEP_ENTRY_WIDTH, "What it does when this step begins: none, Retry or Practice"),
+            self.column_title("Time", STEP_TIME_WIDTH, "How long this step lasts, as mm:ss; 00:00 keeps it until Done is pressed"),
+        ]
+        titles = QHBoxLayout()
+
+        titles.setContentsMargins(0, 0, 0, 0)
+        titles.setSpacing(STEP_GAP)
+
+        for title in self.step_headings:
+            titles.addWidget(title)
+
+        titles.addStretch(1)
+        layout.addLayout(titles)
         layout.addLayout(self.steps_layout)
 
         # Clicks: a row for each shortcut, of boxes that are each apart: what it does, its keys (pressed, they take new ones) and where it clicks (pressed,
@@ -837,6 +854,15 @@ class Window(QWidget):
         spots.setHorizontalSpacing(8)
         spots.setVerticalSpacing(6)  # as far apart as the steps
 
+        self.click_headings = [
+            self.column_title("Action", ROLE_WIDTH, "What the shortcut does: Done, Retry or Practice"),
+            self.column_title("Shortcut", KEYS_WIDTH, "The keys that fire it: press the box, then the keys you want"),
+            self.column_title("Position", WHERE_WIDTH, "Where it clicks: press the box to change it"),
+        ]
+
+        for column, title in enumerate(self.click_headings):
+            spots.addWidget(title, 0, column)
+
         for index, role in enumerate(SHORTCUT_ROLES):
             role_box = QLabel(role)
             shortcut_box = ShortcutBox()
@@ -854,9 +880,9 @@ class Window(QWidget):
             warning.setVisible(False)  # there only when a step needs the spot and it is not set
 
             for column, box in enumerate((role_box, shortcut_box, chip)):
-                spots.addWidget(box, index * 2, column)
+                spots.addWidget(box, index * 2 + 1, column)
 
-            spots.addWidget(warning, index * 2 + 1, 1, 1, 2)
+            spots.addWidget(warning, index * 2 + 2, 1, 1, 2)
             self.role_boxes.append(role_box)
             self.shortcut_boxes.append(shortcut_box)
             self.spot_chips.append(chip)
@@ -897,6 +923,14 @@ class Window(QWidget):
         self.set_rows(DEFAULT_ROWS)
 
         return page
+
+    def column_title(self, text, width, tip):
+        """The title of a column: small and silver (the colour of the hint of the Click tab), as wide as the box it is over."""
+        label = caption(text, width)
+
+        label.setToolTip(tip)
+
+        return label
 
     def section(self, text):
         label = QLabel(text)
