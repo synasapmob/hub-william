@@ -180,7 +180,7 @@ class MacWindowTest(MacWindowCase):
         window = self.window
 
         window.set_rows([("a", None, "00:00"), ("b", None, "00:00")])
-        window.press_delays_field.setText("0.2")
+        window.press_delays = "0.2"
         window.then_delays = "0.3"
         window.keys_button.click()
 
@@ -199,7 +199,7 @@ class MacWindowTest(MacWindowCase):
         window = self.window
 
         window.set_rows([("b", None, "00:00"), ("a", None, "00:00")])
-        window.press_delays_field.setText("0.2")
+        window.press_delays = "0.2"
         window.then_delays = "0.3"
         window.keys_button.click()
 
@@ -213,7 +213,7 @@ class MacWindowTest(MacWindowCase):
 
         window.set_rows([("a", 1, "00:00")])  # Opt+. at the start of the step: it clicks the spot of Opt+.
         window.shortcut_positions[1] = (640, 360)
-        window.press_delays_field.setText("0.2")
+        window.press_delays = "0.2"
         window.keys_button.click()
 
         self.assertTrue(self.wait_for(lambda: bool(self.clicked), 8))
@@ -342,7 +342,7 @@ class MacWindowTest(MacWindowCase):
         self.assertEqual(window.shortcut_positions[0], (10, 20))
         self.assertTrue(window.count_check.isChecked())
 
-        window.press_delays_field.setText("0.4")  # a change, so that it is written (it is written over only when something changed)
+        window.count_check.setChecked(False)  # a change, so that it is written (it is written over only when something changed)
         window.save_state()  # and it writes its own, without the parts nothing reads
 
         with open(self.state_file) as file:

@@ -56,8 +56,8 @@ class ParseKeyTest(unittest.TestCase):
 
 class ParseDelaysTest(unittest.TestCase):
     def test_the_defaults_are_the_delays_asked_for(self):
-        self.assertEqual(keys.parse_delays(keys.DEFAULT_PRESS_DELAYS), [1.2, 1.5, 1.7])
-        self.assertEqual(keys.parse_delays(keys.DEFAULT_THEN_DELAYS), [1.2, 1.5])
+        self.assertEqual(keys.parse_delays(keys.DEFAULT_PRESS_DELAYS), [1.2, 1.4])
+        self.assertEqual(keys.parse_delays(keys.DEFAULT_THEN_DELAYS), [1.2, 1.4])
 
     def test_commas_semicolons_and_spaces_all_separate(self):
         self.assertEqual(keys.parse_delays("1,2,3"), [1.0, 2.0, 3.0])

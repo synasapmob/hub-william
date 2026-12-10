@@ -197,41 +197,43 @@ class WindowTest(MacWindowCase):
 
         self.assertEqual(window.spot_warnings[2].text(), "\u26a0 step 1 uses it")
 
-    def test_the_navigate_delays_are_not_shown_and_are_1_2_and_1_5_whatever_a_file_says(self):
+    def test_no_delays_are_shown_and_the_two_keys_of_a_step_wait_1_2_or_1_4_whatever_a_file_says(self):
         from PySide6.QtWidgets import QLabel
 
         window = self.window
 
-        self.assertEqual(window.press_delays_field.text(), "1.2, 1.5, 1.7")
-        self.assertEqual(window.then_delays, "1.2, 1.5")
-        self.assertFalse(hasattr(window, "then_delays_field"))
-        self.assertFalse(hasattr(window, "then_key_field"))
-        self.assertNotIn("Navigate:", {label.text() for label in window.findChildren(QLabel)})
+        self.assertEqual((window.press_delays, window.then_delays), ("1.2, 1.4", "1.2, 1.4"))
+        self.assertFalse(any(hasattr(window, name) for name in ("press_delays_field", "then_delays_field", "then_key_field")))
+        self.assertTrue({"Delays", "Press:", "Navigate:"}.isdisjoint({label.text() for label in window.findChildren(QLabel)}))  # no section of them
 
-        window.press_delays_field.setText("1.1, 1.3")  # a change, so that the settings are written
+        window.set_rows([("a", None, "00:05")])  # a change, so that the settings are written
         window.save_state()
 
         with open(self.state_file) as file:
-            self.assertNotIn("then_delays", json.load(file)["keys"])  # not kept either
+            kept = json.load(file)["keys"]
+
+        self.assertNotIn("press_delays", kept)
+        self.assertNotIn("then_delays", kept)  # not kept either
 
         with open(self.state_file, "w") as file:
-            json.dump({"version": 1, "keys": {"then_delays": "0.1"}}, file)
+            json.dump({"version": 1, "keys": {"press_delays": "0.1", "then_delays": "0.1"}}, file)
 
-        self.assertEqual(self.make_window().then_delays, "1.2, 1.5")  # and an old file does not change it
+        again = self.make_window()
 
-    def test_a_delay_that_is_not_accepted_stops_the_start_and_says_which(self):
-        window = self.window
-
-        window.press_delays_field.setText("x")
-
-        self.assertFalse(window.keys_button.isEnabled())
-        self.assertTrue(window.keys_button.toolTip().startswith("Press delay:"))
-
-        window.press_delays_field.setText("0")
-
-        self.assertTrue(window.keys_button.toolTip().startswith("Press delay:"))
+        self.assertEqual((again.press_delays, again.then_delays), ("1.2, 1.4", "1.2, 1.4"))  # and an old file does not change them
 
     ROWS = [("1", 2, "00:02"), ("2", 1, "00:02"), ("3", 1, "00:02"), ("4", 1, "00:02")]  # four steps, Opt+, for the first and Opt+. for the rest
+
+    def test_the_keys_start_with_nothing_typed_for_the_delays_since_they_are_not_a_thing_to_be_wrong(self):
+        window = self.window
+
+        window.set_rows([("a", None, "00:00")])
+        window.keys_button.click()
+        self.pump(0.3)
+
+        self.assertIsNotNone(window.cancel)
+
+        window.keys_button.click()
 
     def test_refresh_when_stopped_starts_the_count_from_one_again(self):
         window = self.window
@@ -428,10 +430,10 @@ class WindowTest(MacWindowCase):
         self.pump(0.4)
 
         spots_heading = [label for label in window.findChildren(self.module.QLabel) if label.text() == "Clicks"][0]
-        delays_heading = [label for label in window.findChildren(self.module.QLabel) if label.text() == "Delays"][0]
+        extensions = [label for label in window.tabs.widget(1).findChildren(self.module.QLabel) if label.text() == "Extensions"][0]
 
         self.assertGreaterEqual(self.top_of(window, spots_heading) - self.bottom_of(window, window.step_rows[-1]), self.module.SECTION_GAP)
-        self.assertGreaterEqual(self.top_of(window, delays_heading) - self.bottom_of(window, window.spot_chips[-1]), self.module.SECTION_GAP)
+        self.assertGreaterEqual(self.top_of(window, extensions) - self.bottom_of(window, window.spot_chips[-1]), self.module.SECTION_GAP)
 
     def test_each_tab_is_as_tall_as_it_wants_and_the_short_one_has_no_gap_left_at_the_foot(self):
         window = self.window
@@ -825,7 +827,7 @@ class WindowTest(MacWindowCase):
 
         self.assertLess(self.centre_of(window, word) + word.width() // 2, self.centre_of(window, window.count_check) - window.count_check.width() // 2 + 2)  # before the sounds
         self.assertLess(abs(self.top_of(window, word) + word.height() // 2 - (self.top_of(window, window.count_check) + window.count_check.height() // 2)), 6)  # on their line
-        self.assertLess(self.bottom_of(window, window.press_delays_field), self.top_of(window, word))  # under the delays
+        self.assertLess(self.bottom_of(window, window.spot_chips[-1]), self.top_of(window, word))  # under the Clicks
 
     def test_the_click_sound_is_off_on_a_first_run_and_a_saved_choice_is_kept(self):
         window = self.window
@@ -1116,7 +1118,6 @@ class WindowTest(MacWindowCase):
         window = self.window
 
         window.tabs.setCurrentIndex(1)
-        window.press_delays_field.setText("0.4, 0.6")
         window.set_rows([("a", 1, "01:30"), ("space", None, "00:00"), ("2", 2, "00:07")])
         window.shortcut_positions[0] = (11, 22)
         window.count_check.setChecked(True)
@@ -1129,7 +1130,6 @@ class WindowTest(MacWindowCase):
         with open(self.state_file) as file:
             state = json.load(file)
 
-        self.assertEqual(state["keys"]["press_delays"], "0.4, 0.6")
         self.assertEqual(state["keys"]["positions"][0], [11, 22])
         self.assertEqual(state["keys"]["steps"], [{"key": "a", "entry": 1, "time": "01:30"}, {"key": "space", "entry": None, "time": "00:00"},
                                                   {"key": "2", "entry": 2, "time": "00:07"}])
@@ -1141,7 +1141,6 @@ class WindowTest(MacWindowCase):
         again = self.make_window()
 
         self.assertEqual(again.tabs.currentIndex(), 1)
-        self.assertEqual(again.press_delays_field.text(), "0.4, 0.6")
         self.assertEqual([step_row.values() for step_row in again.step_rows], [("a", 1, "01:30"), ("space", None, "00:00"), ("2", 2, "00:07")])
         self.assertEqual(again.shortcut_positions[0], (11, 22))
         self.assertTrue(again.count_check.isChecked())
@@ -1152,13 +1151,13 @@ class WindowTest(MacWindowCase):
 
     def test_a_file_of_the_first_version_comes_back_as_four_steps(self):
         with open(self.state_file, "w") as file:
-            json.dump({"version": 1, "keys": {"press": "3", "phase_timers": ["00:10", "00:05", "00:00", "00:20"], "press_delays": "0.4, 0.6"}}, file)
+            json.dump({"version": 1, "keys": {"press": "3", "phase_timers": ["00:10", "00:05", "00:00", "00:20"], "press_delays": "0.4, 0.6"}}, file)  # (its delays are not read)
 
         window = self.make_window()
 
         self.assertEqual([step_row.values() for step_row in window.step_rows],
                          [("1", 2, "00:10"), ("2", 1, "00:05"), ("3", 1, "00:00"), ("4", 1, "00:20")])
-        self.assertEqual(window.press_delays_field.text(), "0.4, 0.6")
+        self.assertEqual(window.press_delays, "1.2, 1.4")
 
     def test_a_state_file_with_nonsense_in_it_starts_as_a_first_run(self):
         with open(self.state_file, "w") as file:
@@ -1178,7 +1177,7 @@ class WindowTest(MacWindowCase):
     def run_keys(self, seconds, rows=None):
         window = self.window
 
-        window.press_delays_field.setText("0.2")
+        window.press_delays = "0.2"
         window.then_delays = "0.3"
         window.set_rows(rows or self.ROWS)
 
@@ -1289,7 +1288,7 @@ class WindowTest(MacWindowCase):
 
         self.window.then_delays = "0.3"  # (shortened for the test; the file's "0.3" is not what is used)
         self.window.set_rows([("1", None, "00:00")])
-        self.window.press_delays_field.setText("0.2")
+        self.window.press_delays = "0.2"
         self.window.keys_button.click()
         self.pump(1.8)
 
