@@ -95,7 +95,7 @@ function ShortcutBadges({ scene }: { scene: Scene }) {
             <Reveal key={row} shown={row < scene.rows}>
               <div className="flex w-36 items-center justify-between py-1.5">
                 <span
-                  key={label}
+                  key={`key-${label}`}
                   className={cn(
                     "animate-in grid h-8 min-w-12 place-items-center rounded-lg border border-b-[3px] border-slate-300 bg-linear-to-b from-white to-slate-100 px-3 font-mono text-sm font-bold text-slate-700 transition-colors duration-100 fade-in",
                     lit &&
@@ -106,7 +106,7 @@ function ShortcutBadges({ scene }: { scene: Scene }) {
                 </span>
 
                 <span
-                  key={count}
+                  key={`count-${count}`}
                   className="animate-in font-mono text-2xl font-bold text-slate-900 tabular-nums duration-200 zoom-in-75"
                 >
                   {count}

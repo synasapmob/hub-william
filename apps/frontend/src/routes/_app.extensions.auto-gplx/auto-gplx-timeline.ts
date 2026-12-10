@@ -17,7 +17,6 @@
 export const STEP_DELAYS = [1.3, 1.6, 1.9] as const;
 
 export type SimTab = "click" | "keyboard" | "pointer";
-export type SimOs = "mac" | "win";
 /** What a step does when it begins: the list of its Action. */
 export type StepAction = "none" | "Retry" | "Practice";
 /** The three shortcuts that click a spot. */
@@ -49,7 +48,10 @@ export const PAD_TEXT: Record<PadId, string> = {
 /** The spot of the Click tab, in the middle of the screen. */
 export const SAVED_POSITION = "X=640, Y=360";
 
-/** The keys of the three shortcuts, which `Opt` (or `Alt`) is held with. */
+/** What the shortcuts are held with: the tour is for macOS. */
+export const MODIFIER = "Opt";
+
+/** The keys of the three shortcuts, which `Opt` is held with. */
 export const ACTION_KEYS: Record<ActionRole, string> = {
   Done: "/",
   Practice: ",",
@@ -72,7 +74,6 @@ interface Base {
 }
 
 export type SimEvent =
-  | (Base & { k: "stage"; i: number })
   /** The window of the app goes faint (`off`), as it does when it steps aside, or comes back. */
   | (Base & { k: "win"; v: "on" | "off" })
   /** The mouse goes to the middle of an element (`fx` and `fy` are fractions of it). `warp`: at once, the way the app moves it. */
@@ -121,12 +122,6 @@ export type SimEvent =
   | (Base & { k: "runstart" })
   | (Base & { k: "runstop" });
 
-export interface Chapter {
-  t: number;
-  title: string;
-  caption: string;
-}
-
 /** A wait of a run, to show how long is left of it. */
 export interface Wait {
   from: number;
@@ -146,13 +141,9 @@ export interface DemoStep {
 
 export interface Timeline {
   tab: SimTab;
-  os: SimOs;
   events: SimEvent[];
   waits: Wait[];
-  chapters: Chapter[];
   duration: number;
-  /** `Opt` on a Mac, `Alt` on Windows. */
-  modifier: "Opt" | "Alt";
   steps: DemoStep[];
 }
 
@@ -311,17 +302,10 @@ export function keyId(key: string) {
   return key.length === 1 ? key.toLowerCase() : key;
 }
 
-/** The script of the tour of one tab, for one system. */
-export function buildTimeline(tab: SimTab, os: SimOs): Timeline {
+/** The script of the tour of one tab. */
+export function buildTimeline(tab: SimTab): Timeline {
   const events: SimEvent[] = [];
   const waits: Wait[] = [];
-  const chapters: Chapter[] = [];
-  const modifier = os === "mac" ? "Opt" : "Alt";
-
-  const stage = (t: number, title: string, caption: string) => {
-    chapters.push({ caption, t, title });
-    events.push({ i: chapters.length - 1, k: "stage", t });
-  };
 
   /** The mouse goes to an element (it takes 0.55 s to get there). */
   const move = (t: number, id: string, warp = false) => {
@@ -412,25 +396,10 @@ export function buildTimeline(tab: SimTab, os: SimOs): Timeline {
   const finish = (end: number, steps: DemoStep[]): Timeline => {
     events.sort((a, b) => a.t - b.t);
 
-    return {
-      chapters,
-      duration: end,
-      events,
-      modifier,
-      os,
-      steps,
-      tab,
-      waits,
-    };
+    return { duration: end, events, steps, tab, waits };
   };
 
   if (tab === "click") {
-    stage(
-      0,
-      "Save position",
-      "Press Save position, then click the spot on your screen. The window steps aside and comes back with the position.",
-    );
-
     let t = visit(0.3, "save");
 
     events.push({ k: "win", t, v: "off" });
@@ -450,11 +419,6 @@ export function buildTimeline(tab: SimTab, os: SimOs): Timeline {
       v: `Position saved · ${SAVED_POSITION}`,
     });
 
-    stage(
-      t + 2,
-      "Timer or Always",
-      "Timer clicks every hh:mm:ss. Always clicks every few milliseconds. Here: every 2 seconds.",
-    );
     t = visit(t + 2.2, "seg-mode-Timer");
     events.push({ g: "mode", k: "seg", t: t - 0.2, v: "Timer" });
     t = visit(t + 0.1, "f-time");
@@ -472,19 +436,9 @@ export function buildTimeline(tab: SimTab, os: SimOs): Timeline {
 
     t += time.length * 0.1;
 
-    stage(
-      t + 0.4,
-      "One-Click or Double-Click",
-      "Double-Click makes two clicks each time, so the counter goes up by two.",
-    );
     t = visit(t + 0.6, "seg-type-Double");
     events.push({ g: "type", k: "seg", t: t - 0.2, v: "Double" });
 
-    stage(
-      t + 0.4,
-      "Start Auto",
-      "The button turns red: Cancel (ESC). Each click lands on the saved position, and the counter and the timer count up.",
-    );
     t = visit(t + 0.6, "start");
     events.push({ k: "markeroff", t: t - 0.15 });
 
@@ -517,12 +471,6 @@ export function buildTimeline(tab: SimTab, os: SimOs): Timeline {
 
     const esc = start + interval * 4 + 0.6;
 
-    stage(
-      esc,
-      "Press ESC to stop",
-      "ESC works from any app. The mouse goes to the Esc key: the run stops and the counter keeps its number.",
-    );
-
     return finish(stopRun(esc + 0.3) + 3.2, []);
   }
 
@@ -542,14 +490,6 @@ export function buildTimeline(tab: SimTab, os: SimOs): Timeline {
         { action: "none", key: null, pad: "B", times: 2 },
         { action: "Practice", key: null, pad: "C", times: 1 },
       ];
-
-  stage(
-    0,
-    "Add and set the steps",
-    keyboard
-      ? "The app starts with two steps: Shortcut 1 and 2, no Action, Times 0 (no limit). Press + Add for a third. Then change an Action (none to Practice), the Times (0 to 3) and a Shortcut (3 to a). The other steps are set the same way."
-      : "The app starts with two steps: no Position, no Action, Times 0 (no limit). Press + Add for a third. Pick each Position, and change an Action (none to Retry) and the Times (0 to 3). The other steps are set the same way.",
-  );
 
   let t = visit(0.3, "add");
 
@@ -594,12 +534,6 @@ export function buildTimeline(tab: SimTab, os: SimOs): Timeline {
     }
   });
 
-  stage(
-    t + 0.3,
-    "Set the Actions",
-    "For each Action: press its Position, press Pick on screen, then click its spot on the screen. The window fades while you pick. Done also moves on to the next step.",
-  );
-
   const usersOf = (role: ActionRole) => {
     const at = steps
       .map((step, i) => [step.action, i + 1] as const)
@@ -620,7 +554,7 @@ export function buildTimeline(tab: SimTab, os: SimOs): Timeline {
       `ap-${role}`,
       {
         about: ACTION_ABOUT[role],
-        title: `${modifier}+${ACTION_KEYS[role]}`,
+        title: `${MODIFIER}+${ACTION_KEYS[role]}`,
         users: usersOf(role),
       },
       `act-${role}`,
@@ -628,11 +562,6 @@ export function buildTimeline(tab: SimTab, os: SimOs): Timeline {
     );
   }
 
-  stage(
-    t + 0.3,
-    "Press Start Auto",
-    "The window steps aside so the keys go to the app in front. Everything now goes one thing at a time.",
-  );
   t = visit(t + 0.5, "start");
   events.push({ k: "markeroff", t: t - 0.15 });
 
@@ -642,11 +571,6 @@ export function buildTimeline(tab: SimTab, os: SimOs): Timeline {
   events.push({ k: "runstart", t: start });
   // The window steps aside, and the keys go to the app in front.
   events.push({ k: "win", t: start + 0.4, v: "off" });
-  stage(
-    start + 0.5,
-    "Watch it work",
-    `Action → ${keyboard ? "key" : "click"} → arrow-right → ${keyboard ? "key" : "click"} …, each wait 1.3, 1.6 or 1.9 s picked at random. When the Times are made: Done.`,
-  );
 
   const rolePresses: Record<ActionRole, number> = {
     Done: 0,
@@ -778,12 +702,6 @@ export function buildTimeline(tab: SimTab, os: SimOs): Timeline {
       "The run of the tour never reached the end of the last step",
     );
   }
-
-  stage(
-    stopAt - 0.1,
-    "Press ESC to stop",
-    "ESC works from any app. The mouse goes to the Esc key. Start Auto begins again at the orange step, with its count from 0.",
-  );
 
   return finish(stopRun(stopAt) + 3.2, steps);
 }

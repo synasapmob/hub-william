@@ -35,14 +35,6 @@ function Card({
   );
 }
 
-function Facts({ children }: { children: ReactNode }) {
-  return (
-    <ul className="grid list-disc gap-1.5 pl-5 text-sm text-muted-foreground marker:text-slate-400">
-      {children}
-    </ul>
-  );
-}
-
 const APPLE_MARK =
   "M16.4 12.6c0-2.3 1.9-3.4 2-3.5-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.1-2.8.9-3.5.9-.7 0-1.9-.8-3.1-.8-1.6 0-3 .9-3.8 2.3-1.6 2.8-.4 7 1.2 9.3.8 1.1 1.7 2.4 2.9 2.3 1.2 0 1.6-.8 3-.8s1.8.8 3 .7c1.3 0 2.1-1.1 2.8-2.2.9-1.3 1.2-2.5 1.3-2.6-.1 0-2.4-.9-2.4-3.8zM14.2 5.8c.6-.8 1.1-1.9.9-3-.9 0-2.1.6-2.7 1.4-.6.7-1.1 1.8-1 2.9 1.1.1 2.2-.5 2.8-1.3z";
 const WINDOWS_MARK =
@@ -83,20 +75,10 @@ export default function AutoGplxInstall({
           command={`curl -fsSL ${catalogService.autoGplxInstallerUrl(siteOrigin)} | bash -s -- --url=${siteOrigin}`}
         />
 
-        <Facts>
-          <li>
-            Builds the app on your Mac, which takes a few minutes the first
-            time, and puts it in <code>~/Applications</code>.
-          </li>
-          <li>
-            It needs the Xcode Command Line Tools (
-            <code>xcode-select --install</code>).
-          </li>
-          <li>
-            The app is built here, not downloaded, so macOS does not block it as
-            an app from the internet.
-          </li>
-        </Facts>
+        <p className="text-xs text-muted-foreground">
+          Needs the Xcode Command Line Tools (
+          <code>xcode-select --install</code>).
+        </p>
       </Card>
 
       <Card
@@ -109,21 +91,10 @@ export default function AutoGplxInstall({
           prompt=">"
         />
 
-        <Facts>
-          <li>
-            Installs the app for your user and adds it to the Start menu. It
-            needs Windows 10 or newer and Python 3.10 or newer; winget installs
-            Python when it is missing.
-          </li>
-          <li>
-            Only the Visual C++ runtime, when Windows lacks it, is installed for
-            the whole machine, and Windows asks you to allow that.
-          </li>
-          <li>
-            An app that runs as administrator takes no keys or clicks from a
-            program that does not.
-          </li>
-        </Facts>
+        <p className="text-xs text-muted-foreground">
+          Needs Windows 10 or newer. winget installs Python 3.10 or newer when
+          it is missing.
+        </p>
       </Card>
     </div>
   );

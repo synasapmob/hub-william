@@ -7,8 +7,8 @@ import type { Scene } from "./auto-gplx-scene";
 import {
   ACTION_KEYS,
   ACTION_ROLES,
+  MODIFIER,
   SIM_TABS,
-  type SimOs,
   type SimTab,
 } from "./auto-gplx-timeline";
 
@@ -25,8 +25,6 @@ const ORANGE = "text-[#ea6a00]";
 interface WindowProps {
   scene: Scene;
   tab: SimTab;
-  os: SimOs;
-  modifier: "Opt" | "Alt";
 }
 
 /** The rows of a list that grows: the new one opens and fades in. */
@@ -69,17 +67,15 @@ function CheckBox({ checked, label }: { checked?: boolean; label: string }) {
 
 function Extensions({
   count,
-  os,
 }: {
   /** The Keyboard and Pointer tabs have Count, and the Click tab the sound of its clicks. */
   count: boolean;
-  os: SimOs;
 }) {
   return (
     <div className="flex flex-wrap items-center gap-3 text-[11.5px] text-zinc-700">
       <span className={SILVER}>Extensions</span>
       <CheckBox label={count ? "Count" : "Click"} />
-      {os === "mac" ? <CheckBox checked label="Camera" /> : null}
+      <CheckBox checked label="Camera" />
     </div>
   );
 }
@@ -209,13 +205,7 @@ function Chip({
 }
 
 /** Done, Retry and Practice: the key of each, and the spot it clicks. */
-function Actions({
-  modifier,
-  scene,
-}: {
-  modifier: "Opt" | "Alt";
-  scene: Scene;
-}) {
+function Actions({ scene }: { scene: Scene }) {
   return (
     <>
       <div className="mt-0.5 text-[12.5px] font-bold">Actions</div>
@@ -236,7 +226,7 @@ function Actions({
         >
           <div className={cn(BOX, "px-1.75")}>{role}</div>
           <div className={cn(BOX, BUTTON_BOX, "justify-center text-[10.5px]")}>
-            {modifier}+{ACTION_KEYS[role]}
+            {MODIFIER}+{ACTION_KEYS[role]}
           </div>
           <Chip id={`ap-${role}`} scene={scene} />
         </div>
@@ -259,7 +249,7 @@ function Heading({ children }: { children: string }) {
   );
 }
 
-function ClickPane({ scene, os }: { scene: Scene; os: SimOs }) {
+function ClickPane({ scene }: { scene: Scene }) {
   const typing = scene.highlighted === "f-time";
 
   return (
@@ -294,7 +284,7 @@ function ClickPane({ scene, os }: { scene: Scene; os: SimOs }) {
         <span />
         <div className="flex items-center gap-3 text-[11.5px] text-zinc-700">
           <CheckBox label="Click" />
-          {os === "mac" ? <CheckBox checked label="Camera" /> : null}
+          <CheckBox checked label="Camera" />
         </div>
       </div>
 
@@ -315,11 +305,10 @@ function ClickPane({ scene, os }: { scene: Scene; os: SimOs }) {
 }
 
 function StepsPane({
-  modifier,
-  os,
   scene,
   tab,
-}: Pick<WindowProps, "modifier" | "os" | "scene"> & {
+}: {
+  scene: Scene;
   tab: "keyboard" | "pointer";
 }) {
   const keyboard = tab === "keyboard";
@@ -386,20 +375,15 @@ function StepsPane({
         })}
       </div>
 
-      <Actions modifier={modifier} scene={scene} />
-      <Extensions count os={os} />
+      <Actions scene={scene} />
+      <Extensions count />
       <StartButton scene={scene} />
     </>
   );
 }
 
-/** The window of the app, as it looks on a Mac and on Windows: the same, in a light palette. */
-export default function AutoGplxWindow({
-  modifier,
-  os,
-  scene,
-  tab,
-}: WindowProps) {
+/** The window of the app, as it looks on a Mac, in a light palette. */
+export default function AutoGplxWindow({ scene, tab }: WindowProps) {
   return (
     <div
       data-sim="win"
@@ -431,9 +415,9 @@ export default function AutoGplxWindow({
 
       <div className="mx-2.5 mb-2.5 grid gap-1.5 border border-zinc-300 bg-[#fafafa] p-2.5">
         {tab === "click" ? (
-          <ClickPane scene={scene} os={os} />
+          <ClickPane scene={scene} />
         ) : (
-          <StepsPane modifier={modifier} os={os} scene={scene} tab={tab} />
+          <StepsPane scene={scene} tab={tab} />
         )}
       </div>
     </div>

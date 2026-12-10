@@ -1,9 +1,8 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import AutoGplxSimulator from "./auto-gplx-simulator";
-import { buildTimeline, type SimOs, type SimTab } from "./auto-gplx-timeline";
+import { buildTimeline } from "./auto-gplx-timeline";
 
 /** Plays the tour for `seconds` of the page's clock. */
 function play(seconds: number) {
@@ -12,17 +11,15 @@ function play(seconds: number) {
   });
 }
 
-function setup(tab: SimTab = "click", os: SimOs = "mac") {
-  const onOsChange = vi.fn();
-  const view = render(
-    <AutoGplxSimulator os={os} tab={tab} onOsChange={onOsChange} />,
-  );
-
-  return { ...view, onOsChange };
+/** What Radix does when a tab is pressed with the left button. */
+function pressTab(name: RegExp) {
+  act(() => {
+    fireEvent.mouseDown(screen.getByRole("tab", { name }), {
+      button: 0,
+      ctrlKey: false,
+    });
+  });
 }
-
-const slider = () =>
-  screen.getByRole("slider", { name: "Position in the tour" });
 
 function stubReducedMotion(reduced: boolean) {
   vi.stubGlobal(
@@ -35,6 +32,17 @@ function stubReducedMotion(reduced: boolean) {
   );
 }
 
+/** The second of the tour, in the Click tab, when Start Auto is pressed. */
+function clickRunStart() {
+  const start = buildTimeline("click").events.find(
+    (event) => event.k === "runstart",
+  );
+
+  if (!start) throw new Error("The Click tour has no run");
+
+  return start.t;
+}
+
 describe("AutoGplxSimulator", () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -44,191 +52,117 @@ describe("AutoGplxSimulator", () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
+    // Also when a test fails before it puts back what it spied on.
+    vi.restoreAllMocks();
   });
 
-  it("begins at the first chapter of the tab, playing, and says it is a simulation", () => {
-    setup("click");
+  it("has a tab for each tab of the app, the first one chosen, and says it is a simulation", () => {
+    render(<AutoGplxSimulator />);
 
+    expect(
+      screen
+        .getAllByRole("tab")
+        .map((tab) => [tab.textContent, tab.getAttribute("aria-selected")]),
+    ).toEqual([
+      ["Click", "true"],
+      ["Keyboard", "false"],
+      ["Pointer", "false"],
+    ]);
     expect(screen.getByText("Simulation · loops")).toBeVisible();
-    // The header is written in lower case and shown capitalised.
-    expect(screen.getByText("click tab")).toBeVisible();
-    expect(
-      screen.getByRole("button", { name: "Pause the tour" }),
-    ).toBeVisible();
-    expect(screen.getByText(/Press Save position, then click/)).toBeVisible();
-    expect(slider()).toHaveAttribute("aria-valuetext", "0:00 of 0:21");
-    expect(
-      screen.getByRole("button", { name: /Save position/ }),
-    ).toHaveAttribute("aria-current", "step");
+    expect(screen.getByText(/0 clicks so far/)).toBeVisible();
   });
 
-  it("goes on by itself, and a pause holds it where it is", () => {
-    setup("click");
+  it("has nothing but its tabs to press: it plays on its own, and for ever", () => {
+    render(<AutoGplxSimulator />);
+
+    expect(screen.queryAllByRole("button")).toHaveLength(0);
+    expect(screen.queryByRole("slider")).toBeNull();
+    expect(screen.queryByText(/Pause|Restart|Windows/)).toBeNull();
+  });
+
+  it("plays by itself: the clicks of the run are counted as it goes", () => {
+    render(<AutoGplxSimulator />);
+
+    play(clickRunStart() + 4.5);
+
+    expect(screen.getByText(/4 clicks so far/)).toBeVisible();
+    expect(screen.getByText("00:04.5")).toBeVisible();
 
     play(5);
 
-    expect(slider()).toHaveAttribute("aria-valuetext", "0:05 of 0:21");
-
-    act(() => screen.getByRole("button", { name: "Pause the tour" }).click());
-
-    const held = slider().getAttribute("aria-valuetext");
-
-    play(5);
-
-    expect(slider()).toHaveAttribute("aria-valuetext", held);
-    expect(screen.getByRole("button", { name: "Play the tour" })).toBeVisible();
-
-    act(() => screen.getByRole("button", { name: "Play the tour" }).click());
-    play(2);
-
-    expect(slider().getAttribute("aria-valuetext")).not.toBe(held);
+    // Esc was pressed: the counter keeps its number, and the time stops.
+    expect(screen.getByText(/8 clicks so far/)).toBeVisible();
   });
 
-  it("goes to the chapter that is pressed, and plays from there", async () => {
-    vi.useRealTimers();
-    vi.useFakeTimers({ shouldAdvanceTime: true });
+  it("begins again when it ends, and plays on", () => {
+    render(<AutoGplxSimulator />);
 
-    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const { duration } = buildTimeline("click");
 
-    setup("click");
+    // The third round of clicks lands 0.1 s after the sixth second of the run.
+    play(clickRunStart() + 6.5);
+    expect(screen.getByText(/6 clicks so far/)).toBeVisible();
 
-    await user.click(screen.getByRole("button", { name: /Press ESC to stop/ }));
+    // It stays on its last scene for a moment, then it is the first scene again.
+    play(duration - clickRunStart() - 6.5 + 1.5 + 0.3);
 
-    expect(
-      screen.getByRole("button", { name: /Press ESC to stop/ }),
-    ).toHaveAttribute("aria-current", "step");
-    expect(screen.getByText(/ESC works from any app/)).toBeVisible();
-    // The run is on, and the button of the window says how to stop it.
-    expect(screen.getByText("Cancel (ESC)")).toBeVisible();
-    expect(
-      screen.getByRole("button", { name: /Start Auto/ }),
-    ).not.toHaveAttribute("aria-current");
+    expect(screen.getByText(/0 clicks so far/)).toBeVisible();
+
+    play(clickRunStart() + 2.5);
+
+    expect(screen.getByText(/2 clicks so far/)).toBeVisible();
   });
 
-  it("goes to the second of the bar that is dragged", () => {
-    setup("keyboard");
+  it("shows the tour of the tab that is chosen, from its beginning", () => {
+    render(<AutoGplxSimulator />);
 
-    fireEvent.change(slider(), { target: { value: "1000" } });
+    play(10);
+    pressTab(/Keyboard/);
 
-    const { duration } = buildTimeline("keyboard", "mac");
-    const minutes = `${Math.floor(duration / 60)}:${String(Math.round(duration) % 60).padStart(2, "0")}`;
-
-    expect(slider()).toHaveAttribute(
-      "aria-valuetext",
-      `${minutes} of ${minutes}`,
-    );
-    // At the end the run is stopped: Esc is down and the window is back.
-    expect(screen.getByText("ESC → stopped")).toBeVisible();
-  });
-
-  it("begins again at the end, after a moment, and goes on playing", () => {
-    setup("click");
-
-    fireEvent.change(slider(), { target: { value: "1000" } });
-    play(0.5);
-
-    // It stays on its last scene for 1.5 s ...
-    expect(slider()).toHaveAttribute("aria-valuetext", "0:21 of 0:21");
-
-    // ... and then begins again, and goes on.
-    play(1.2);
-
-    expect(slider()).toHaveAttribute("aria-valuetext", "0:00 of 0:21");
-    expect(
-      screen.getByRole("button", { name: "Pause the tour" }),
-    ).toBeVisible();
-  });
-
-  it("begins the tour again from its restart button", () => {
-    setup("click");
-
-    play(8);
-    act(() => screen.getByRole("button", { name: "Pause the tour" }).click());
-    act(() =>
-      screen.getByRole("button", { name: "Begin the tour again" }).click(),
-    );
-
-    expect(slider()).toHaveAttribute("aria-valuetext", "0:00 of 0:21");
-    expect(
-      screen.getByRole("button", { name: "Pause the tour" }),
-    ).toBeVisible();
-  });
-
-  it("is paused for a person who prefers less motion", () => {
-    stubReducedMotion(true);
-    setup("click");
-
-    play(5);
-
-    expect(slider()).toHaveAttribute("aria-valuetext", "0:00 of 0:21");
-    expect(screen.getByRole("button", { name: "Play the tour" })).toBeVisible();
-  });
-
-  it("asks for the other system, and shows the keys and the extensions of the one it is given", () => {
-    const { onOsChange, rerender } = setup("click", "mac");
-
-    expect(screen.getByRole("button", { name: "macOS" })).toHaveAttribute(
-      "aria-pressed",
+    expect(screen.getByRole("tab", { name: /Keyboard/ })).toHaveAttribute(
+      "aria-selected",
       "true",
     );
+    expect(screen.getByText("Key presses")).toBeVisible();
+    // Two steps, as in a first run: the third comes with + Add.
+    expect(screen.getByText("1", { selector: "span" })).toBeVisible();
+
+    pressTab(/Pointer/);
+
+    expect(screen.getByText("Position A")).toBeVisible();
+    expect(screen.getByText("Position C")).toBeVisible();
+  });
+
+  it.each(["click", "keyboard", "pointer"] as const)(
+    "plays the whole tour of the %s tab without React saying anything is wrong",
+    (name) => {
+      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+
+      render(<AutoGplxSimulator />);
+
+      if (name !== "click") pressTab(new RegExp(name, "i"));
+
+      // A key that is not unique, for one, is only said on the console, and only when
+      // the scene is drawn with it: so it is played in steps, each of which draws it.
+      const seconds = buildTimeline(name).duration + 3;
+
+      for (let passed = 0; passed < seconds; passed += 0.1) play(0.1);
+
+      expect(error).not.toHaveBeenCalled();
+    },
+  );
+
+  it("shows the app as a Mac has it, and nothing else", () => {
+    render(<AutoGplxSimulator />);
+
     expect(screen.getByText("⌘ cmd")).toBeVisible();
     expect(screen.getByText("Camera")).toBeVisible();
-
-    act(() => screen.getByRole("button", { name: "Windows" }).click());
-
-    expect(onOsChange).toHaveBeenCalledWith("win");
-
-    rerender(
-      <AutoGplxSimulator os="win" tab="click" onOsChange={onOsChange} />,
-    );
-
-    expect(screen.getByRole("button", { name: "Windows" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    expect(screen.getByText("⊞ win")).toBeVisible();
-    // The camera is looked at on the Mac only.
-    expect(screen.queryByText("Camera")).toBeNull();
+    expect(screen.queryByText("⊞ win")).toBeNull();
   });
 
-  it("keeps its place when the system changes", () => {
-    const { onOsChange, rerender } = setup("click", "mac");
+  it("is a picture: nothing in it takes the focus", () => {
+    render(<AutoGplxSimulator />);
 
-    play(6);
-    rerender(
-      <AutoGplxSimulator os="win" tab="click" onOsChange={onOsChange} />,
-    );
-
-    expect(slider()).toHaveAttribute("aria-valuetext", "0:06 of 0:21");
-  });
-
-  it("shows the shortcut of each step with the times its key was pressed, under the name it was given", () => {
-    setup("keyboard");
-
-    // The first scene: two steps, and the third is not there before + Add.
-    const timeline = buildTimeline("keyboard", "mac");
-    const run = timeline.chapters.find(
-      (chapter) => chapter.title === "Watch it work",
-    );
-
-    fireEvent.change(slider(), {
-      target: {
-        value: String(
-          Math.round((((run?.t ?? 0) + 14) / timeline.duration) * 1000),
-        ),
-      },
-    });
-
-    // The badges carry the keys as they were set: 1, 2 and a (not A: the key was typed in lower case).
-    expect(screen.getByText("a", { selector: "span" })).toBeVisible();
-    expect(screen.getAllByText("1").length).toBeGreaterThan(0);
-    expect(screen.getByText("Key presses")).toBeVisible();
-  });
-
-  it("shows no control the tour can be driven by but its own", () => {
-    setup("pointer");
-
-    // The scene is a picture: nothing in it takes the focus or reads out.
     const picture = document.querySelector(
       "[aria-hidden='true'].relative.grid",
     );
@@ -237,5 +171,15 @@ describe("AutoGplxSimulator", () => {
     expect(
       picture?.querySelectorAll("button, a, input, [tabindex]"),
     ).toHaveLength(0);
+  });
+
+  it("shows its first scene, still, to a person who prefers less motion", () => {
+    stubReducedMotion(true);
+    render(<AutoGplxSimulator />);
+
+    play(30);
+
+    expect(screen.getByText(/0 clicks so far/)).toBeVisible();
+    expect(screen.getByText("00:00.0")).toBeVisible();
   });
 });

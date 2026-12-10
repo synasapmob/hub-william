@@ -38,8 +38,6 @@ export interface Ripple {
 }
 
 export interface Scene {
-  /** The chapter that is playing. */
-  stage: number;
   /** The window of the app is faint: it has stepped aside. */
   faded: boolean;
   /** What the boxes say, by the id of the box. */
@@ -124,7 +122,6 @@ function firstScene(tab: SimTab): Scene {
     ripples: [],
     rows: tab === "click" ? 0 : 2,
     segments: { mode: "Timer", type: "One" },
-    stage: -1,
     stats: { a: 0, n: 0, r: 0 },
     tapped: [],
     wait: null,
@@ -157,9 +154,6 @@ export function sceneAt(timeline: Timeline, time: number): Scene {
     if (event.t > time) break;
 
     switch (event.k) {
-      case "stage":
-        scene.stage = event.i;
-        break;
       case "win":
         scene.faded = event.v === "off";
         break;

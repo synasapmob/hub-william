@@ -1,5 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -15,7 +14,7 @@ function renderPage() {
 
 describe("ExtensionsAutoGplxRoute", () => {
   beforeEach(() => {
-    // A person who prefers less motion: the tour is paused, so nothing runs by itself.
+    // A person who prefers less motion: the tour is still, so nothing runs by itself.
     vi.stubGlobal(
       "matchMedia",
       vi.fn().mockImplementation((query: string) => ({
@@ -30,7 +29,7 @@ describe("ExtensionsAutoGplxRoute", () => {
     vi.unstubAllGlobals();
   });
 
-  it("says what the app does, for macOS and Windows", () => {
+  it("says what the app does, and nothing more", () => {
     renderPage();
 
     expect(
@@ -38,115 +37,29 @@ describe("ExtensionsAutoGplxRoute", () => {
         name: "Click, type and point on a schedule.",
       }),
     ).toBeVisible();
-    expect(screen.getByText(/Auto GPLX · macOS and Windows/)).toBeVisible();
-    expect(screen.getByRole("link", { name: "Install" })).toHaveAttribute(
-      "href",
-      "#install",
-    );
     expect(
-      screen.getByRole("link", { name: "See how it works" }),
-    ).toHaveAttribute("href", "#tour");
+      screen.getByText(/Auto GPLX moves the mouse to a spot you save/),
+    ).toBeVisible();
+    expect(screen.getByText(/press Esc to stop, from any app/)).toBeVisible();
+    // The page is the heading, the tour and the install: no buttons that lead down it, no guide.
+    expect(screen.queryByRole("link", { name: "Install" })).toBeNull();
+    expect(screen.queryByText(/How to use/)).toBeNull();
+    expect(screen.queryByText(/Your settings/)).toBeNull();
     expect(screen.queryByText(/OCR|Screen Recording/)).toBeNull();
   });
 
-  it("shows the tour of each tab beside its name, the first tab first", () => {
+  it("shows the tour of the app, with a tab for each of its tabs", () => {
     renderPage();
 
-    const tabs = screen.getAllByRole("tab");
-
-    expect(tabs.map((tab) => tab.textContent)).toEqual([
-      expect.stringMatching(/^Click/),
-      expect.stringMatching(/^Keyboard/),
-      expect.stringMatching(/^Pointer/),
+    expect(
+      screen.getByRole("tablist", { name: "Tabs of the app" }),
+    ).toBeVisible();
+    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
+      "Click",
+      "Keyboard",
+      "Pointer",
     ]);
-    expect(screen.getByRole("tab", { name: /Click/ })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
-    expect(screen.getByText("click tab")).toBeVisible();
     expect(screen.getByText("Simulation · loops")).toBeVisible();
-  });
-
-  it("changes the tour and the guide when another tab is chosen", async () => {
-    const user = userEvent.setup();
-
-    renderPage();
-
-    expect(
-      screen.getByRole("heading", { name: "How to use the Click tab" }),
-    ).toBeVisible();
-    expect(screen.getByText(/starts working as soon as you do/)).toBeVisible();
-
-    await user.click(screen.getByRole("tab", { name: /Keyboard/ }));
-
-    expect(screen.getByText("keyboard tab")).toBeVisible();
-    expect(
-      screen.getByRole("heading", { name: "How to use the Keyboard tab" }),
-    ).toBeVisible();
-    expect(
-      screen.getByText(/Count says how many times the key was pressed/),
-    ).toBeVisible();
-    expect(
-      screen.getByText(/The steps cannot be moved, only added/),
-    ).toBeVisible();
-    expect(screen.queryByText(/starts working as soon as you do/)).toBeNull();
-
-    await user.click(screen.getByRole("tab", { name: /Pointer/ }));
-
-    expect(screen.getByText("pointer tab")).toBeVisible();
-    expect(
-      screen.getByRole("heading", { name: "How to use the Pointer tab" }),
-    ).toBeVisible();
-    expect(
-      screen.getByText(/Count says how many times it has clicked/),
-    ).toBeVisible();
-    expect(
-      screen.getByText(/Its Actions, shortcuts and positions are its own/),
-    ).toBeVisible();
-  });
-
-  it("says in words what the tour shows: the waits, Done, and Esc", async () => {
-    const user = userEvent.setup();
-
-    renderPage();
-    await user.click(screen.getByRole("tab", { name: /Keyboard/ }));
-
-    const guide = screen.getByRole("heading", {
-      name: "How to use the Keyboard tab",
-    }).parentElement as HTMLElement;
-
-    expect(
-      within(guide).getByText(
-        /Every wait is one of 1\.3, 1\.6 or 1\.9 seconds, picked at random each time/,
-      ),
-    ).toBeVisible();
-    expect(within(guide).getByText(/it waits and clicks/)).toBeVisible();
-    expect(within(guide).getByText("Esc")).toBeVisible();
-    expect(within(guide).getByText(/Opt\+\/ is Done/)).toBeVisible();
-  });
-
-  it("follows the system chosen in the player: the keys, and what the app asks for", async () => {
-    const user = userEvent.setup();
-
-    renderPage();
-
-    expect(
-      screen.getByText(/macOS asks for the Accessibility permission/),
-    ).toBeVisible();
-
-    await user.click(screen.getByRole("button", { name: "Windows" }));
-
-    expect(screen.getByRole("button", { name: "Windows" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    expect(screen.queryByText(/Accessibility permission/)).toBeNull();
-    expect(screen.getByText(/Open it from the Start menu/)).toBeVisible();
-
-    await user.click(screen.getByRole("tab", { name: /Keyboard/ }));
-
-    expect(screen.getByText(/Alt\+\/ is Done/)).toBeVisible();
-    expect(screen.queryByText(/Opt\+\/ is Done/)).toBeNull();
   });
 
   it("gives the command that installs it on each system, from the site it is served from", () => {
@@ -154,35 +67,30 @@ describe("ExtensionsAutoGplxRoute", () => {
 
     renderPage();
 
+    expect(screen.getByRole("heading", { name: "Install" })).toBeVisible();
+    expect(screen.getByText("macOS")).toBeVisible();
+    expect(screen.getByText("One command, in the Terminal")).toBeVisible();
     expect(
       screen.getByText(
         `curl -fsSL ${origin}/auto-gplx.sh | bash -s -- --url=${origin}`,
       ),
     ).toBeVisible();
+    expect(screen.getByText("Windows")).toBeVisible();
+    expect(screen.getByText("One command, in PowerShell")).toBeVisible();
     expect(
       screen.getByText(
         `& ([scriptblock]::Create((irm ${origin}/auto-gplx-windows.ps1))) -Url ${origin}`,
       ),
     ).toBeVisible();
+  });
+
+  it("says in one line what each command needs", () => {
+    renderPage();
+
     expect(screen.getByText(/xcode-select --install/)).toBeVisible();
     expect(
-      screen.getByText(/winget installs Python when it is missing/),
+      screen.getByText(/winget installs Python 3\.10 or newer/),
     ).toBeVisible();
-  });
-
-  it("says where the settings are kept, on both systems", () => {
-    renderPage();
-
-    expect(
-      screen.getByText("~/Library/Application Support/Auto GPLX/state.json"),
-    ).toBeVisible();
-    expect(screen.getByText("%APPDATA%\\Auto GPLX\\state.json")).toBeVisible();
-  });
-
-  it("says that the tour is a simulation and not a recording", () => {
-    renderPage();
-
-    expect(screen.getByText(/not a screen recording/)).toBeVisible();
   });
 
   it("leads back to the list of extensions", () => {

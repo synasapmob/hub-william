@@ -27,7 +27,7 @@ const EPSILON = 0.001;
 
 describe("sceneAt", () => {
   it("gives the same scene for the same second, whatever was asked before", () => {
-    const timeline = buildTimeline("keyboard", "mac");
+    const timeline = buildTimeline("keyboard");
     const fresh = sceneAt(timeline, 12.3);
 
     sceneAt(timeline, 40);
@@ -37,7 +37,7 @@ describe("sceneAt", () => {
   });
 
   it("does not change the script", () => {
-    const timeline = buildTimeline("pointer", "win");
+    const timeline = buildTimeline("pointer");
     const before = structuredClone(timeline);
 
     sceneAt(timeline, 30);
@@ -47,7 +47,7 @@ describe("sceneAt", () => {
 });
 
 describe("the scene of the Click tab", () => {
-  const timeline = buildTimeline("click", "mac");
+  const timeline = buildTimeline("click");
 
   it("begins as the app does: Timer, One-Click, 00:00:10, Save position", () => {
     const scene = sceneAt(timeline, 0);
@@ -60,7 +60,6 @@ describe("the scene of the Click tab", () => {
     expect(scene.button).toEqual({ label: "Start Auto", red: false });
     expect(scene.faded).toBe(false);
     expect(scene.marker).toBeNull();
-    expect(scene.stage).toBe(0);
   });
 
   it("fades the window while the spot is picked, and shows its label", () => {
@@ -122,7 +121,7 @@ describe("the scene of the Click tab", () => {
 });
 
 describe("the scene of the Keyboard tab", () => {
-  const timeline = buildTimeline("keyboard", "mac");
+  const timeline = buildTimeline("keyboard");
 
   it("begins with the two steps of a first run", () => {
     const scene = sceneAt(timeline, 0);
@@ -251,7 +250,7 @@ describe("the scene of the Keyboard tab", () => {
 });
 
 describe("the scene of the Pointer tab", () => {
-  const timeline = buildTimeline("pointer", "mac");
+  const timeline = buildTimeline("pointer");
 
   it("begins with two steps that have no position", () => {
     const scene = sceneAt(timeline, 0);

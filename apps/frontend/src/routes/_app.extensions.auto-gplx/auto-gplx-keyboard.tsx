@@ -1,7 +1,5 @@
 import { cn } from "@/utils/utils.class-names";
 
-import type { SimOs } from "./auto-gplx-timeline";
-
 interface Key {
   /** What the script calls the key: `data-sim="k-<id>"`, and what lights it. */
   id: string;
@@ -17,12 +15,11 @@ const key = (id: string, label: string, width = 1): Key => ({
 });
 const letter = (character: string) => key(character, character.toUpperCase());
 
-/** A standard keyboard of 65 keys (ANSI), with the arrows. */
-function rowsOf(os: SimOs): Key[][] {
-  const mac = os === "mac";
-  const control = mac ? "⌃" : "ctrl";
-  const option = mac ? "⌥ opt" : "alt";
-  const command = mac ? "⌘ cmd" : "⊞ win";
+/** A standard keyboard of 65 keys (ANSI), with the arrows, as a Mac has it. */
+function rows(): Key[][] {
+  const control = "⌃";
+  const option = "⌥ opt";
+  const command = "⌘ cmd";
 
   return [
     [
@@ -70,7 +67,6 @@ function rowsOf(os: SimOs): Key[][] {
 }
 
 interface AutoGplxKeyboardProps {
-  os: SimOs;
   /** The ids of the keys that are down. */
   lit: readonly string[];
 }
@@ -79,10 +75,10 @@ interface AutoGplxKeyboardProps {
  * The keyboard of the tour. A key that is pressed lights up in the blue of the
  * app, so a person sees which key landed: Esc included.
  */
-export default function AutoGplxKeyboard({ os, lit }: AutoGplxKeyboardProps) {
+export default function AutoGplxKeyboard({ lit }: AutoGplxKeyboardProps) {
   return (
     <div className="grid gap-1 rounded-2xl border border-slate-200 bg-white p-2.5 shadow-xs lg:col-span-2">
-      {rowsOf(os).map((row, index) => (
+      {rows().map((row, index) => (
         <div key={index} className="flex gap-1">
           {row.map((item) => (
             <div

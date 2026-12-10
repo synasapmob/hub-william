@@ -7,12 +7,9 @@ import {
   SIM_TABS,
   STEP_DELAYS,
   type SimEvent,
-  type SimOs,
   type SimTab,
   type Timeline,
 } from "./auto-gplx-timeline";
-
-const OSES: readonly SimOs[] = ["mac", "win"];
 
 function eventsOf<K extends SimEvent["k"]>(timeline: Timeline, kind: K) {
   return timeline.events.filter(
@@ -50,12 +47,12 @@ describe("keyId", () => {
 });
 
 describe.each(SIM_TABS)("the tour of the %s tab", (tab) => {
-  it.each(OSES)("is the same every time it is made (%s)", (os) => {
-    expect(buildTimeline(tab, os)).toEqual(buildTimeline(tab, os));
+  it("is the same every time it is made", () => {
+    expect(buildTimeline(tab)).toEqual(buildTimeline(tab));
   });
 
-  it.each(OSES)("has events in order, all inside its length (%s)", (os) => {
-    const timeline = buildTimeline(tab, os);
+  it("has events in order, all inside its length", () => {
+    const timeline = buildTimeline(tab);
     const times = timeline.events.map((event) => event.t);
 
     expect(times.every(Number.isFinite)).toBe(true);
@@ -64,21 +61,8 @@ describe.each(SIM_TABS)("the tour of the %s tab", (tab) => {
     expect(Math.max(...times)).toBeLessThan(timeline.duration);
   });
 
-  it("has chapters in order, that the stage events point to", () => {
-    const timeline = buildTimeline(tab, "mac");
-
-    expect(timeline.chapters.length).toBeGreaterThanOrEqual(5);
-    expect(timeline.chapters.map((chapter) => chapter.t)).toEqual(
-      [...timeline.chapters.map((chapter) => chapter.t)].sort((a, b) => a - b),
-    );
-    expect(eventsOf(timeline, "stage").map((event) => event.i)).toEqual(
-      timeline.chapters.map((_, index) => index),
-    );
-    expect(timeline.chapters.at(-1)?.title).toBe("Press ESC to stop");
-  });
-
   it("turns the label off when Start Auto is pressed", () => {
-    const timeline = buildTimeline(tab, "mac");
+    const timeline = buildTimeline(tab);
     const start = first(timeline, "runstart");
 
     expect(
@@ -94,7 +78,7 @@ describe.each(SIM_TABS)("the tour of the %s tab", (tab) => {
   });
 
   it("ends with the mouse on the Esc key, and the run stopped there", () => {
-    const timeline = buildTimeline(tab, "mac");
+    const timeline = buildTimeline(tab);
     const moveToEsc = eventsOf(timeline, "cursor").find(
       (event) => event.id === "k-Esc",
     );
@@ -113,7 +97,7 @@ describe.each(SIM_TABS)("the tour of the %s tab", (tab) => {
   });
 
   it("does nothing of the app after the mouse sets off for Esc", () => {
-    const timeline = buildTimeline(tab, "mac");
+    const timeline = buildTimeline(tab);
     const moveToEsc = eventsOf(timeline, "cursor").find(
       (event) => event.id === "k-Esc",
     );
@@ -129,7 +113,7 @@ describe.each(SIM_TABS)("the tour of the %s tab", (tab) => {
 });
 
 describe("the tour of the Click tab", () => {
-  const timeline = buildTimeline("click", "mac");
+  const timeline = buildTimeline("click");
 
   it("saves a position, sets 00:00:02 and Double-Click, then runs", () => {
     expect(first(timeline, "marker")).toMatchObject({
@@ -172,7 +156,7 @@ describe("the tour of the Click tab", () => {
 });
 
 describe.each(STEP_TABS)("the run of the %s tab", (tab) => {
-  const timeline = buildTimeline(tab, "mac");
+  const timeline = buildTimeline(tab);
 
   it("has steps with Times that all differ: 3, 2 and 1", () => {
     expect(timeline.steps.map((step) => step.times)).toEqual([3, 2, 1]);
@@ -294,7 +278,7 @@ describe.each(STEP_TABS)("the run of the %s tab", (tab) => {
 });
 
 describe("the tour of the Keyboard tab", () => {
-  const timeline = buildTimeline("keyboard", "mac");
+  const timeline = buildTimeline("keyboard");
 
   it("changes the key of the third step from 3 to a, and presses the keys that were set", () => {
     expect(
@@ -322,16 +306,10 @@ describe("the tour of the Keyboard tab", () => {
       ["row-2", 1],
     ]);
   });
-
-  it("holds the key of the Mac or of Windows for the shortcuts", () => {
-    expect(
-      eventsOf(buildTimeline("keyboard", "win"), "pop").map((e) => e.title),
-    ).toEqual(["Alt+/", "Alt+.", "Alt+,"]);
-  });
 });
 
 describe("the tour of the Pointer tab", () => {
-  const timeline = buildTimeline("pointer", "mac");
+  const timeline = buildTimeline("pointer");
 
   it("picks each Position on the screen, one for each step", () => {
     const steps = eventsOf(timeline, "pop").filter((event) =>

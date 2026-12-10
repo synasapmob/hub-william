@@ -6,7 +6,7 @@ import AutoGplxKeyboard from "./auto-gplx-keyboard";
 import type { Scene } from "./auto-gplx-scene";
 import AutoGplxScreen from "./auto-gplx-screen";
 import AutoGplxWindow from "./auto-gplx-window";
-import type { SimOs, SimTab, StepAction } from "./auto-gplx-timeline";
+import type { SimTab, StepAction } from "./auto-gplx-timeline";
 
 const POPOVER_WIDTH = 262;
 const DROPDOWN_OPTIONS: readonly StepAction[] = ["none", "Retry", "Practice"];
@@ -33,8 +33,6 @@ interface Point {
 interface AutoGplxSceneViewProps {
   scene: Scene;
   tab: SimTab;
-  os: SimOs;
-  modifier: "Opt" | "Alt";
   /** The scene jumped (a bar was dragged, or the tour began again): nothing glides. */
   instant: boolean;
 }
@@ -54,14 +52,11 @@ interface AutoGplxSceneViewProps {
  */
 export default function AutoGplxSceneView({
   instant,
-  modifier,
-  os,
   scene,
   tab,
 }: AutoGplxSceneViewProps) {
   const root = useRef<HTMLDivElement>(null);
   const cursor = useRef<HTMLDivElement>(null);
-  const marker = useRef<HTMLDivElement>(null);
   const label = useRef<HTMLDivElement>(null);
   const popover = useRef<HTMLDivElement>(null);
   const dropdown = useRef<HTMLDivElement>(null);
@@ -119,7 +114,6 @@ export default function AutoGplxSceneView({
       const spot = point(scene.marker.el);
       const screen = find("screen")?.getBoundingClientRect();
 
-      put(marker.current, spot);
       put(label.current, spot);
 
       // A spot low on the screen has its label above it, so that it stays inside.
@@ -170,9 +164,9 @@ export default function AutoGplxSceneView({
         instant && "**:transition-none!",
       )}
     >
-      <AutoGplxWindow modifier={modifier} os={os} scene={scene} tab={tab} />
+      <AutoGplxWindow scene={scene} tab={tab} />
       <AutoGplxScreen scene={scene} tab={tab} />
-      <AutoGplxKeyboard lit={scene.lit} os={os} />
+      <AutoGplxKeyboard lit={scene.lit} />
 
       {scene.ripples.map((ripple) => {
         const size = 12 + ripple.progress * 46;
@@ -192,17 +186,6 @@ export default function AutoGplxSceneView({
           />
         );
       })}
-
-      <div
-        ref={marker}
-        className={cn(
-          "pointer-events-none absolute z-20 size-6.5 rounded-full border-2 border-red-500 -translate-1/2",
-          scene.marker ? "block" : "hidden",
-        )}
-      >
-        <span className="absolute left-1/2 w-0.5 -translate-x-1/2 bg-red-500 -inset-y-1.5" />
-        <span className="absolute top-1/2 h-0.5 -translate-y-1/2 bg-red-500 -inset-x-1.5" />
-      </div>
 
       <div
         ref={label}
