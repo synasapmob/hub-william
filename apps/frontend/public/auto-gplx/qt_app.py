@@ -397,6 +397,7 @@ class StepRow(QWidget):
     def __init__(self, key, entry, clock):
         super().__init__()
 
+        self.setAttribute(Qt.WA_StyledBackground, True)  # a plain widget draws no background of a style sheet without this: the mark of a held row would not show
         self.key = field(key, STEP_KEY_WIDTH)
         self.key.setToolTip("The key this step presses: a letter, a number, an arrow (arrow-right), space, return or tab")
         self.entry = QComboBox()

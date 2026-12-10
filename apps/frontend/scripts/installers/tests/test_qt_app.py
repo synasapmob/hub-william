@@ -891,6 +891,43 @@ class WindowTest(unittest.TestCase):
 
         self.assertEqual(row.styleSheet(), "")
 
+    def test_the_mark_of_a_held_row_is_really_drawn_and_gone_when_it_is_let_go(self):
+        from PySide6.QtCore import QPoint
+
+        window = self.window
+
+        window.tabs.setCurrentIndex(1)
+        window.set_rows([("a", None, "00:00"), ("b", None, "00:00")])
+        self.pump(0.4)
+
+        row = window.step_rows[0]
+        x, y = row.width() - 10, row.height() // 2
+
+        self.assertIsNone(row.childAt(x, y))  # the point looked at is the background of the row and no box of it
+
+        at = row.mapTo(window, QPoint(x, y))
+
+        def background():
+            """The pixel of the window as it is drawn (a grab of the row alone draws a style sheet that the window does not)."""
+            image = window.grab().toImage()
+
+            return image.pixelColor(int(at.x() * image.devicePixelRatio()), int(at.y() * image.devicePixelRatio())).getRgb()
+
+        plain = background()
+
+        row.grabbed.emit(row)
+        self.pump(0.1)
+
+        marked = background()
+
+        self.assertNotEqual(marked, plain)  # the style sheet is in the row, and it shows
+        self.assertGreater(marked[2], marked[0])  # and it is the blue of the mark
+
+        row.dropped.emit(row)
+        self.pump(0.1)
+
+        self.assertEqual(background(), plain)
+
     def test_the_grip_is_off_with_one_step_and_while_the_keys_run(self):
         window = self.window
 
