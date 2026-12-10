@@ -133,9 +133,9 @@ class KeysEngine:
 class PointerEngine(KeysEngine):
     """The round of the Pointer tab: a click at the position of the step where the keys were pressed, and everything one thing at a time.
 
-    `phases` is a `PointerPhases`, which says what is to be clicked and when: the action of the step, then its position again and again, and, when its
-    time is up, Done. Nothing is counted while something else is waited for, and what follows a click is counted from the end of the click. The shortcuts
-    pressed by hand work as on the Keyboard tab.
+    `phases` is a `PointerPhases`, which says what is to be clicked and when: the action of the step, then its position again and again, as many times as
+    the step asks, and then Done. Nothing is counted while something else is waited for, and what follows a click is counted from the end of the click.
+    The shortcuts pressed by hand work as on the Keyboard tab.
     """
 
     def run(self, cancel):

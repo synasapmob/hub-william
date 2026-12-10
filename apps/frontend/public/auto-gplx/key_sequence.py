@@ -212,6 +212,28 @@ def parse_entry(text):
     raise ValueError(ENTRY_HELP)
 
 
+MAX_TIMES = 999  # the most clicks a step of the Pointer tab can be given: three digits are what the box of its row has room for
+TIMES_HELP = f"use a whole number of clicks from 0 to {MAX_TIMES} (0 keeps the step until Done is pressed)"
+
+
+def parse_times(text):
+    """How many times a step of the Pointer tab clicks its position, from the text of its box: 0 (or empty) is no limit. ValueError, with what to do, otherwise."""
+    text = text.strip()
+
+    if not text:
+        return 0
+
+    if not re.fullmatch(r"[0-9]{1,3}", text):
+        raise ValueError(TIMES_HELP)
+
+    return int(text)
+
+
+class PointerStep(namedtuple("PointerStep", "code entry times")):
+    """One step of the Pointer tab: where it clicks (`code`, an (x, y)), the shortcut that fires when it begins (an index of SHORTCUTS, or None) and how many
+    times it clicks its position before Done runs (0 keeps it until Done is pressed by hand)."""
+
+
 class Step(namedtuple("Step", "code entry seconds")):
     """One step of the list: the key pressed in it (a key code), the shortcut that fires when it begins (an index of SHORTCUTS, or None)
     and how long it lasts (seconds; 0 keeps it until Opt+/ is pressed by hand)."""
@@ -441,10 +463,10 @@ class PointerPhases:
 
     A step begins; if it has an action, ENTRY_DELAY later (none at all for the first step of a run, which has waited a second to be let in) the action is
     clicked. Only then does the first of the clicks of its position begin to be counted: one of the delays of the cycle after the action, and the same after
-    each click of the position. When the time of the step is up, counted from its beginning, the clicks of the position stop, and DONE_DELAY later Done is
-    clicked and the next step begins (an action still waiting is clicked first, and Done comes DONE_DELAY after it). A time of 0 means the step is never left
-    by itself. The cycle (`PointerCycle`) says where the run is and gives the delays; `due` is asked all the while and `completed` is told when what it said
-    has been done, since what comes next is counted from the end of it.
+    each click of the position. When it has made as many clicks as the step asks for (`times`; 0 asks for no number, and the step is never left by itself),
+    DONE_DELAY after the last of them Done is clicked and the next step begins. The cycle (`PointerCycle`) says where the run is and gives the delays; `due` is
+    asked all the while and `completed` is told when what it said has been done, since what comes next is counted from the end of it. `progress` is
+    (the index of the step, the clicks of its position made so far): the window reads it to show how far the step is.
     """
 
     ACTION, POSITION, DONE = "action", "position", "done"
@@ -452,14 +474,15 @@ class PointerPhases:
     def __init__(self, cycle):
         self.cycle = cycle
         self.first = True  # the first step of a run has already waited its second, while the app stepped aside
+        self.progress = (cycle.index, 0)  # one value, written at once, so the window never reads half of it from another thread
         self.restart()
 
     def restart(self):
-        """Forget the step under way: the next look begins it again, and its time counts from zero."""
+        """Forget the step under way: the next look begins it again, and its clicks are counted from zero."""
         self.generation = None
         self.upcoming = None  # (what, when) of the one thing that is waited for, as long as Done is not
-        self.time_end = None
         self.done_at = None
+        self.clicks = 0
 
     def due(self, now):
         """What is to be done now (ACTION, POSITION or DONE), or None. The same is said until `completed` is told it has been done."""
@@ -470,16 +493,10 @@ class PointerPhases:
             self.generation = cycle.generation
             wait = 0 if self.first else ENTRY_DELAY
             self.first = False
-            self.time_end = now + step.seconds if step.seconds > 0 else None
+            self.clicks = 0
+            self.progress = (cycle.index, 0)
             self.done_at = None
             self.upcoming = (self.ACTION, now + wait) if step.entry is not None else (self.POSITION, now + cycle.upcoming()[1])
-
-        if self.done_at is None and self.time_end is not None and now >= self.time_end:
-            action_at = self.upcoming[1] if self.upcoming is not None and self.upcoming[0] == self.ACTION else 0
-            self.done_at = max(self.time_end, action_at) + DONE_DELAY
-
-            if self.upcoming is not None and self.upcoming[0] == self.POSITION:
-                self.upcoming = None  # no more clicks of the position: Done is what comes
 
         if self.upcoming is not None and now >= self.upcoming[1]:
             return self.upcoming[0]
@@ -491,10 +508,22 @@ class PointerPhases:
 
     def completed(self, what, now):
         """`what` was done and is over, at `now`: whatever comes after it is counted from here."""
-        if what == self.DONE or self.done_at is not None:
-            self.upcoming = None  # a new step begins, or only Done is left
-        else:
-            self.upcoming = (self.POSITION, now + self.cycle.upcoming()[1])
+        if what == self.DONE:
+            self.upcoming = None  # a new step begins
+
+            return
+
+        if what == self.POSITION:
+            self.clicks += 1
+            self.progress = (self.cycle.index, self.clicks)
+
+            if 0 < self.cycle.steps[self.cycle.index].times <= self.clicks:  # the last click of the step: Done is what is left
+                self.upcoming = None
+                self.done_at = now + DONE_DELAY
+
+                return
+
+        self.upcoming = (self.POSITION, now + self.cycle.upcoming()[1])
 
 
 DEFAULT_ROWS = (("1", None, DEFAULT_TIMER), ("2", None, DEFAULT_TIMER))  # what the list is on a first run: (key, entry, time), as the fields hold them
@@ -564,29 +593,46 @@ def state_from_rows(rows):
     return [{"key": key, "entry": entry, "time": clock} for key, entry, clock in rows]
 
 
-DEFAULT_POINTER_ROWS = ((None, None, DEFAULT_TIMER), (None, None, DEFAULT_TIMER))  # the list of the Pointer tab on a first run: (position, entry, time)
+DEFAULT_POINTER_ROWS = ((None, None, "0"), (None, None, "0"))  # the list of the Pointer tab on a first run: (position, entry, times), as the fields hold them
 
 
 def valid_pointer_row(item):
-    """One saved row of the Pointer tab as (position, entry, time) when it would be accepted, else None. The position may be missing (None)."""
+    """One saved row of the Pointer tab as (position, entry, times) when it would be accepted, else None. The position may be missing (None).
+
+    A row of the first version of the tab had a time (`time`, in minutes and seconds) in place of the clicks: it keeps its position and its action and has
+    no limit of clicks.
+    """
     if not isinstance(item, dict):
         return None
 
-    entry, clock = item.get("entry"), item.get("time")
+    entry, times = item.get("entry"), item.get("times")
 
-    if not isinstance(clock, str) or type(entry) not in (int, type(None)) or entry not in ENTRY_CHOICES:
+    if type(entry) not in (int, type(None)) or entry not in ENTRY_CHOICES:
+        return None
+
+    if type(times) is int:
+        times = str(times)  # (a settings file edited by hand)
+    elif times is None and isinstance(item.get("time"), str):
+        try:
+            parse_clock(item["time"])
+        except ValueError:
+            return None
+
+        times = "0"
+
+    if not isinstance(times, str):
         return None
 
     try:
-        parse_clock(clock)
+        parse_times(times)
     except ValueError:
         return None
 
-    return as_position(item.get("position")), entry, clock.strip()
+    return as_position(item.get("position")), entry, times.strip()
 
 
 def pointer_rows_from_state(pointer):
-    """The list of steps of the Pointer tab kept in the settings, as rows (position, entry, time): what makes no sense is left out, and no row at all gives
+    """The list of steps of the Pointer tab kept in the settings, as rows (position, entry, times): what makes no sense is left out, and no row at all gives
     the first-run list."""
     pointer = pointer if isinstance(pointer, dict) else {}
     saved = pointer.get("steps")
@@ -600,8 +646,8 @@ def pointer_rows_from_state(pointer):
 
 
 def state_from_pointer_rows(rows):
-    """The rows (position, entry, time) of the Pointer tab as they are kept in the settings."""
-    return [{"position": list(position) if position is not None else None, "entry": entry, "time": clock} for position, entry, clock in rows]
+    """The rows (position, entry, times) of the Pointer tab as they are kept in the settings."""
+    return [{"position": list(position) if position is not None else None, "entry": entry, "times": times} for position, entry, times in rows]
 
 
 SHORTCUT_ROLES = ("Done", "Retry", "Practice")  # what each of SHORTCUTS is called: on the chip of its spot, and in the list of what a step starts with

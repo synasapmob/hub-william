@@ -152,18 +152,20 @@ export default function ExtensionsAutoGplxRoute() {
               The Pointer tab works like the Keyboard tab, for the places that
               do not take keys: a step clicks a position instead of pressing a
               key. Press + Add for each step, press its Position to pick it on
-              the screen or type its X and Y, and give it what it does when it
-              begins (none, Retry or Practice) and how long it lasts. It all
-              goes one click at a time, and nothing is counted while another
-              click waits: a step waits a second and clicks its action, then
-              clicks its position again and again, each after a short random
-              delay counted from the click before. When its time is up it stops
-              clicking, waits a second and clicks Done, and the next step
-              begins; after the last it is the first again. Its Actions,
-              shortcuts and positions are its own, not the Keyboard tab&apos;s.
-              Count says how many times it has clicked. The number of the step
-              under way is in orange, the arrow beside Step starts over from the
-              first step and the one beside Time puts every time to 00:00. Only
+              the screen or type its X and Y, give it what it does when it
+              begins (none, Retry or Practice) and how many times it clicks.
+              Times reads like 0 / 100: the clicks made so far, in silver and
+              counting up by itself, and the number you set (0 keeps the step
+              until you press Done). It all goes one click at a time, and
+              nothing is counted while another click waits: a step waits a
+              second and clicks its action, then clicks its position again and
+              again, each after a short random delay counted from the click
+              before. When it has made its clicks it waits a second and clicks
+              Done, and the next step begins; after the last it is the first
+              again. Its Actions, shortcuts and positions are its own, not the
+              Keyboard tab&apos;s. Count says how many times it has clicked. The
+              number of the step under way is in orange, and the arrow beside
+              Step starts over from the first step with every count at 0. Only
               one tab runs at a time, and Esc stops it.
             </p>
           </div>

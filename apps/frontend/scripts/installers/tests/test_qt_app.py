@@ -1222,7 +1222,7 @@ class WindowTest(MacWindowCase):
         self.assertLess(self.centre_of(window, shortcut), self.centre_of(window, window.keyboard.reset_button))  # after the word
         self.assertLess(abs(self.top_of(window, window.keyboard.reset_button) + window.keyboard.reset_button.height() // 2 - (self.top_of(window, shortcut) + shortcut.height() // 2)), 6)
         self.assertLess(self.centre_of(window, time_title), self.centre_of(window, window.keyboard.zero_button))
-        self.assertEqual({button for button in window.findChildren(QToolButton) if button.text() == "\u21bb"}, {window.keyboard.reset_button, window.keyboard.zero_button, window.pointer.reset_button, window.pointer.zero_button})  # no other arrow anywhere: two on each tab of steps
+        self.assertEqual({button for button in window.findChildren(QToolButton) if button.text() == "\u21bb"}, {window.keyboard.reset_button, window.keyboard.zero_button, window.pointer.reset_button})  # no other arrow anywhere: two on the Keyboard tab and one, beside Step, on the Pointer tab
 
     def test_the_arrow_at_shortcut_puts_everything_back_to_the_first_step_and_the_count_and_the_time_from_the_start(self):
         window = self.start_three_steps()
