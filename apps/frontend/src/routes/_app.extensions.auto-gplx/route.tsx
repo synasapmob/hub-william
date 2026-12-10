@@ -130,17 +130,18 @@ export default function ExtensionsAutoGplxRoute() {
               the end of a row to move a step up or down: moving a step starts
               everything again from the first. A step presses its key and then
               the right arrow, round and round, each after a short random delay
-              (a little over a second). Under Clicks, each shortcut has its keys
-              and the spot it clicks: Opt+/ is Done, Opt+. is Retry and Opt+, is
-              Practice. Press the keys of one and then the keys you want instead
-              (with Opt, Shift, Ctrl or Cmd), and pick a spot on the screen or
-              type its X and Y. Count says how many times the arrow was pressed,
-              now and then; The arrow beside Shortcut starts over from the first
-              step, and the one beside Time puts every time to 00:00. The key of
-              the step under way is always in orange: it is the first one before
-              anything runs, it goes down the list while the keys run, and it
-              stays where it was when you cancel: Start Auto goes on from there,
-              with the time of that step counted from zero. Esc stops.
+              (a little over a second). Under Actions, each shortcut has its
+              keys and the spot it clicks: Opt+/ is Done, Opt+. is Retry and
+              Opt+, is Practice. Press the keys of one and then the keys you
+              want instead (with Opt, Shift, Ctrl or Cmd), and pick a spot on
+              the screen or type its X and Y. Count says how many times the
+              arrow was pressed, now and then; The arrow beside Shortcut starts
+              over from the first step, and the one beside Time puts every time
+              to 00:00. The key of the step under way is always in orange: it is
+              the first one before anything runs, it goes down the list while
+              the keys run, and it stays where it was when you cancel: Start
+              Auto goes on from there, with the time of that step counted from
+              zero. Esc stops.
             </p>
           </div>
 

@@ -857,7 +857,7 @@ class Window(QWidget):
         self.spot_popover.picking.connect(self.begin_capture)
 
         layout.addSpacing(SECTION_GAP)
-        layout.addWidget(self.section("Clicks"))
+        layout.addWidget(self.section("Actions"))
 
         spots = QGridLayout()
 

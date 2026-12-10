@@ -431,7 +431,7 @@ class WindowTest(MacWindowCase):
         window.tabs.setCurrentIndex(1)
         self.pump(0.4)
 
-        spots_heading = [label for label in window.findChildren(self.module.QLabel) if label.text() == "Clicks"][0]
+        spots_heading = [label for label in window.findChildren(self.module.QLabel) if label.text() == "Actions"][0]
         extensions = [label for label in window.tabs.widget(1).findChildren(self.module.QLabel) if label.text() == "Extensions"][0]
 
         self.assertGreaterEqual(self.top_of(window, spots_heading) - self.bottom_of(window, window.step_rows[-1]), self.module.SECTION_GAP)
@@ -814,7 +814,7 @@ class WindowTest(MacWindowCase):
 
         self.assertLess(self.bottom_of(window, names["Steps"]), self.top_of(window, window.step_headings[0]))
         self.assertLess(self.bottom_of(window, window.step_headings[0]), self.top_of(window, window.step_rows[0]))
-        self.assertLess(self.bottom_of(window, names["Clicks"]), self.top_of(window, window.click_headings[0]))
+        self.assertLess(self.bottom_of(window, names["Actions"]), self.top_of(window, window.click_headings[0]))
         self.assertLess(self.bottom_of(window, window.click_headings[0]), self.top_of(window, window.role_boxes[0]))
 
     def test_the_columns_of_the_list_have_titles_over_them_and_the_tooltips_say_what_each_is(self):
