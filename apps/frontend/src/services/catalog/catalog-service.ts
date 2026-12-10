@@ -218,6 +218,13 @@ class CatalogService {
   }
 
   /**
+   * The published script that installs the Auto GPLX app on Windows
+   */
+  autoGplxWindowsInstallerUrl(origin?: string) {
+    return siteAssetUrl("auto-gplx-windows.ps1", origin);
+  }
+
+  /**
    * The published script that installs, or removes, the shared skills
    */
   linkSkillsScriptUrl(script: "link.sh" | "unlink.sh", origin?: string) {
