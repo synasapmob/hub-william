@@ -36,9 +36,9 @@ WINDOWS = sys.platform == "win32"
 MAC = sys.platform == "darwin"
 
 APP_TITLE = "Auto GPLX"
-START_TEXT = "Start click"
+START_TEXT = "Start Auto"  # both tabs have one: the clicks start from the Click tab and the keys from the Keyboard tab
 CANCEL_TEXT = "Cancel (ESC)"
-START_KEYS_TEXT = "Start keys"
+START_KEYS_TEXT = START_TEXT
 REFRESH_TEXT = "Refresh"
 SAVE_TEXT = "Save position"
 TAB_CLICK, TAB_KEYBOARD = 0, 1
@@ -59,10 +59,21 @@ PERMISSION_CHECK_MS = 500  # how often a Mac is asked whether Accessibility is a
 STATE_SAVE_MS = 2000  # how often the app looks whether what it keeps for the next run has changed
 STOP_CHECK_MS = 100  # how often it looks whether the Esc watcher stopped the run
 CAPTURE_POLL_MS = 10
-CANCEL_STYLE = "QPushButton { background-color: #d93a2f; color: white; } QPushButton:disabled { background-color: #b9b9b9; }"
+BUTTON_BOX = "border-radius: 4px; padding: 5px 12px;"  # the button draws its own box, flat, so its colour is exactly the one asked for (Fusion would shade it)
+START_STYLE = (
+    f"QPushButton {{ background-color: #007bff; color: white; border: 1px solid #007bff; {BUTTON_BOX} }} "
+    "QPushButton:hover { background-color: #0069d9; border-color: #0062cc; } QPushButton:pressed { background-color: #0062cc; border-color: #005cbf; } "
+    "QPushButton:disabled { background-color: #80bdff; border-color: #80bdff; color: white; }"
+)  # the button that starts a run: blue, with white text
+CANCEL_STYLE = (
+    f"QPushButton {{ background-color: #dc3545; color: white; border: 1px solid #dc3545; {BUTTON_BOX} }} "
+    "QPushButton:hover { background-color: #c82333; border-color: #bd2130; } QPushButton:pressed { background-color: #bd2130; border-color: #b21f2d; } "
+    "QPushButton:disabled { background-color: #b9b9b9; border-color: #b9b9b9; }"
+)  # the same button while the run goes on: red
 SHORTCUT_NAMES = [binding.text(MAC) for binding in DEFAULT_BINDINGS]  # the keys of the three on a first run: Opt+/ on a Mac, Alt+/ on Windows
 BOX_STYLE = "QLabel { background: palette(base); border: 1px solid palette(mid); border-radius: 3px; padding: 0 10px; }"  # a box that says something and does nothing
 RECORDING_STYLE = "QPushButton { color: #2f81f7; }"  # the box of a shortcut while it waits for the keys
+ACTIVE_KEY_STYLE = "QLineEdit, QLineEdit:disabled { color: #ea6a00; }"  # the key of the step under way: orange, also while the list cannot be edited
 
 
 def caption(text, width=None):
@@ -568,6 +579,10 @@ class StepRow(QWidget):
 
         box.addStretch(1)
 
+    def set_active(self, active):
+        """The step under way, the one that moves on when its time is up: its key is in orange, and nothing else of the row changes."""
+        self.key.setStyleSheet(ACTIVE_KEY_STYLE if active else "")
+
     def set_names(self, names):
         """The tooltips say which keys each thing is, as they are now: the person can change them."""
         self.entry.setToolTip(
@@ -618,15 +633,19 @@ class Tabs(QTabWidget):
 
 
 class Window(QWidget):
+    step_shown = Signal(int)  # the engine, in its thread, says which step is under way (0 is the first): the window marks it in its own
+
     def __init__(self, sounds=None, mode=None):
         super().__init__()
+
+        self.step_shown.connect(self.mark_step)
 
         self.sounds = sounds
         self.mode = mode or input_mode()
         self.problem = None  # why the keys and clicks cannot be sent here, in words for the person
 
         try:
-            self.system = make_system(self.mode, sounds, None)  # the list does not show the step under way
+            self.system = make_system(self.mode, sounds, self.step_shown.emit)
         except InputUnavailable as error:
             self.problem = f"Cannot send keys and clicks: {error}."
             self.system = None
@@ -751,6 +770,8 @@ class Window(QWidget):
         self.save_button = QPushButton(SAVE_TEXT)
         self.save_button.clicked.connect(lambda: self.begin_capture(None))
         self.start_button = QPushButton(START_TEXT)
+
+        self.start_button.setStyleSheet(START_STYLE)
         self.start_button.clicked.connect(self.start_clicked)
 
         grid.addWidget(QLabel("Click every"), 0, 0)
@@ -847,6 +868,8 @@ class Window(QWidget):
         self.keys_camera_check = self.make_camera_check()
 
         self.keys_button = QPushButton(START_KEYS_TEXT)
+
+        self.keys_button.setStyleSheet(START_STYLE)
         self.keys_button.clicked.connect(self.start_keys_clicked)
         self.refresh_button = QPushButton(REFRESH_TEXT)
         self.refresh_button.setFixedWidth(REFRESH_WIDTH)
@@ -987,6 +1010,15 @@ class Window(QWidget):
         step_row.deleteLater()
         self.refresh_steps()
         self.changed()
+
+    def mark_step(self, index):
+        """The key of the step under way is in orange: the one that moves on when its time is up, then the next, and from the first again after the
+        last, for as long as the keys run. Nothing is marked when they do not, whatever a late word from the engine says."""
+        if self.cancel is None:
+            index = None
+
+        for position, step_row in enumerate(self.step_rows):
+            step_row.set_active(position == index)
 
     def move_step(self, step_row, y):
         """The grip of `step_row` is held with the pointer at `y` on the screen: the row goes where the pointer is, between the rows it has passed."""
@@ -1480,6 +1512,7 @@ class Window(QWidget):
         self.window_hidden = True
         self.keep_awake("Pressing keys")
         self.sync_camera_watch()
+        self.mark_step(0)  # a run begins with the first step, the one on top
 
         self.keys_button.setText(CANCEL_TEXT)
         self.keys_button.setStyleSheet(CANCEL_STYLE)
@@ -1509,14 +1542,15 @@ class Window(QWidget):
 
             self.cancel = None
 
+        self.mark_step(None)
         self.stop_speaking()
         self.let_sleep()
         self.sync_camera_watch()
         self.save_state()
         self.start_button.setText(START_TEXT)
-        self.start_button.setStyleSheet("")
+        self.start_button.setStyleSheet(START_STYLE)
         self.keys_button.setText(START_KEYS_TEXT)
-        self.keys_button.setStyleSheet("")
+        self.keys_button.setStyleSheet(START_STYLE)
         self.set_inputs_enabled(True)
         self.refresh_start()
         self.refresh_keys_start()

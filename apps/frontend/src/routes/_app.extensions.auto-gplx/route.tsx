@@ -74,9 +74,9 @@ export default function ExtensionsAutoGplxRoute() {
 
         <div className="max-w-xl space-y-6 px-5 pb-8 sm:px-6">
           <img
-            alt="The Auto GPLX window, light, with its icon and name over centred Click and Keyboard tabs, on its Keyboard tab: a list of steps with the key, what each does when it begins, how long it lasts, an x that removes it and a grip that moves it, an Add button at the end of the Steps heading, the three clicks, each with what it does, its keys and where it clicks, the Extensions Count and Camera, and the Start keys and Refresh buttons."
+            alt="The Auto GPLX window, light, with its icon and name over centred Click and Keyboard tabs, on its Keyboard tab: a list of steps with the key, what each does when it begins, how long it lasts, an x that removes it and a grip that moves it, an Add button at the end of the Steps heading, the three clicks, each with what it does, its keys and where it clicks, the Extensions Count and Camera, and the Start Auto and Refresh buttons."
             className="w-full rounded-xl border border-slate-200 shadow-sm"
-            height={1166}
+            height={1174}
             src={`${import.meta.env.BASE_URL}assets/auto-gplx-overview.png`}
             width={920}
           />
@@ -113,7 +113,7 @@ export default function ExtensionsAutoGplxRoute() {
 
               <li>
                 Pick Timer (hh:mm:ss) or Always (milliseconds between clicks),
-                then press Start click. Press Esc to stop.
+                then press Start Auto. Press Esc to stop.
               </li>
             </ol>
           </div>
@@ -135,7 +135,8 @@ export default function ExtensionsAutoGplxRoute() {
               the keys of one and then the keys you want instead (with Opt,
               Shift, Ctrl or Cmd), and pick a spot on the screen or type its X
               and Y. Count says how many times the arrow was pressed, now and
-              then; Refresh starts over from the first step. Esc stops.
+              then; Refresh starts over from the first step. While the keys run,
+              the key of the step under way is in orange. Esc stops.
             </p>
           </div>
 

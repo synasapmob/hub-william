@@ -430,7 +430,15 @@ class CameraTest(unittest.TestCase):
 
 @unittest.skipUnless(AVAILABLE, "needs a Mac with PyObjC")
 class StepTest(unittest.TestCase):
-    def test_the_list_shows_no_step_under_way(self):
+    def test_the_step_under_way_is_told_to_whoever_asked_to_be(self):
+        told = []
+
+        mac_system.MacSystem(show_step=told.append).show_step(3)
+        mac_system.MacSystem(show_step=told.append).show_step(0)
+
+        self.assertEqual(told, [3, 0])
+
+    def test_with_nobody_to_tell_it_is_no_error(self):
         self.assertIsNone(mac_system.MacSystem().show_step(3))
 
 

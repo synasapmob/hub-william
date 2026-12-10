@@ -240,6 +240,7 @@ class MacSystem:
 
     def __init__(self, sounds=None, show_step=None):
         self.sounds = sounds
+        self.shown = show_step  # told which step is under way (0 is the first), from the thread of the engine
         self.activity = None
 
     now = staticmethod(time.monotonic)
@@ -296,7 +297,8 @@ class MacSystem:
             self.sounds.camera()
 
     def show_step(self, index):
-        pass  # the list does not show the step under way
+        if self.shown is not None:
+            self.shown(index)
 
     def keep_awake(self, reason):
         """Keeps macOS from slowing the timers down while this app is in the background or has no window."""

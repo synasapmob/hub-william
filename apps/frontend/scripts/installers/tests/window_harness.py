@@ -73,6 +73,7 @@ class MacWindowCase(unittest.TestCase):
         self.awake = []
         self.windows = []
         self.looked_at = []  # the shortcuts the engine asked about, each time it looked
+        self.shortcut_down = None  # the number of a shortcut that is held by hand now, or None
 
         def trusted(prompt=False):
             if prompt:
@@ -107,7 +108,7 @@ class MacWindowCase(unittest.TestCase):
     def look_at_shortcuts(self, bindings):
         self.looked_at.append(list(bindings))
 
-        return [False] * len(bindings)
+        return [index == self.shortcut_down for index in range(len(bindings))]
 
     def tearDown(self):
         for window in self.windows:

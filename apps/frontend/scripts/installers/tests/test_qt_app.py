@@ -392,7 +392,7 @@ class WindowTest(MacWindowCase):
 
         self.pump(0.3)
 
-        # the Click tab: the form, then Save position and Start click under it
+        # the Click tab: the form, then Save position and Start Auto under it
         form = self.bottom_of(window, window.click_check)
 
         self.assertGreaterEqual(self.top_of(window, window.save_button) - form, self.module.BLOCK_GAP - 2)
@@ -829,6 +829,195 @@ class WindowTest(MacWindowCase):
         self.assertLess(abs(self.top_of(window, word) + word.height() // 2 - (self.top_of(window, window.count_check) + window.count_check.height() // 2)), 6)  # on their line
         self.assertLess(self.bottom_of(window, window.spot_chips[-1]), self.top_of(window, word))  # under the Clicks
 
+    # ----- the buttons that start a run
+
+    def background_of(self, window, widget):
+        """The colour of the background of a button as it is drawn: a pixel at its left, in the middle, where no text is."""
+        from PySide6.QtCore import QPoint
+
+        image = window.grab().toImage()
+        ratio = image.devicePixelRatio()
+        point = widget.mapTo(window, QPoint(10, widget.height() // 2))
+
+        return image.pixelColor(int(point.x() * ratio), int(point.y() * ratio)).getRgb()[:3]
+
+    def test_both_start_buttons_say_start_auto(self):
+        window = self.window
+
+        self.assertEqual((window.start_button.text(), window.keys_button.text()), ("Start Auto", "Start Auto"))
+
+    def test_a_start_button_is_blue_with_white_text_and_red_while_it_cancels(self):
+        window = self.window
+
+        window.position = (5, 6)
+        window.refresh_start()
+        self.pump(0.2)
+
+        self.assertIn("#007bff", window.start_button.styleSheet())
+        self.assertIn("color: white", window.start_button.styleSheet())
+        self.assertEqual(self.background_of(window, window.start_button), (0, 123, 255))  # #007bff, as it is drawn
+
+        window.start_button.click()
+        self.pump(0.3)
+
+        self.assertEqual(window.start_button.text(), "Cancel (ESC)")
+        self.assertIn("#dc3545", window.start_button.styleSheet())
+        self.assertEqual(self.background_of(window, window.start_button), (220, 53, 69))  # #dc3545
+
+        window.start_button.click()
+        self.pump(0.2)
+
+        self.assertEqual(self.background_of(window, window.start_button), (0, 123, 255))  # and blue again
+
+    def test_the_start_button_of_the_keyboard_tab_is_blue_and_red_in_the_same_way(self):
+        window = self.window
+
+        window.tabs.setCurrentIndex(1)
+        self.pump(0.4)
+
+        self.assertEqual(self.background_of(window, window.keys_button), (0, 123, 255))
+
+        window.keys_button.click()
+        self.pump(0.3)
+
+        self.assertEqual(self.background_of(window, window.keys_button), (220, 53, 69))
+
+        window.keys_button.click()
+        self.pump(0.2)
+
+        self.assertEqual(self.background_of(window, window.keys_button), (0, 123, 255))
+        self.assertIn("#007bff", window.keys_button.styleSheet())
+
+    def test_a_start_button_that_cannot_be_pressed_is_a_paler_blue_and_still_says_so(self):
+        window = self.window
+
+        self.assertFalse(window.start_button.isEnabled())  # no position saved yet
+        self.assertEqual(window.start_button.text(), "Start Auto")
+
+        pale = self.background_of(window, window.start_button)
+
+        self.assertEqual(pale, (128, 189, 255))  # #80bdff: blue, but not the one of a button that works
+        self.assertNotEqual(pale, (0, 123, 255))
+
+    # ----- the step under way
+
+    def orange_pixels(self, window, widget):
+        """How many pixels of `widget`, in the window as it is drawn, are orange (the colour of the key of the step under way)."""
+        image = window.grab().toImage()
+        ratio = image.devicePixelRatio()
+        top_left = widget.mapTo(window, widget.rect().topLeft())
+        count = 0
+
+        for y in range(int(top_left.y() * ratio), int((top_left.y() + widget.height()) * ratio)):
+            for x in range(int(top_left.x() * ratio), int((top_left.x() + widget.width()) * ratio)):
+                colour = image.pixelColor(x, y)
+
+                if colour.red() > 200 and 70 < colour.green() < 170 and colour.blue() < 90:
+                    count += 1
+
+        return count
+
+    def marked(self, window):
+        """The positions of the steps whose key is orange, top to bottom."""
+        return [position for position, step_row in enumerate(window.step_rows) if self.orange_pixels(window, step_row.key) > 5]
+
+    def hold_shortcut_by_hand(self, number):
+        self.shortcut_down = number
+        self.pump(0.15)
+        self.shortcut_down = None
+        self.pump(0.15)
+
+    def start_three_steps(self):
+        window = self.window
+
+        window.tabs.setCurrentIndex(1)
+        window.set_rows([("1", None, "00:00"), ("2", None, "00:00"), ("3", None, "00:00")])
+        self.pump(0.4)
+
+        return window
+
+    def test_no_key_is_orange_until_the_keys_run(self):
+        window = self.start_three_steps()
+
+        self.assertEqual(self.marked(window), [])
+
+    def test_the_key_of_the_first_step_is_orange_as_the_keys_start_and_nothing_else_of_the_row(self):
+        window = self.start_three_steps()
+
+        window.keys_button.click()
+        self.pump(0.3)
+
+        self.assertEqual(self.marked(window), [0])  # while the list cannot be edited: it is orange when it is off too
+        self.assertFalse(window.step_rows[0].key.isEnabled())
+
+        for widget in (window.step_rows[0].entry, window.step_rows[0].time, window.step_rows[0].remove, window.step_rows[0].handle):
+            self.assertEqual(self.orange_pixels(window, widget), 0)
+
+        window.keys_button.click()
+
+    def test_the_orange_moves_to_the_step_that_moves_on_when_its_time_is_up_and_from_the_last_to_the_first_again_and_again(self):
+        window = self.start_three_steps()
+
+        window.keys_button.click()
+        self.pump(1.3)  # the engine's own first second, then it looks at the keys
+
+        seen = []
+
+        for _ in range(7):  # next step is what the time of a step ends with, here by hand: the real engine, its thread and its word to the window
+            self.hold_shortcut_by_hand(0)
+            self.assertTrue(self.wait_for(lambda: len(self.marked(window)) == 1, 3))
+            seen.append(self.marked(window)[0])
+
+        self.assertEqual(seen, [1, 2, 0, 1, 2, 0, 1])  # forever: the last is followed by the first
+
+        window.keys_button.click()
+
+    def test_the_key_of_the_step_under_way_stays_orange_when_its_text_is_changed(self):
+        window = self.start_three_steps()
+
+        window.keys_button.click()
+        self.pump(0.3)
+        window.step_rows[0].key.setText("z")
+        self.pump(0.1)
+
+        self.assertEqual(self.marked(window), [0])  # it is the step that moves on, whatever key it presses
+
+        window.keys_button.click()
+
+    def test_refresh_while_the_keys_run_puts_the_orange_back_on_the_first_step(self):
+        window = self.start_three_steps()
+
+        window.keys_button.click()
+        self.pump(1.3)
+        self.hold_shortcut_by_hand(0)
+        self.hold_shortcut_by_hand(0)
+
+        self.assertTrue(self.wait_for(lambda: self.marked(window) == [2], 3))
+
+        window.refresh_button.click()
+
+        self.assertTrue(self.wait_for(lambda: self.marked(window) == [0], 3))
+
+        window.keys_button.click()
+
+    def test_when_the_keys_stop_nothing_is_orange_and_a_late_word_of_the_engine_does_not_bring_it_back(self):
+        window = self.start_three_steps()
+
+        window.keys_button.click()
+        self.pump(0.3)
+
+        self.assertEqual(self.marked(window), [0])
+
+        window.keys_button.click()  # Cancel
+        self.pump(0.1)
+
+        self.assertEqual(self.marked(window), [])
+
+        window.step_shown.emit(2)  # the engine said so just before it was stopped, and it arrives now
+        self.pump(0.2)
+
+        self.assertEqual(self.marked(window), [])
+
     def test_the_click_sound_is_off_on_a_first_run_and_a_saved_choice_is_kept(self):
         window = self.window
 
@@ -1235,7 +1424,7 @@ class WindowTest(MacWindowCase):
         self.pump(1.5)
 
         self.assertEqual(len(self.clicked), 4)  # none after Cancel
-        self.assertEqual(window.start_button.text(), "Start click")
+        self.assertEqual(window.start_button.text(), "Start Auto")
         self.assertTrue(window.time_field.isEnabled())
 
     def test_escape_stops_the_clicks_and_the_window_shows_it(self):
@@ -1252,7 +1441,7 @@ class WindowTest(MacWindowCase):
         self.escape["down"] = False
 
         self.assertIsNone(window.cancel)
-        self.assertEqual(window.start_button.text(), "Start click")
+        self.assertEqual(window.start_button.text(), "Start Auto")
 
     def test_the_keys_run_the_steps_and_the_list_moves_on_by_itself(self):
         window = self.window
@@ -1268,7 +1457,7 @@ class WindowTest(MacWindowCase):
 
         window.keys_button.click()
 
-        self.assertEqual(window.keys_button.text(), "Start keys")
+        self.assertEqual(window.keys_button.text(), "Start Auto")
         self.assertTrue(window.step_rows[0].key.isEnabled())
         self.assertTrue(window.add_button.isEnabled())
 
