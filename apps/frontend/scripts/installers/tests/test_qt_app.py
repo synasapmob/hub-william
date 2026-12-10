@@ -1005,64 +1005,70 @@ class WindowTest(unittest.TestCase):
 
         self.assertEqual(window.spot_warnings[1].text(), "\u26a0 step 2 uses it")
 
-    def test_the_row_being_moved_is_marked_until_the_grip_is_let_go(self):
-        window = self.window
+    def blue_pixels(self, window, widget):
+        """How many pixels of `widget`, in the window as it is drawn, are blue (the blue of the colour of a held grip: much more blue than red)."""
+        image = window.grab().toImage()
+        ratio = image.devicePixelRatio()
+        top_left = widget.mapTo(window, widget.rect().topLeft())
+        count = 0
 
-        window.tabs.setCurrentIndex(1)
-        window.set_rows([("a", None, "00:00"), ("b", None, "00:00")])
-        self.pump(0.4)
+        for y in range(int(top_left.y() * ratio), int((top_left.y() + widget.height()) * ratio)):
+            for x in range(int(top_left.x() * ratio), int((top_left.x() + widget.width()) * ratio)):
+                colour = image.pixelColor(x, y)
 
-        row = window.step_rows[0]
-        last = window.step_rows[1]
+                if colour.blue() > colour.red() + 60 and colour.blue() > 180:
+                    count += 1
 
-        self.grip_to(window, row, last.mapToGlobal(last.rect().center()).y() + 5, release=False)
+        return count
 
-        self.assertNotEqual(row.styleSheet(), "")
-
-        from PySide6.QtCore import Qt
+    def test_only_the_icon_of_the_grip_takes_a_colour_while_it_is_held_and_the_row_does_not(self):
+        from PySide6.QtCore import QPoint, Qt
         from PySide6.QtTest import QTest
 
-        QTest.mouseRelease(row.handle, Qt.LeftButton, Qt.NoModifier, row.handle.rect().center())
-        self.pump(0.05)
-
-        self.assertEqual(row.styleSheet(), "")
-
-    def test_the_mark_of_a_held_row_is_really_drawn_and_gone_when_it_is_let_go(self):
-        from PySide6.QtCore import QPoint
-
         window = self.window
 
         window.tabs.setCurrentIndex(1)
         window.set_rows([("a", None, "00:00"), ("b", None, "00:00")])
         self.pump(0.4)
 
-        row = window.step_rows[0]
+        row, other = window.step_rows
         x, y = row.width() - 10, row.height() // 2
-
-        self.assertIsNone(row.childAt(x, y))  # the point looked at is the background of the row and no box of it
-
         at = row.mapTo(window, QPoint(x, y))
 
+        self.assertIsNone(row.childAt(x, y))  # a point of the row where there is no box: only its background
+
         def background():
-            """The pixel of the window as it is drawn (a grab of the row alone draws a style sheet that the window does not)."""
             image = window.grab().toImage()
 
             return image.pixelColor(int(at.x() * image.devicePixelRatio()), int(at.y() * image.devicePixelRatio())).getRgb()
 
-        plain = background()
+        plain, size = background(), row.handle.size()
 
-        row.grabbed.emit(row)
+        def box():
+            """A pixel of the grip's own box, in a corner where no icon is: the box looks pressed (darker) when it is held down as a button."""
+            image = window.grab().toImage()
+            point = row.handle.mapTo(window, QPoint(5, row.handle.height() // 2))
+
+            return image.pixelColor(int(point.x() * image.devicePixelRatio()), int(point.y() * image.devicePixelRatio())).getRgb()
+
+        box_before = box()
+        grip_before, other_before, key_before = (self.blue_pixels(window, widget) for widget in (row.handle, other.handle, row.key))
+
+        QTest.mousePress(row.handle, Qt.LeftButton, Qt.NoModifier, row.handle.rect().center())
         self.pump(0.1)
 
-        marked = background()
+        self.assertGreater(self.blue_pixels(window, row.handle), grip_before + 8)  # the icon of the grip has the colour...
+        self.assertEqual(self.blue_pixels(window, other.handle), other_before)  # ...and no other grip
+        self.assertEqual(self.blue_pixels(window, row.key), key_before)
+        self.assertEqual(background(), plain)  # the row is as it was
+        self.assertEqual(row.styleSheet(), "")
+        self.assertEqual(row.handle.size(), size)  # and the grip has not changed its size
+        self.assertEqual(box(), box_before)  # nor is its box pressed in: only the icon is coloured
 
-        self.assertNotEqual(marked, plain)  # the style sheet is in the row, and it shows
-        self.assertGreater(marked[2], marked[0])  # and it is the blue of the mark
-
-        row.dropped.emit(row)
+        QTest.mouseRelease(row.handle, Qt.LeftButton, Qt.NoModifier, row.handle.rect().center())
         self.pump(0.1)
 
-        self.assertEqual(background(), plain)
+        self.assertEqual(self.blue_pixels(window, row.handle), grip_before)  # let go: the colour is gone
 
     def test_the_grip_is_off_with_one_step_and_while_the_keys_run(self):
         window = self.window

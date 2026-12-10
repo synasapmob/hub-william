@@ -54,7 +54,7 @@ SECTION_GAP = 18  # between the sections of a tab (Steps, Click spots, Delays)
 BLOCK_GAP = 26  # the least space between the form of a tab and its buttons; a taller window gives them more
 ICON_SIZE = 56
 STEP_KEY_WIDTH, STEP_ENTRY_WIDTH, STEP_TIME_WIDTH, STEP_REMOVE_WIDTH, STEP_HANDLE_WIDTH, STEP_GAP = 84, 104, 84, 28, 28, 8
-DRAGGED_STYLE = "StepRow { background: rgba(47, 129, 247, 0.25); border-radius: 4px; }"  # the row that is being moved
+GRIP_HELD_STYLE = "QPushButton { color: #2f81f7; }"  # the grip while it is held: only its icon takes the colour, the row does not
 REFRESH_WIDTH = 104
 CAMERA_CHECK_MS = 500  # how often the camera is looked at, on a Mac, while the keys or the clicks run
 PERMISSION_CHECK_MS = 500  # how often a Mac is asked whether Accessibility is allowed yet
@@ -426,28 +426,28 @@ class DragHandle(QPushButton):
         self.setToolTip("Hold and drag to move this step up or down")
 
     def mousePressEvent(self, event):
-        super().mousePressEvent(event)
+        if event.button() != Qt.LeftButton or not self.isEnabled():
+            return super().mousePressEvent(event)
 
-        if event.button() == Qt.LeftButton and self.isEnabled():
-            self.held = True
+        self.held = True  # the box is not pressed down as a button is (only its icon takes the colour), so the button's own handling is left out
 
-            self.setCursor(Qt.ClosedHandCursor)
-            self.grabbed.emit()
+        self.setCursor(Qt.ClosedHandCursor)
+        self.setStyleSheet(GRIP_HELD_STYLE)
+        self.grabbed.emit()
 
     def mouseMoveEvent(self, event):
-        super().mouseMoveEvent(event)
-
         if self.held:
             self.dragged.emit(int(event.globalPosition().y()))
 
     def mouseReleaseEvent(self, event):
-        super().mouseReleaseEvent(event)
+        if not self.held:
+            return super().mouseReleaseEvent(event)
 
-        if self.held:
-            self.held = False
+        self.held = False
 
-            self.setCursor(Qt.OpenHandCursor)
-            self.dropped.emit()
+        self.setCursor(Qt.OpenHandCursor)
+        self.setStyleSheet("")
+        self.dropped.emit()
 
 
 class StepRow(QWidget):
@@ -462,7 +462,6 @@ class StepRow(QWidget):
     def __init__(self, key, entry, clock):
         super().__init__()
 
-        self.setAttribute(Qt.WA_StyledBackground, True)  # a plain widget draws no background of a style sheet without this: the mark of a held row would not show
         self.key = field(key, STEP_KEY_WIDTH)
         self.key.setToolTip("The key this step presses: a letter, a number, an arrow (arrow-right), space, return or tab")
         self.entry = QComboBox()
@@ -889,9 +888,7 @@ class Window(QWidget):
 
         step_row.changed.connect(self.changed)
         step_row.removed.connect(self.remove_step)
-        step_row.grabbed.connect(lambda row: row.setStyleSheet(DRAGGED_STYLE))
         step_row.dragged.connect(self.move_step)
-        step_row.dropped.connect(lambda row: row.setStyleSheet(""))
         self.step_rows.append(step_row)
         self.steps_layout.addWidget(step_row)
 
