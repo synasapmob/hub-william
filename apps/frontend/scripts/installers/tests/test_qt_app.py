@@ -34,23 +34,23 @@ class WindowTest(MacWindowCase):
             edit.setText(text)
             edit.textEdited.emit(text)  # as if typed
 
-    def test_each_shortcut_has_a_row_of_four_boxes_what_it_does_its_keys_where_and_the_menu(self):
+    def test_each_shortcut_has_a_row_of_three_boxes_what_it_does_its_keys_and_where(self):
         window = self.window
 
         self.assertEqual([box.text() for box in window.role_boxes], ["next step", "do wrong", "do all"])
         self.assertEqual([box.text() for box in window.shortcut_boxes], ["Opt+/", "Opt+.", "Opt+,"])
         self.assertEqual([chip.text() for chip in window.spot_chips], ["X=0, Y=0"] * 3)  # the numbers are there before a spot is set
-        self.assertEqual([arrow.text() for arrow in window.spot_arrows], ["\u25be"] * 3)
-        self.assertEqual(window.spot_chips[0].toolTip(), "Opt+/: Clicks its spot, then goes on to the next step")
+        self.assertFalse(hasattr(window, "spot_arrows"))  # no menu box: the box of where is pressed to change it
+        self.assertEqual(window.spot_chips[0].toolTip(), "Opt+/: Clicks its spot, then goes on to the next step (press to change where)")
 
-    def test_the_four_boxes_of_a_row_are_apart_in_that_order_on_one_line(self):
+    def test_the_three_boxes_of_a_row_are_apart_in_that_order_on_one_line(self):
         window = self.window
 
         window.tabs.setCurrentIndex(1)
         self.pump(0.4)
 
         for index in range(3):
-            boxes = [window.role_boxes[index], window.shortcut_boxes[index], window.spot_chips[index], window.spot_arrows[index]]
+            boxes = [window.role_boxes[index], window.shortcut_boxes[index], window.spot_chips[index]]
             lefts = [self.centre_of(window, box) - box.width() // 2 for box in boxes]
             rights = [left + box.width() for left, box in zip(lefts, boxes)]
             middles = [self.top_of(window, box) + box.height() // 2 for box in boxes]
@@ -76,34 +76,34 @@ class WindowTest(MacWindowCase):
         self.assertEqual((popover.x_field.text(), popover.y_field.text()), ("", ""))
         self.assertEqual(popover.users.text(), "Used by: no step")
 
-    def test_the_arrow_has_a_box_of_its_own_beside_the_text_and_opens_the_same_popover(self):
+    def test_the_box_of_where_opens_the_popover_and_there_is_no_other_button_for_it(self):
+        from PySide6.QtWidgets import QPushButton
+
         window = self.window
 
-        self.assertEqual([arrow.text() for arrow in window.spot_arrows], ["\u25be"] * 3)
-        self.assertTrue(all("\u25be" not in chip.text() for chip in window.spot_chips))  # the text box has no arrow in it
+        window.tabs.setCurrentIndex(1)
+        self.pump(0.3)
 
-        window.spot_arrows[2].click()
+        window.spot_chips[2].click()
         self.pump(0.2)
 
         self.assertTrue(window.spot_popover.isVisible())
         self.assertEqual(window.spot_popover.title.text(), "Opt+,")
 
-        window.spot_popover.close()
-        window.spot_chips[1].click()
-        self.pump(0.2)
+        buttons = [button for button in window.findChildren(QPushButton) if button.text() == "\u25be"]
 
-        self.assertEqual(window.spot_popover.title.text(), "Opt+.")  # the box of the text opens it too
+        self.assertEqual(buttons, [])  # no arrow anywhere in the window
 
-    def test_the_arrow_boxes_are_not_pressed_while_the_keys_run(self):
+    def test_the_boxes_of_where_are_not_pressed_while_the_keys_run(self):
         window = self.window
 
         window.set_inputs_enabled(False)
 
-        self.assertFalse(any(arrow.isEnabled() for arrow in window.spot_arrows))
+        self.assertFalse(any(chip.isEnabled() for chip in window.spot_chips))
 
         window.set_inputs_enabled(True)
 
-        self.assertTrue(all(arrow.isEnabled() for arrow in window.spot_arrows))
+        self.assertTrue(all(chip.isEnabled() for chip in window.spot_chips))
 
     def test_the_popover_says_who_uses_the_spot(self):
         window = self.window
@@ -864,8 +864,7 @@ class WindowTest(MacWindowCase):
         box.click()
         self.press(box, Qt.Key_J, Qt.AltModifier, self.code("j"), "j")
 
-        self.assertEqual(window.spot_chips[0].toolTip(), "Opt+J: Clicks its spot, then goes on to the next step")
-        self.assertIn("Opt+J", window.spot_arrows[0].toolTip())
+        self.assertEqual(window.spot_chips[0].toolTip(), "Opt+J: Clicks its spot, then goes on to the next step (press to change where)")
         self.assertIn("Opt+J", window.shortcut_boxes[0].toolTip() + window.step_rows[0].time.toolTip())  # the tooltip of the time: what runs when it is up
         self.assertIn("next step: Opt+J", window.step_rows[0].entry.toolTip())
         self.assertIn("(Opt+J)", window.step_rows[0].time.toolTip())

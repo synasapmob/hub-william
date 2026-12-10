@@ -44,7 +44,7 @@ SAVE_TEXT = "Save position"
 TAB_CLICK, TAB_KEYBOARD = 0, 1
 WIDTH = 460
 DELAYS_FIELD_WIDTH = 150
-ROLE_WIDTH, KEYS_WIDTH, WHERE_WIDTH, SPOT_ARROW_WIDTH, COORDINATE_WIDTH = 88, 104, 128, 32, 72  # the boxes of a row of Clicks, each apart: what it does, its keys, where, the menu
+ROLE_WIDTH, KEYS_WIDTH, WHERE_WIDTH, COORDINATE_WIDTH = 88, 104, 128, 72  # the boxes of a row of Clicks, each apart: what it does, its keys, where
 SPOT_WARNING_STYLE = "color: #b45309; font-size: 11px;"
 SECTION_STYLE = "font-weight: bold;"
 MARGIN_TOP, MARGIN_SIDE, MARGIN_BOTTOM = 28, 24, 22  # between the window and what is in it
@@ -792,12 +792,11 @@ class Window(QWidget):
         layout.addLayout(heading)
         layout.addLayout(self.steps_layout)
 
-        # Clicks: a row for each shortcut, of boxes that are each apart: what it does, its keys (pressed, they take new ones), where it clicks, and the
-        # menu that opens the popover (the box of where does too)
+        # Clicks: a row for each shortcut, of boxes that are each apart: what it does, its keys (pressed, they take new ones) and where it clicks (pressed,
+        # it opens the popover where the spot is changed)
         self.role_boxes = []
         self.shortcut_boxes = []
         self.spot_chips = []  # the boxes of where
-        self.spot_arrows = []  # the menu boxes
         self.spot_warnings = []
         self.spot_popover = SpotPopover(self)
         self.spot_popover.moved.connect(self.spot_moved)
@@ -815,7 +814,6 @@ class Window(QWidget):
             role_box = QLabel(role)
             shortcut_box = ShortcutBox()
             chip = QPushButton()
-            arrow = QPushButton("\u25be")
             warning = QLabel()
 
             role_box.setStyleSheet(BOX_STYLE)
@@ -825,22 +823,19 @@ class Window(QWidget):
             shortcut_box.recorded.connect(lambda binding, index=index: self.shortcut_recorded(index, binding))
             chip.setFixedWidth(WHERE_WIDTH)
             chip.clicked.connect(lambda _checked=False, index=index: self.open_spot(index))
-            arrow.setFixedWidth(SPOT_ARROW_WIDTH)
-            arrow.clicked.connect(lambda _checked=False, index=index: self.open_spot(index))
             warning.setStyleSheet(SPOT_WARNING_STYLE)
             warning.setVisible(False)  # there only when a step needs the spot and it is not set
 
-            for box in (role_box, shortcut_box, chip, arrow):
-                spots.addWidget(box, index * 2, (role_box, shortcut_box, chip, arrow).index(box))
+            for column, box in enumerate((role_box, shortcut_box, chip)):
+                spots.addWidget(box, index * 2, column)
 
-            spots.addWidget(warning, index * 2 + 1, 1, 1, 3)
+            spots.addWidget(warning, index * 2 + 1, 1, 1, 2)
             self.role_boxes.append(role_box)
             self.shortcut_boxes.append(shortcut_box)
             self.spot_chips.append(chip)
-            self.spot_arrows.append(arrow)
             self.spot_warnings.append(warning)
 
-        spots.setColumnStretch(4, 1)
+        spots.setColumnStretch(3, 1)
         layout.addLayout(spots)
 
         # Delays
@@ -925,8 +920,7 @@ class Window(QWidget):
 
         for index, (chip, warning) in enumerate(zip(self.spot_chips, self.spot_warnings)):
             chip.setText(position_text(self.shortcut_positions[index]))
-            chip.setToolTip(f"{names[index]}: {SHORTCUT_ABOUT[index]}")
-            self.spot_arrows[index].setToolTip(f"{names[index]}: where it clicks")
+            chip.setToolTip(f"{names[index]}: {SHORTCUT_ABOUT[index]} (press to change where)")
             self.shortcut_boxes[index].show_keys(names[index], f"{SHORTCUT_ROLES[index]}: click, then press the keys you want (Esc leaves it as it is)")
             warning.setText(warning_text(missing[index]) if index in missing else "")
             warning.setVisible(index in missing)
@@ -1137,7 +1131,7 @@ class Window(QWidget):
     def set_inputs_enabled(self, enabled):
         for control in (
             self.mode_control, self.time_field, *self.click_buttons, self.first_clicks_field, self.click_check, self.save_button,
-            *self.spot_chips, *self.spot_arrows, *self.shortcut_boxes, self.press_delays_field,
+            *self.spot_chips, *self.shortcut_boxes, self.press_delays_field,
             self.then_delays_field, self.count_check, self.tabs.tabBar(),
         ):
             control.setEnabled(enabled)
