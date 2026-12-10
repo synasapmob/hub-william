@@ -127,34 +127,21 @@ class ScriptTest(unittest.TestCase):
             needed.add(module)
 
             for imported in re.findall(r"^\s*(?:from|import) (\w+)", (PUBLIC / "auto-gplx" / f"{module}.py").read_text(), re.MULTILINE):
-                if imported in shipped and imported not in ("linux_system", "uinput_system", "mac_system"):  # the ones for the other systems
+                if imported in shipped and imported != "mac_system":  # the one for the other system
                     pending.append(imported)
 
         self.assertEqual(needed - installed, set())
-        self.assertNotIn("linux_system", installed)
-        self.assertNotIn("uinput_system", installed)
         self.assertNotIn("mac_system", installed)
-
-    def test_the_windows_modules_do_not_import_what_only_linux_has(self):
-        for name in ("windows_system", "qt_app", "engine", "key_sequence", "click_timing", "click_sound", "app_state"):
-            source = (PUBLIC / "auto-gplx" / f"{name}.py").read_text()
-
-            for linux_only in ("fcntl", "Xlib"):
-                self.assertFalse(re.search(rf"^(?:from|import) {linux_only}\b", source, re.MULTILINE), f"{name} imports {linux_only} at the top")
 
     def test_the_python_packages_are_the_one_it_needs(self):
         requirements = (PUBLIC / "auto-gplx" / "requirements-windows.txt").read_text()
 
         self.assertIn("PySide6-Essentials", requirements)
-        self.assertNotIn("xlib", requirements.lower())
 
     def test_it_installs_for_the_person_and_not_for_the_machine(self):
         self.assertIn("LOCALAPPDATA", self.text)
         self.assertNotIn("ProgramFiles", self.text)
         self.assertNotIn("-Verb RunAs", self.text)
-
-    def test_the_linux_installer_does_not_list_the_windows_file(self):
-        self.assertNotIn("windows_system", (PUBLIC / "auto-gplx-linux.sh").read_text())
 
 
 @unittest.skipUnless(shutil.which("pwsh"), "needs PowerShell 7 (pwsh)")

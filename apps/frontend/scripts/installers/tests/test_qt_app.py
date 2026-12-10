@@ -1,219 +1,31 @@
-"""Tests for the window of Auto GPLX (qt_app.py) in a Linux session: the real window, the real clock, a real X server.
-
-A window of Tk records the clicks and keys that reach it. They need Xvfb, tkinter, python-xlib and PySide6, and are skipped
-where one is missing (the macOS machine, CI). Run them in Ubuntu: apt install xvfb python3-tk, pip install python-xlib PySide6-Essentials.
+"""Tests for the window of Auto GPLX (qt_app.py): its steps, its click spots, its layout, its grip, its look and what it keeps. They are about the window
+and are the same on every system, so they run on a Mac, drawn off screen over the system of mac_system.py with the calls of macOS recorded (see
+window_harness.py), and are skipped where there is no Mac with PyObjC and PySide6. What belongs to the Mac itself is in test_mac_app.py.
 """
 
 from pathlib import Path
-import atexit
+import contextlib
+import io
 import json
-import os
-import shutil
-import subprocess
 import sys
-import tempfile
 import threading
-import time
 import unittest
 from unittest import mock
 
-SOURCE = Path(__file__).resolve().parents[3] / "public" / "auto-gplx"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-sys.path.insert(0, str(SOURCE))
-sys.path.insert(0, str(Path(__file__).resolve().parent))  # the helpers of the uinput tests
+from window_harness import AVAILABLE, MacWindowCase  # noqa: E402
 
-try:
-    import tkinter  # noqa: F401
-    from PySide6.QtWidgets import QApplication
-    from Xlib import X, XK, display
-    from Xlib.ext import xtest
+if AVAILABLE:
+    import qt_app
+    from key_sequence import KEY_CODES
 
-    AVAILABLE = shutil.which("Xvfb") is not None
-except ImportError:
-    AVAILABLE = False
-
-import test_uinput_system as uinput_tests  # noqa: E402
-
-TARGET = r'''
-import json, os, sys, tkinter as tk
-log = []
-root = tk.Tk()
-root.geometry("500x260+100+80")
-root.title("Auto GPLX target")
-tk.Frame(root, width=500, height=260).pack()
-root.bind("<Button-1>", lambda e: log.append(["click", e.x_root, e.y_root]))
-root.bind("<Key>", lambda e: log.append(["key", e.keysym, bool(e.state & 0x8)]))
-def dump():
-    open(sys.argv[1] + ".part", "w").write(json.dumps(log))
-    os.replace(sys.argv[1] + ".part", sys.argv[1])
-    root.after(50, dump)
-dump()
-root.mainloop()
-'''
 SPOT, ENTRY_SPOT = (300, 200), (200, 150)
-SERVER = {}
 
 
-def x_server():
-    """The name of one X server for every test of this file, kept until the process ends: a Qt application talks to only one."""
-    if not SERVER:
-        name = ":%d" % (80 + os.getpid() % 9)
-        process = subprocess.Popen(["Xvfb", name, "-screen", "0", "1280x800x24"], stderr=subprocess.DEVNULL)
-
-        atexit.register(process.terminate)
-
-        for _ in range(100):
-            if os.path.exists("/tmp/.X11-unix/X%s" % name[1:]):
-                break
-
-            time.sleep(0.05)
-
-        SERVER["name"] = name
-
-    return SERVER["name"]
-
-
-@unittest.skipUnless(AVAILABLE, "needs Xvfb, tkinter, python-xlib and PySide6")
-class WindowTest(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.folder = tempfile.mkdtemp()
-        cls.name = x_server()
-
-        os.environ["DISPLAY"] = cls.name
-        os.environ.pop("XDG_SESSION_TYPE", None)
-        os.environ.pop("WAYLAND_DISPLAY", None)
-
-        cls.log_path = os.path.join(cls.folder, "events.json")
-        cls.target = subprocess.Popen([sys.executable, "-c", TARGET, cls.log_path])
-        cls.hand = display.Display(cls.name)
-        cls.app = QApplication.instance() or QApplication([])
-
-        import qt_app
-
-        cls.module = qt_app
-
-        time.sleep(1.5)
-
-    @classmethod
-    def tearDownClass(cls):
-        cls.target.terminate()
-        cls.target.wait()
-        shutil.rmtree(cls.folder, ignore_errors=True)
-
-    def setUp(self):
-        self.state_file = os.path.join(self.folder, "state-%s.json" % self._testMethodName)
-        os.environ["AUTO_GPLX_STATE"] = self.state_file
-        self.windows = []
-        self.window = self.make_window()
-        self.start = len(self.events())
-
-    def tearDown(self):
-        for window in self.windows:
-            if window.cancel is not None:
-                window.cancel.set()
-
-            window.hide()
-
-        self.pump(0.3)
-
-        for name in ("Escape", "Alt_L", "slash"):
-            self.by_hand(name, False)
-
-        self.hand_button(False)
-
-    def make_window(self):
-        window = self.module.Window(None)
-
-        window.move(700, 0)  # away from the target, so the pointer is over the target when the window is not wanted
-        window.show()
-        self.windows.append(window)
-        self.pump(0.2)
-
-        return window
-
-    def pump(self, seconds):
-        end = time.monotonic() + seconds
-
-        while time.monotonic() < end:
-            self.app.processEvents()
-            time.sleep(0.01)
-
-    def events(self):
-        with open(self.log_path) as file:
-            return json.load(file)
-
-    def new(self, kind):
-        self.pump(0.2)
-
-        return [event[1:] for event in self.events()[self.start :] if event[0] == kind]
-
-    def by_hand(self, name, down):
-        code = self.hand.keysym_to_keycode(XK.string_to_keysym(name))
-
-        xtest.fake_input(self.hand, X.KeyPress if down else X.KeyRelease, code)
-        self.hand.sync()
-
-    def hand_button(self, down):
-        xtest.fake_input(self.hand, X.ButtonPress if down else X.ButtonRelease, 1)
-        self.hand.sync()
-
-    def hand_click_at(self, x, y):
-        xtest.fake_input(self.hand, X.MotionNotify, False, X.CurrentTime, X.NONE, x, y)
-        self.hand.sync()
-        self.hand_button(True)
-        self.pump(0.1)
-        self.hand_button(False)
-
-    # ----- saving a position
-
-    def test_a_position_is_saved_by_clicking_the_screen(self):
-        window = self.window
-
-        self.assertFalse(window.start_button.isEnabled())
-        self.assertEqual(window.start_button.toolTip(), "Save position first")
-
-        window.save_button.click()
-        self.pump(0.2)
-
-        self.assertTrue(window.capturing)
-
-        self.hand_click_at(*SPOT)
-        self.pump(0.2)
-
-        self.assertFalse(window.capturing)
-        self.assertEqual(window.position, SPOT)
-        self.assertEqual(window.save_button.text(), "Save position (X=300, Y=200)")
-        self.assertTrue(window.start_button.isEnabled())
-
-    def test_escape_leaves_the_saving_of_a_position_with_nothing_saved(self):
-        window = self.window
-
-        window.open_spot(1)
-        window.spot_popover.pick.click()
-        self.pump(0.2)
-        self.by_hand("Escape", True)
-        self.pump(0.2)
-        self.by_hand("Escape", False)
-        self.hand_click_at(*SPOT)  # a click after it is nobody's
-        self.pump(0.2)
-
-        self.assertFalse(window.capturing)
-        self.assertEqual(window.shortcut_positions, [None, None, None])
-
-    def test_a_shortcut_position_is_saved_for_that_shortcut(self):
-        window = self.window
-
-        window.open_spot(2)
-        window.spot_popover.pick.click()
-        self.pump(0.2)
-        self.hand_click_at(*ENTRY_SPOT)
-        self.pump(0.2)
-
-        self.assertEqual(window.shortcut_positions, [None, None, ENTRY_SPOT])
-        self.assertTrue(window.spot_chips[2].text().startswith("click   (200, 150)"))
-
-    # ----- the click spots: a chip each, and the popover that opens from it
+@unittest.skipUnless(AVAILABLE, "needs a Mac with PyObjC and PySide6")
+class WindowTest(MacWindowCase):
+    module = qt_app if AVAILABLE else None
 
     def type_spot(self, x, y):
         popover = self.window.spot_popover
@@ -226,7 +38,7 @@ class WindowTest(unittest.TestCase):
         window = self.window
 
         self.assertEqual([chip.text() for chip in window.spot_chips], ["next step   not set", "click   not set", "click   not set"])
-        self.assertEqual(window.spot_chips[0].toolTip(), "Alt+/: Clicks its spot, then goes on to the next step")
+        self.assertEqual(window.spot_chips[0].toolTip(), "Opt+/: Clicks its spot, then goes on to the next step")
 
     def test_a_click_on_a_chip_opens_the_popover_for_that_shortcut(self):
         window = self.window
@@ -237,7 +49,7 @@ class WindowTest(unittest.TestCase):
         popover = window.spot_popover
 
         self.assertTrue(popover.isVisible())
-        self.assertEqual((popover.title.text(), popover.about.text()), ("Alt+.", "Clicks its spot"))
+        self.assertEqual((popover.title.text(), popover.about.text()), ("Opt+.", "Clicks its spot"))
         self.assertEqual((popover.x_field.text(), popover.y_field.text()), ("", ""))
         self.assertEqual(popover.users.text(), "Used by: no step")
 
@@ -251,13 +63,13 @@ class WindowTest(unittest.TestCase):
         self.pump(0.2)
 
         self.assertTrue(window.spot_popover.isVisible())
-        self.assertEqual(window.spot_popover.title.text(), "Alt+,")
+        self.assertEqual(window.spot_popover.title.text(), "Opt+,")
 
         window.spot_popover.close()
         window.spot_chips[1].click()
         self.pump(0.2)
 
-        self.assertEqual(window.spot_popover.title.text(), "Alt+.")  # the box of the text opens it too
+        self.assertEqual(window.spot_popover.title.text(), "Opt+.")  # the box of the text opens it too
 
     def test_the_arrow_boxes_are_not_pressed_while_the_keys_run(self):
         window = self.window
@@ -358,11 +170,9 @@ class WindowTest(unittest.TestCase):
     def test_the_warning_follows_a_change_of_the_entry_of_a_row(self):
         window = self.window
 
-        window.step_rows[0].entry.setCurrentIndex(window.step_rows[0].entry.findText("Alt+,"))
+        window.step_rows[0].entry.setCurrentIndex(window.step_rows[0].entry.findText("Opt+,"))
 
         self.assertEqual(window.spot_warnings[2].text(), "\u26a0 step 1 uses it")
-
-    # ----- the delays
 
     def test_the_delays_are_two_rows_press_and_navigate_and_the_other_key_is_not_shown(self):
         window = self.window
@@ -383,217 +193,7 @@ class WindowTest(unittest.TestCase):
 
         self.assertTrue(window.keys_button.toolTip().startswith("Press delay:"))
 
-    # ----- Wayland: a clear layer takes the click, and the window says when the keys and clicks cannot be sent
-
-    def test_the_layer_over_the_screen_takes_the_click_as_the_spot(self):
-        window = self.window
-
-        window.mode = "uinput"  # the way of choosing a spot that Wayland needs, on this X server
-        window.begin_capture(None)
-        self.pump(0.3)
-
-        self.assertEqual(len(window.overlays), 1)
-
-        self.hand_click_at(*SPOT)
-        self.pump(0.3)
-
-        self.assertEqual(window.position, SPOT)
-        self.assertEqual(window.save_button.text(), "Save position (X=300, Y=200)")
-        self.assertEqual(window.overlays, [])
-        self.assertFalse(window.capturing)
-
-    def test_the_layer_is_given_up_with_escape_and_saves_nothing(self):
-        window = self.window
-
-        window.mode = "uinput"
-        window.begin_capture(1)
-        self.pump(0.3)
-        xtest.fake_input(self.hand, X.MotionNotify, False, X.CurrentTime, X.NONE, 400, 300)  # the keys go to the window under the pointer
-        self.hand.sync()
-        self.pump(0.2)
-        self.by_hand("Escape", True)
-        self.pump(0.2)
-        self.by_hand("Escape", False)
-        self.pump(0.2)
-
-        self.assertEqual(window.overlays, [])
-        self.assertEqual(window.shortcut_positions, [None, None, None])
-        self.assertFalse(window.capturing)
-
-    def test_without_the_permission_the_window_says_so_and_nothing_can_be_started(self):
-        refused = self.module.InputUnavailable("this user may not use /dev/uinput (to send keys and clicks); run the installer again, it gives the permission")
-
-        with mock.patch("uinput_system.InputSystem", side_effect=refused):  # the window loads the system of its mode when it needs it
-            window = self.module.Window(None, mode="uinput")
-
-        self.windows.append(window)
-
-        self.assertIn("run the installer again", window.problem)
-        self.assertFalse(window.keys_button.isEnabled())
-        self.assertFalse(window.start_button.isEnabled())
-        self.assertEqual(window.keys_button.toolTip(), window.problem)
-
-        window.position = SPOT
-        window.refresh_start()
-
-        self.assertFalse(window.start_button.isEnabled())  # a saved spot does not make it possible
-
-    def test_the_mode_follows_the_session(self):
-        self.assertEqual(self.window.mode, "x11")  # this test runs in an X session
-
-        with mock.patch.dict(os.environ, {"XDG_SESSION_TYPE": "wayland"}):
-            self.assertEqual(self.module.input_mode(), "uinput")
-
-    # ----- the clicks
-
-    def test_the_first_clicks_then_the_timer_then_cancel(self):
-        window = self.window
-
-        window.position = SPOT
-        window.first_clicks_field.setText("2")
-        window.time_field.setText("1")
-        window.refresh_start()
-        window.start_button.click()
-        self.pump(3.2)  # clicks at 0 and .5 (first clicks), then at 1.5 and 2.5 (the timer counts on from the last one)
-
-        self.assertEqual(window.start_button.text(), "Cancel (ESC)")
-        self.assertFalse(window.time_field.isEnabled())
-        self.assertEqual(self.new("click"), [list(SPOT)] * 4)
-
-        window.start_button.click()
-        self.pump(1.5)
-
-        self.assertEqual(len(self.new("click")), 4)  # none after Cancel
-        self.assertEqual(window.start_button.text(), "Start click")
-        self.assertTrue(window.time_field.isEnabled())
-
-    def test_a_double_click_is_two_clicks(self):
-        window = self.window
-
-        window.position = SPOT
-        window.click_buttons[1].setChecked(True)
-        window.first_clicks_field.setText("1")
-        window.refresh_start()
-        window.start_button.click()
-        self.pump(0.6)
-        window.start_button.click()
-
-        self.assertEqual(self.new("click"), [list(SPOT)] * 2)
-
-    def test_escape_stops_the_clicks_and_the_window_shows_it(self):
-        window = self.window
-
-        window.position = SPOT
-        window.time_field.setText("1")
-        window.refresh_start()
-        window.start_button.click()
-        self.pump(0.8)
-        self.by_hand("Escape", True)
-        self.pump(0.5)
-        self.by_hand("Escape", False)
-
-        self.assertIsNone(window.cancel)
-        self.assertEqual(window.start_button.text(), "Start click")
-
-    # ----- the keys
-
-    ROWS = [("1", 2, "00:02"), ("2", 1, "00:02"), ("3", 1, "00:02"), ("4", 1, "00:02")]  # four steps, Alt+, for the first and Alt+. for the rest
-
-    def run_keys(self, seconds, rows=None):
-        window = self.window
-
-        window.press_delays_field.setText("0.2")
-        window.then_delays_field.setText("0.3")
-        window.set_rows(rows or self.ROWS)
-
-        window.shortcut_positions = [SPOT, (250, 200), ENTRY_SPOT]
-        window.keys_button.click()
-        self.pump(seconds)
-
-    def test_the_keys_run_the_steps_and_the_list_moves_on_by_itself(self):
-        window = self.window
-
-        self.run_keys(4.0)  # the engine's own delay of 1 s, then "1" and "Right"; step 1 is left 2 s after the first look, and step 2 presses "2"
-
-        keys = [key for key, _alt in self.new("key")]
-
-        self.assertEqual(keys[:2], ["1", "Right"])
-        self.assertIn(list(ENTRY_SPOT), self.new("click"))  # the entry of step 1, Alt+, : a second after it began
-        self.assertIn("2", keys)  # Alt+/ went on to step 2 at about 3 s from Start
-        self.assertEqual(window.keys_button.text(), "Cancel (ESC)")
-        self.assertFalse(window.step_rows[0].key.isEnabled())  # the list is not edited while it runs
-        self.assertFalse(window.add_button.isEnabled())
-
-        window.keys_button.click()
-
-        self.assertEqual(window.keys_button.text(), "Start keys")
-        self.assertTrue(window.step_rows[0].key.isEnabled())
-        self.assertTrue(window.add_button.isEnabled())
-
-    def test_no_key_arrives_with_alt_and_the_shortcut_by_hand_goes_to_the_next_step(self):
-        window = self.window
-
-        self.run_keys(1.7)
-        self.by_hand("Alt_L", True)
-        self.by_hand("slash", True)
-        self.pump(0.2)
-        self.by_hand("slash", False)
-        self.by_hand("Alt_L", False)
-        self.pump(0.5)
-
-        engine_keys = [(key, alt) for key, alt in self.new("key") if key not in ("Alt_L", "slash")]
-
-        self.assertIn("2", [key for key, _alt in engine_keys])  # the round began again with the key of step 2
-        self.assertIn(list(SPOT), self.new("click"))  # Alt+/ clicked the spot saved for it
-        self.assertFalse(any(alt for _key, alt in engine_keys))
-
-        window.keys_button.click()
-
-    def test_the_keys_always_start_at_the_step_on_top(self):
-        window = self.window
-
-        self.run_keys(1.5, rows=[("b", None, "00:00"), ("1", None, "00:00")])
-
-        self.assertEqual([key for key, _alt in self.new("key")][:2], ["b", "Right"])
-        self.assertFalse(hasattr(window.step_rows[0], "number"))  # a step is not chosen: the first of the list is where it starts
-
-        window.keys_button.click()
-
-    def test_a_key_that_is_a_letter_is_pressed(self):
-        self.run_keys(1.5, rows=[("a", None, "00:00")])
-
-        self.assertEqual([key for key, _alt in self.new("key")][:2], ["a", "Right"])
-
-        self.window.keys_button.click()
-
-    def test_a_list_of_two_steps_has_only_two(self):
-        window = self.window
-
-        self.run_keys(3.4, rows=[("1", None, "00:02"), ("2", None, "00:02")])
-
-        pressed = {key for key, _alt in self.new("key") if key in "1234"}
-
-        self.assertEqual(pressed, {"1", "2"})  # no 3 and no 4: they are not in the list
-
-        window.keys_button.click()
-
-    def test_refresh_while_the_keys_run_goes_back_to_the_first_step(self):
-        window = self.window
-
-        self.run_keys(4.2, rows=self.ROWS)  # step 2 is under way by now: its key, 2, is what is pressed
-
-        self.assertIn("2", [key for key, _alt in self.new("key")])
-
-        before = len(self.new("key"))
-
-        window.refresh_button.click()
-        self.pump(1.5)
-
-        after = [key for key, _alt in self.new("key")][before:]
-
-        self.assertEqual(after[:1], ["1"])  # the round begins again with the key of the first step
-
-        window.keys_button.click()
+    ROWS = [("1", 2, "00:02"), ("2", 1, "00:02"), ("3", 1, "00:02"), ("4", 1, "00:02")]  # four steps, Opt+, for the first and Opt+. for the rest
 
     def test_refresh_when_stopped_starts_the_count_from_one_again(self):
         window = self.window
@@ -606,8 +206,6 @@ class WindowTest(unittest.TestCase):
         snapshot = window.spoken.snapshot()
 
         self.assertEqual((snapshot["count"], snapshot["number"]), (0, None))  # (when it is next said is picked at random)
-
-    # ----- the list of steps
 
     def test_a_first_run_has_two_steps(self):
         window = self.window
@@ -707,7 +305,6 @@ class WindowTest(unittest.TestCase):
         self.assertEqual(len(window.step_rows), self.module.MAX_STEPS)
         self.assertFalse(window.add_button.isEnabled())
 
-
     def test_a_field_that_is_not_accepted_stops_the_start_and_says_which(self):
         window = self.window
 
@@ -725,8 +322,6 @@ class WindowTest(unittest.TestCase):
         window.step_rows[1].time.setText("00:05")
 
         self.assertTrue(window.keys_button.isEnabled())
-
-    # ----- the layout of the window: a header, a form and its buttons, spread over the height
 
     def centre_of(self, window, widget):
         """The middle of `widget` across the window, in pixels from the window's left edge."""
@@ -861,8 +456,6 @@ class WindowTest(unittest.TestCase):
 
     def test_the_click_box_has_the_icon_of_a_speaker_like_count_and_camera(self):
         self.assertFalse(self.window.click_check.icon().isNull())
-
-    # ----- moving a step by its grip
 
     def grip_to(self, window, step_row, y, release=True):
         """Hold the grip of `step_row`, move the pointer to `y` on the screen in a few steps, and (by default) let go: with the mouse, as a person does."""
@@ -1162,9 +755,7 @@ class WindowTest(unittest.TestCase):
     def test_each_row_offers_none_and_the_three_entries(self):
         row = self.window.step_rows[0]
 
-        self.assertEqual([row.entry.itemText(index) for index in range(row.entry.count())], ["none", "Alt+/", "Alt+.", "Alt+,"])
-
-    # ----- what is kept
+        self.assertEqual([row.entry.itemText(index) for index in range(row.entry.count())], ["none", "Opt+/", "Opt+.", "Opt+,"])
 
     def test_what_is_typed_and_saved_is_there_in_the_next_window(self):
         window = self.window
@@ -1214,6 +805,127 @@ class WindowTest(unittest.TestCase):
                          [("1", 2, "00:10"), ("2", 1, "00:05"), ("3", 1, "00:00"), ("4", 1, "00:20")])
         self.assertEqual(window.press_delays_field.text(), "0.4, 0.6")
 
+    def test_a_state_file_with_nonsense_in_it_starts_as_a_first_run(self):
+        with open(self.state_file, "w") as file:
+            json.dump({"version": 1, "keys": {"steps": [{"key": 9}], "step": 99, "positions": "no"}, "click": {"time": "x"}}, file)
+
+        window = self.make_window()
+
+        self.assertEqual([step_row.values() for step_row in window.step_rows], [("1", None, "00:00"), ("2", None, "00:00")])
+        self.assertEqual(window.time_field.text(), "00:00:10")
+        self.assertEqual(window.shortcut_positions, [None, None, None])
+
+    # ----- the runs, driven through the system of the Mac with its calls recorded
+
+    def right_arrow(self):
+        return qt_app.parse_key(qt_app.DEFAULT_THEN)  # the code of the other key of every step (parse_key gives codes)
+
+    def run_keys(self, seconds, rows=None):
+        window = self.window
+
+        window.press_delays_field.setText("0.2")
+        window.then_delays_field.setText("0.3")
+        window.set_rows(rows or self.ROWS)
+
+        window.shortcut_positions = [SPOT, (250, 200), ENTRY_SPOT]
+        window.keys_button.click()
+        self.pump(seconds)
+
+    def test_escape_leaves_the_saving_of_a_position_with_nothing_saved(self):
+        window = self.window
+
+        window.open_spot(1)
+        window.spot_popover.pick.click()
+        self.pump(0.2)
+
+        self.assertTrue(window.capturing)
+
+        self.escape["down"] = True
+        self.pump(0.2)
+        self.escape["down"] = False
+        self.pointer.update(x=float(SPOT[0]), y=float(SPOT[1]), down=True)  # a click after it is nobody's
+        self.pump(0.2)
+
+        self.assertFalse(window.capturing)
+        self.assertEqual(window.shortcut_positions, [None, None, None])
+
+    def test_the_first_clicks_then_the_timer_then_cancel(self):
+        window = self.window
+
+        window.position = SPOT
+        window.first_clicks_field.setText("2")
+        window.time_field.setText("1")
+        window.refresh_start()
+        window.start_button.click()
+        self.pump(3.2)  # clicks at 0 and .5 (first clicks), then at 1.5 and 2.5 (the timer counts on from the last one)
+
+        self.assertEqual(window.start_button.text(), "Cancel (ESC)")
+        self.assertFalse(window.time_field.isEnabled())
+        self.assertEqual([click[:2] for click in self.clicked], [SPOT] * 4)
+
+        gaps = [later - earlier for earlier, later in zip(self.click_times, self.click_times[1:])]
+
+        self.assertAlmostEqual(gaps[0], 0.5, delta=0.2)
+        self.assertAlmostEqual(gaps[1], 1.0, delta=0.2)
+        self.assertAlmostEqual(gaps[2], 1.0, delta=0.2)
+
+        window.start_button.click()
+        self.pump(1.5)
+
+        self.assertEqual(len(self.clicked), 4)  # none after Cancel
+        self.assertEqual(window.start_button.text(), "Start click")
+        self.assertTrue(window.time_field.isEnabled())
+
+    def test_escape_stops_the_clicks_and_the_window_shows_it(self):
+        window = self.window
+
+        window.position = SPOT
+        window.time_field.setText("1")
+        window.refresh_start()
+        window.start_button.click()
+        self.pump(0.8)
+
+        self.escape["down"] = True
+        self.pump(0.5)
+        self.escape["down"] = False
+
+        self.assertIsNone(window.cancel)
+        self.assertEqual(window.start_button.text(), "Start click")
+
+    def test_the_keys_run_the_steps_and_the_list_moves_on_by_itself(self):
+        window = self.window
+
+        self.run_keys(4.0)  # the engine's own delay of 1 s, then "1" and the right arrow; step 1 is left 2 s after the first look, and step 2 presses "2"
+
+        self.assertEqual(self.pressed[:2], [KEY_CODES["1"], self.right_arrow()])
+        self.assertIn((*ENTRY_SPOT, 1, 0), self.clicked)  # the entry of step 1, Opt+, : a second after it began, with no modifier on the click
+        self.assertIn(KEY_CODES["2"], self.pressed)  # Opt+/ went on to step 2 at about 3 s from Start
+        self.assertEqual(window.keys_button.text(), "Cancel (ESC)")
+        self.assertFalse(window.step_rows[0].key.isEnabled())  # the list is not edited while it runs
+        self.assertFalse(window.add_button.isEnabled())
+
+        window.keys_button.click()
+
+        self.assertEqual(window.keys_button.text(), "Start keys")
+        self.assertTrue(window.step_rows[0].key.isEnabled())
+        self.assertTrue(window.add_button.isEnabled())
+
+    def test_refresh_while_the_keys_run_goes_back_to_the_first_step(self):
+        window = self.window
+
+        self.run_keys(4.2, rows=self.ROWS)  # step 2 is under way by now: its key, 2, is what is pressed
+
+        self.assertIn(KEY_CODES["2"], self.pressed)
+
+        before = len(self.pressed)
+
+        window.refresh_button.click()
+        self.pump(1.5)
+
+        self.assertEqual(self.pressed[before:][:1], [KEY_CODES["1"]])  # the round begins again with the key of the first step
+
+        window.keys_button.click()
+
     def test_the_other_key_of_an_old_settings_file_is_not_read_and_the_right_arrow_is_pressed(self):
         with open(self.state_file, "w") as file:
             json.dump({"version": 1, "keys": {"then": "tab", "then_delays": "0.3"}}, file)
@@ -1225,82 +937,58 @@ class WindowTest(unittest.TestCase):
         self.window.keys_button.click()
         self.pump(1.8)
 
-        self.assertEqual([key for key, _alt in self.new("key")][:2], ["1", "Right"])  # not Tab
+        self.assertEqual(self.pressed[:2], [KEY_CODES["1"], self.right_arrow()])  # not Tab
 
         self.window.keys_button.click()
 
-    def test_a_state_file_with_nonsense_in_it_starts_as_a_first_run(self):
-        with open(self.state_file, "w") as file:
-            json.dump({"version": 1, "keys": {"steps": [{"key": 9}], "step": 99, "positions": "no"}, "click": {"time": "x"}}, file)
+    # ----- the systems the app runs on
 
-        window = self.make_window()
+    def test_a_system_the_app_does_not_run_on_is_refused_with_a_message_and_check_fails(self):
+        with mock.patch.object(qt_app, "MAC", False), mock.patch.object(qt_app, "WINDOWS", False):
+            with self.assertRaises(qt_app.InputUnavailable) as raised:
+                qt_app.input_mode()
 
-        self.assertEqual([step_row.values() for step_row in window.step_rows], [("1", None, "00:00"), ("2", None, "00:00")])
-        self.assertEqual(window.time_field.text(), "00:00:10")
-        self.assertEqual(window.shortcut_positions, [None, None, None])
+            self.assertIn("macOS and Windows", str(raised.exception))
 
-@unittest.skipUnless(AVAILABLE and uinput_tests.can_use_uinput() and os.getuid() == 0, "needs a privileged container: /dev/uinput and root")
-class WaylandWindowTest(unittest.TestCase):
-    """The window in the Wayland mode with the real virtual devices of the kernel: what it clicks is read off the device."""
+            with self.assertRaises(qt_app.InputUnavailable):
+                qt_app.make_system("x11", None, None)
 
-    @classmethod
-    def setUpClass(cls):
-        cls.folder = tempfile.mkdtemp()
-        cls.name = x_server()
+            with self.assertRaises(qt_app.InputUnavailable):
+                qt_app.make_sounds("x11")
 
-        os.environ["DISPLAY"] = cls.name
-        cls.app = QApplication.instance() or QApplication([])
+            output = io.StringIO()
 
-        import qt_app
+            with contextlib.redirect_stdout(output):
+                self.assertEqual(qt_app.run_check(), 1)
 
-        cls.module = qt_app
+            self.assertIn("macOS and Windows", output.getvalue())
 
-    @classmethod
-    def tearDownClass(cls):
-        shutil.rmtree(cls.folder, ignore_errors=True)
+    def test_only_a_mac_and_windows_have_a_mode(self):
+        with mock.patch.object(qt_app, "MAC", False), mock.patch.object(qt_app, "WINDOWS", True):
+            self.assertEqual(qt_app.input_mode(), "win32")
 
-    def test_a_click_run_clicks_the_spot_on_the_desktop_through_the_virtual_mouse(self):
-        os.environ["AUTO_GPLX_STATE"] = os.path.join(self.folder, "state.json")
+        with mock.patch.object(qt_app, "MAC", True), mock.patch.object(qt_app, "WINDOWS", False):
+            self.assertEqual(qt_app.input_mode(), "mac")
 
-        window = self.module.Window(None, mode="uinput")
+    def test_the_window_in_the_mode_of_windows_has_no_accessibility_notice_and_no_camera_box(self):
+        import windows_system
 
-        try:
-            self.assertIsNone(window.problem)
+        with mock.patch.object(windows_system, "WindowsSystem", lambda sounds=None, show_step=None: mock.MagicMock()):  # the real one is Windows only
+            window = qt_app.Window(None, mode="win32")
 
-            uinput_tests.make_nodes(self.folder)
+        self.windows.append(window)
+        window.show()
+        self.pump(0.2)
 
-            reader = uinput_tests.Reader(uinput_tests.node_of(self.folder, "Auto GPLX virtual pointer"))
+        self.assertTrue(qt_app.permitted("win32", prompt=True))  # only a Mac asks for a permission
+        self.assertIsNone(window.problem)
+        self.assertFalse(window.note.isVisible())
+        self.assertFalse(window.camera_check.isVisible())  # the Camera is the Mac's
+        self.assertFalse(window.keys_camera_check.isVisible())
 
-            try:
-                window.show()
-                window.save_picked(640, 400)  # the middle of the 1280 by 800 screen
-
-                self.assertEqual(window.position, (640, 400))
-
-                window.first_clicks_field.setText("1")
-                window.time_field.setText("1")
-                window.refresh_start()
-                window.start_button.click()
-
-                end = time.monotonic() + 1.0
-
-                while time.monotonic() < end:
-                    self.app.processEvents()
-                    time.sleep(0.01)
-
-                window.start_button.click()
-
-                events = reader.events()
-                x, y = [value for kind, code, value in events if kind == uinput_tests.uinput.EV_ABS][:2]
-
-                self.assertEqual(x, uinput_tests.uinput.to_absolute(640, 0, 1280))
-                self.assertEqual(y, uinput_tests.uinput.to_absolute(400, 0, 800))
-                self.assertIn((uinput_tests.uinput.EV_KEY, uinput_tests.uinput.BTN_LEFT, 1), events)
-                self.assertIn((uinput_tests.uinput.EV_KEY, uinput_tests.uinput.BTN_LEFT, 0), events)
-            finally:
-                reader.close()
-        finally:
-            window.close()
+    def test_the_names_of_the_shortcuts_are_option_on_a_mac_and_alt_on_windows(self):
+        self.assertEqual(qt_app.SHORTCUT_NAMES, ["Opt+/", "Opt+.", "Opt+,"])  # this is a Mac; the names are made once, from the system the module is loaded on
+        self.assertEqual(["Alt+" + name[4:] for name in qt_app.SHORTCUT_NAMES], ["Alt+/", "Alt+.", "Alt+,"])
 
 
 if __name__ == "__main__":

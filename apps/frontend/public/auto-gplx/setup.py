@@ -8,7 +8,7 @@ setup(
         "py2app": {
             "includes": ["objc", "AppKit", "Foundation", "Quartz", "ApplicationServices", "app_state", "click_timing", "engine", "key_sequence", "mac_system"],
             "packages": ["PySide6", "shiboken6"],
-            "excludes": ["linux_system", "uinput_system", "windows_system", "Xlib", "tkinter"],
+            "excludes": ["windows_system", "tkinter"],
             "iconfile": "AutoGPLX.icns",  # made by make_icns.py before the build
             "plist": {
                 "CFBundleName": "Auto GPLX",

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# AUTO GPLX — builds the Auto GPLX app on this Mac and installs it in ~/Applications. (The window is Qt, the same as on Windows and Linux.)
+# AUTO GPLX — builds the Auto GPLX app on this Mac and installs it in ~/Applications. (The window is Qt, the same as on Windows.)
 #
 #   curl -fsSL https://hub-william.site/auto-gplx.sh | bash -s -- --url=https://hub-william.site
 #
@@ -82,7 +82,7 @@ prune_qt() {
   done < <(find "$1/Contents/Resources" -maxdepth 4 -type d -name PySide6 -print0 2>/dev/null)
 }
 
-[ "$(uname -s)" = "Darwin" ] || fail "$APP_NAME only runs on macOS here. On Linux: curl -fsSL $SITE_URL/auto-gplx-linux.sh | bash -s -- --url=$SITE_URL"
+[ "$(uname -s)" = "Darwin" ] || fail "$APP_NAME only runs on macOS here. On Windows: & ([scriptblock]::Create((irm $SITE_URL/auto-gplx-windows.ps1))) -Url $SITE_URL"
 command -v curl >/dev/null 2>&1 || fail "$APP_NAME needs curl."
 xcode-select -p >/dev/null 2>&1 || fail "Install the Xcode Command Line Tools first (run: xcode-select --install), then run this again."
 "$PYTHON" -c 'import sys; sys.exit(sys.version_info < (3, 9))' >/dev/null 2>&1 || fail "$APP_NAME needs Python 3.9 or newer; $PYTHON is not."

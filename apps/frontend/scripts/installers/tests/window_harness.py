@@ -1,0 +1,144 @@
+"""What the tests of the window of Auto GPLX share: the window on a Mac, drawn off screen, with the calls of macOS (keys, clicks, keys held, the
+permission, the camera) replaced by stand-ins that write down what they were asked, so nothing is pressed or clicked and no sound is made.
+They need a Mac with PyObjC and PySide6, and are skipped anywhere else.
+"""
+
+from pathlib import Path
+import os
+import sys
+import tempfile
+import time
+import unittest
+from unittest import mock
+
+SOURCE = Path(__file__).resolve().parents[3] / "public" / "auto-gplx"
+
+sys.path.insert(0, str(SOURCE))
+
+try:
+    if sys.platform != "darwin":
+        raise ImportError("not a Mac")
+
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")  # only here: another test in the same run may need a screen of its own
+
+    from PySide6.QtWidgets import QApplication
+
+    import mac_system
+    import qt_app
+    from key_sequence import SHORTCUTS
+
+    AVAILABLE = True
+except ImportError:
+    AVAILABLE = False
+
+
+class FakeSounds:
+    def __init__(self):
+        self.heard = []
+
+    def ping(self):
+        self.heard.append("click")
+
+    def camera(self):
+        self.heard.append("camera")
+
+    def say(self, words):
+        self.heard.append(("say", words))
+
+    def stop(self):
+        self.heard.append("stop")
+
+
+@unittest.skipUnless(AVAILABLE, "needs a Mac with PyObjC and PySide6")
+class MacWindowCase(unittest.TestCase):
+    """A window of Auto GPLX on a Mac (drawn off screen) whose calls of macOS are recorded, for a test to drive and look at."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+        cls.folder = tempfile.mkdtemp()
+
+    def setUp(self):
+        self.state_file = os.path.join(self.folder, "state-%s.json" % self._testMethodName)
+        os.environ["AUTO_GPLX_STATE"] = self.state_file
+
+        self.allowed = True  # what macOS says of Accessibility; a test turns it off
+        self.escape = {"down": False}  # whether Esc is held; a test presses it
+        self.asked = []  # the times the window asked with a prompt
+        self.pressed = []
+        self.clicked = []
+        self.click_times = []  # when each click of `clicked` was made, on the clock of time.monotonic
+        self.pointer = {"x": 0.0, "y": 0.0, "down": False}
+        self.camera = {"on": False}
+        self.hidden = []
+        self.awake = []
+        self.windows = []
+
+        def trusted(prompt=False):
+            if prompt:
+                self.asked.append(True)
+
+            return self.allowed
+
+        patches = [
+            mock.patch.object(mac_system, "AXIsProcessTrusted", side_effect=lambda: self.allowed),
+            mock.patch.object(mac_system, "AXIsProcessTrustedWithOptions", side_effect=lambda _options: (self.asked.append(True), self.allowed)[1]),
+            mock.patch.object(mac_system, "press_key", side_effect=lambda code, gap=0: self.pressed.append(code)),
+            mock.patch.object(mac_system, "force_click", side_effect=lambda x, y, count=1, gap=0.02, flags=None: (self.clicked.append((x, y, count, flags)), self.click_times.append(time.monotonic()))),
+            mock.patch.object(mac_system, "escape_pressed", side_effect=lambda: self.escape["down"]),
+            mock.patch.object(mac_system, "cursor_position", side_effect=lambda: (self.pointer["x"], self.pointer["y"])),
+            mock.patch.object(mac_system, "left_button_down", side_effect=lambda: self.pointer["down"]),
+            mock.patch.object(mac_system, "shortcuts_down", side_effect=lambda: [False] * len(SHORTCUTS)),
+            mock.patch.object(mac_system, "option_down", side_effect=lambda: False),
+            mock.patch.object(mac_system, "camera_in_use", side_effect=lambda: self.camera["on"]),
+            mock.patch.object(mac_system.MacSystem, "hide_app", side_effect=lambda: self.hidden.append("hide")),
+            mock.patch.object(mac_system.MacSystem, "show_app", side_effect=lambda: self.hidden.append("show")),
+            mock.patch.object(mac_system.MacSystem, "keep_awake", side_effect=lambda reason: self.awake.append(("keep", reason))),
+            mock.patch.object(mac_system.MacSystem, "let_sleep", side_effect=lambda: self.awake.append("let")),
+        ]
+
+        for patch in patches:
+            patch.start()
+            self.addCleanup(patch.stop)
+
+        self.sounds = FakeSounds()
+        self.window = self.make_window()
+
+    def tearDown(self):
+        for window in self.windows:
+            if window.cancel is not None:
+                window.cancel.set()
+
+            window.camera_timer.stop()
+            window.permission_timer.stop()
+            window.hide()
+
+        self.pump(0.2)
+
+    def make_window(self):
+        window = qt_app.Window(self.sounds)
+
+        window.move(50, 50)
+        window.show()
+        self.windows.append(window)
+        self.pump(0.1)
+
+        return window
+
+    def pump(self, seconds):
+        end = time.monotonic() + seconds
+
+        while time.monotonic() < end:
+            self.app.processEvents()
+            time.sleep(0.01)
+
+    def wait_for(self, condition, seconds=6):
+        end = time.monotonic() + seconds
+
+        while time.monotonic() < end:
+            self.pump(0.02)
+
+            if condition():
+                return True
+
+        return False

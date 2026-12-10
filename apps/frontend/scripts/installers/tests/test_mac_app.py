@@ -1,151 +1,29 @@
-"""Tests for the window of Auto GPLX (qt_app.py) on a Mac: the real window and the real engine over mac_system.py.
-
-The window is drawn off screen, and the calls of macOS (keys, clicks, keys held, the permission, the camera) are replaced by stand-ins that write
-down what they were asked, so nothing is pressed or clicked and no sound is made. They need a Mac with PyObjC and PySide6, and are skipped anywhere
-else (Ubuntu runs the same window in test_qt_app.py).
+"""Tests for the window of Auto GPLX (qt_app.py) on a Mac that are about the Mac: its permission, its camera, its sounds, how it steps aside and the
+settings of the old Mac app. The window is drawn off screen over the system of mac_system.py with the calls of macOS recorded (see window_harness.py), so
+nothing is pressed or clicked. They need a Mac with PyObjC and PySide6, and are skipped anywhere else.
 """
 
 from pathlib import Path
 import contextlib
 import io
 import json
-import os
 import sys
-import tempfile
 import threading
-import time
 import unittest
-from unittest import mock
 
-SOURCE = Path(__file__).resolve().parents[3] / "public" / "auto-gplx"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-sys.path.insert(0, str(SOURCE))
+from window_harness import AVAILABLE, MacWindowCase  # noqa: E402
 
-try:
-    if sys.platform != "darwin":
-        raise ImportError("not a Mac")
-
-    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")  # only here: other systems' tests in the same run need their own screen
-
-    from PySide6.QtWidgets import QApplication
-
+if AVAILABLE:
     import app_state
-    import mac_system
+    import mac_system  # noqa: F401
     import qt_app
-    from key_sequence import KEY_CODES, SHORTCUTS
-
-    AVAILABLE = True
-except ImportError:
-    AVAILABLE = False
-
-
-class FakeSounds:
-    def __init__(self):
-        self.heard = []
-
-    def ping(self):
-        self.heard.append("click")
-
-    def camera(self):
-        self.heard.append("camera")
-
-    def say(self, words):
-        self.heard.append(("say", words))
-
-    def stop(self):
-        self.heard.append("stop")
+    from key_sequence import KEY_CODES
 
 
 @unittest.skipUnless(AVAILABLE, "needs a Mac with PyObjC and PySide6")
-class MacWindowTest(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.app = QApplication.instance() or QApplication([])
-        cls.folder = tempfile.mkdtemp()
-
-    def setUp(self):
-        self.state_file = os.path.join(self.folder, "state-%s.json" % self._testMethodName)
-        os.environ["AUTO_GPLX_STATE"] = self.state_file
-
-        self.allowed = True  # what macOS says of Accessibility; a test turns it off
-        self.asked = []  # the times the window asked with a prompt
-        self.pressed = []
-        self.clicked = []
-        self.pointer = {"x": 0.0, "y": 0.0, "down": False}
-        self.camera = {"on": False}
-        self.hidden = []
-        self.awake = []
-        self.windows = []
-
-        def trusted(prompt=False):
-            if prompt:
-                self.asked.append(True)
-
-            return self.allowed
-
-        patches = [
-            mock.patch.object(mac_system, "AXIsProcessTrusted", side_effect=lambda: self.allowed),
-            mock.patch.object(mac_system, "AXIsProcessTrustedWithOptions", side_effect=lambda _options: (self.asked.append(True), self.allowed)[1]),
-            mock.patch.object(mac_system, "press_key", side_effect=lambda code, gap=0: self.pressed.append(code)),
-            mock.patch.object(mac_system, "force_click", side_effect=lambda x, y, count=1, gap=0.02, flags=None: self.clicked.append((x, y, count, flags))),
-            mock.patch.object(mac_system, "escape_pressed", side_effect=lambda: False),
-            mock.patch.object(mac_system, "cursor_position", side_effect=lambda: (self.pointer["x"], self.pointer["y"])),
-            mock.patch.object(mac_system, "left_button_down", side_effect=lambda: self.pointer["down"]),
-            mock.patch.object(mac_system, "shortcuts_down", side_effect=lambda: [False] * len(SHORTCUTS)),
-            mock.patch.object(mac_system, "option_down", side_effect=lambda: False),
-            mock.patch.object(mac_system, "camera_in_use", side_effect=lambda: self.camera["on"]),
-            mock.patch.object(mac_system.MacSystem, "hide_app", side_effect=lambda: self.hidden.append("hide")),
-            mock.patch.object(mac_system.MacSystem, "show_app", side_effect=lambda: self.hidden.append("show")),
-            mock.patch.object(mac_system.MacSystem, "keep_awake", side_effect=lambda reason: self.awake.append(("keep", reason))),
-            mock.patch.object(mac_system.MacSystem, "let_sleep", side_effect=lambda: self.awake.append("let")),
-        ]
-
-        for patch in patches:
-            patch.start()
-            self.addCleanup(patch.stop)
-
-        self.sounds = FakeSounds()
-        self.window = self.make_window()
-
-    def tearDown(self):
-        for window in self.windows:
-            if window.cancel is not None:
-                window.cancel.set()
-
-            window.camera_timer.stop()
-            window.permission_timer.stop()
-            window.hide()
-
-        self.pump(0.2)
-
-    def make_window(self):
-        window = qt_app.Window(self.sounds)
-
-        window.move(50, 50)
-        window.show()
-        self.windows.append(window)
-        self.pump(0.1)
-
-        return window
-
-    def pump(self, seconds):
-        end = time.monotonic() + seconds
-
-        while time.monotonic() < end:
-            self.app.processEvents()
-            time.sleep(0.01)
-
-    def wait_for(self, condition, seconds=6):
-        end = time.monotonic() + seconds
-
-        while time.monotonic() < end:
-            self.pump(0.02)
-
-            if condition():
-                return True
-
-        return False
-
+class MacWindowTest(MacWindowCase):
     # ----- the system
 
     def test_a_mac_is_a_mac_and_its_shortcuts_are_option_not_alt(self):
@@ -154,7 +32,6 @@ class MacWindowTest(unittest.TestCase):
         self.assertEqual(qt_app.SHORTCUT_NAMES, ["Opt+/", "Opt+.", "Opt+,"])
         self.assertEqual([self.window.step_rows[0].entry.itemText(index) for index in range(4)], ["none", "Opt+/", "Opt+.", "Opt+,"])
         self.assertIsInstance(self.window.system, mac_system.MacSystem)
-        self.assertIsNone(qt_app.session_notice("mac"))
 
     def test_the_sounds_of_a_mac_are_those_of_mac_system(self):
         self.assertIsInstance(qt_app.make_sounds("mac"), mac_system.Sounds)

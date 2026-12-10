@@ -1,22 +1,19 @@
-"""Auto GPLX: the window (Qt), the same on macOS, Windows and Linux, over the same engine, parsers and saved state.
+"""Auto GPLX: the window (Qt), the same on macOS and Windows, over the same engine, parsers and saved state.
 
 What differs by system is the `system` the engine is given (what sends the keys and clicks and reads the keys held):
   macOS                 mac_system.py       Quartz events, and the Accessibility permission
   Windows               windows_system.py   SendInput and GetAsyncKeyState
-  Linux, Xorg session   linux_system.py     the X server (XTEST)
-  Linux, Wayland        uinput_system.py    a virtual keyboard and mouse; the spot of a click is chosen on a clear layer over the screen
 Only the one that is used is imported. `auto-gplx --check` tells whether this machine lets it. The shortcuts are Option with / . or ,
-on a Mac and Alt with them elsewhere.
+on a Mac and Alt with them on Windows. (Linux, on X11 and on Wayland, was written and taken out of the first version: see the history.)
 """
 import json
-import os
 import sys
 import threading
 import time
 import traceback
 
 from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QPointF, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QGuiApplication, QIcon, QPainter, QPainterPath, QPalette, QPixmap
+from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPalette, QPixmap
 from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton,
     QStyle, QTabWidget, QVBoxLayout, QWidget,
@@ -99,26 +96,14 @@ def row(*widgets, spacing=8):
 
 
 def input_mode():
-    """"mac", "win32", "x11" or "uinput": how the keys and clicks are sent on this machine."""
+    """"mac" or "win32": how the keys and clicks are sent on this machine. Raises InputUnavailable on any other system."""
     if MAC:
         return "mac"
 
     if WINDOWS:
         return "win32"
 
-    from linux_system import input_mode as linux_input_mode
-
-    return linux_input_mode()
-
-
-def session_notice(mode):
-    """What the person should know about the session, or None."""
-    if mode in ("mac", "win32"):
-        return None
-
-    from linux_system import session_warning
-
-    return session_warning(mode=mode)
+    raise InputUnavailable("Auto GPLX runs on macOS and Windows")
 
 
 def make_sounds(mode):
@@ -127,7 +112,7 @@ def make_sounds(mode):
     elif mode == "win32":
         from windows_system import Sounds
     else:
-        from linux_system import Sounds
+        raise InputUnavailable("Auto GPLX runs on macOS and Windows")
 
     return Sounds()
 
@@ -149,7 +134,7 @@ def accessibility_text():
     return ACCESSIBILITY_TEXT
 
 
-def make_system(mode, desktop, sounds, show_step):
+def make_system(mode, sounds, show_step):
     """The system of the engine for `mode`. Raises InputUnavailable, with what to do, when this machine does not let it."""
     if mode == "mac":
         from mac_system import MacSystem
@@ -161,14 +146,7 @@ def make_system(mode, desktop, sounds, show_step):
 
         return WindowsSystem(sounds=sounds, show_step=show_step)
 
-    if mode == "uinput":
-        from uinput_system import InputSystem
-
-        return InputSystem(desktop, sounds=sounds, show_step=show_step)
-
-    from linux_system import X11System
-
-    return X11System(sounds=sounds, show_step=show_step)
+    raise InputUnavailable("Auto GPLX runs on macOS and Windows")
 
 
 DOCK_MARGIN = 100 / 1024  # macOS draws an icon in 824 of every 1024 pixels of its square (the icons of VS Code, Discord, Slack, Chrome... all measure 80.2%)
@@ -254,8 +232,8 @@ def light_palette():
 
 
 def apply_theme(app):
-    """The look of the window on every system: the Fusion style, light. (What the desktop prefers is not asked: a Mac set to dark, a Windows
-    set to dark and a Linux with a dark theme all get the same window.)"""
+    """The look of the window on every system: the Fusion style, light. (What the desktop prefers is not asked: a Mac and a Windows set to dark
+    get the same window.)"""
     app.setStyle("Fusion")
 
     hints = app.styleHints()
@@ -266,42 +244,14 @@ def apply_theme(app):
     app.setPalette(light_palette())
 
 
-class PickOverlay(QWidget):
-    """A clear layer over one screen: the first click on it is the spot to save, and Esc or the right button gives it up."""
-
-    picked = Signal(int, int)  # where, on the whole desktop
-    cancelled = Signal()
-
-    def __init__(self, screen):
-        super().__init__(None, Qt.Window | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
-
-        self.setAttribute(Qt.WA_TranslucentBackground)
-        self.setCursor(Qt.CrossCursor)
-        self.setGeometry(screen.geometry())
-
-    def paintEvent(self, event):
-        painter = QPainter(self)
-
-        painter.fillRect(self.rect(), QColor(0, 0, 0, 70))
-        painter.setPen(QColor(255, 255, 255))
-        painter.drawText(self.rect(), Qt.AlignCenter, "Click where it should click   ·   Esc to cancel")
-
-    def mousePressEvent(self, event):
-        if event.button() == Qt.LeftButton:
-            point = event.globalPosition().toPoint()
-
-            self.picked.emit(point.x(), point.y())
-        else:
-            self.cancelled.emit()
-
-    def keyPressEvent(self, event):
-        if event.key() == Qt.Key_Escape:
-            self.cancelled.emit()
-
-
 def run_check():
     """`auto-gplx --check`: what this machine lets the app do, in lines a person can read and send."""
-    mode = input_mode()
+    try:
+        mode = input_mode()
+    except InputUnavailable as error:
+        print(f"NOT supported: {error}")
+
+        return 1
 
     if mode == "mac":
         from mac_system import check as mac_check
@@ -309,22 +259,12 @@ def run_check():
         print("system: macOS; keys and clicks are sent as Quartz events")
 
         lines = mac_check()
-    elif mode == "win32":
+    else:
         from windows_system import check as windows_check
 
         print("system: Windows; keys and clicks are sent by SendInput")
 
         lines = windows_check()
-    elif mode == "uinput":
-        from uinput_system import check as uinput_check
-
-        print(f"session: {os.environ.get('XDG_SESSION_TYPE') or 'unknown'}; keys and clicks are sent by a virtual keyboard and mouse (Wayland)")
-
-        lines = uinput_check()
-    else:
-        print(f"session: {os.environ.get('XDG_SESSION_TYPE') or 'unknown'}; keys and clicks are sent through the X server")
-
-        lines = [session_notice(mode) or "the X server: allowed"]
 
     for line in lines:
         print(line)
@@ -542,12 +482,9 @@ class Window(QWidget):
         self.sounds = sounds
         self.mode = mode or input_mode()
         self.problem = None  # why the keys and clicks cannot be sent here, in words for the person
-        self.desktop = (0, 0, 1, 1)  # the whole desktop in the pixels of the positions (kept here: the engine's thread reads it)
-        self.overlays = []
-        self.update_desktop()
 
         try:
-            self.system = make_system(self.mode, lambda: self.desktop, sounds, None)  # the list does not show the step under way
+            self.system = make_system(self.mode, sounds, None)  # the list does not show the step under way
         except InputUnavailable as error:
             self.problem = f"Cannot send keys and clicks: {error}."
             self.system = None
@@ -621,7 +558,7 @@ class Window(QWidget):
         layout.addWidget(self.title)
         layout.addSpacing(14)
 
-        warning = self.problem or session_notice(self.mode)
+        warning = self.problem
 
         self.note = QLabel(warning or "")  # there when there is something to say; a Mac's goes when Accessibility is allowed
 
@@ -1226,13 +1163,6 @@ class Window(QWidget):
         elif self.sounds is not None:
             self.sounds.stop()
 
-    def update_desktop(self):
-        """The whole desktop, in the pixels a position is in: Qt's own, which on Wayland are those of the screen's layout."""
-        box = QGuiApplication.primaryScreen().virtualGeometry() if QGuiApplication.primaryScreen() else None
-
-        if box is not None and box.width() > 0 and box.height() > 0:
-            self.desktop = (box.x(), box.y(), box.width(), box.height())
-
     def closeEvent(self, event):
         if self.cancel is not None:
             self.cancel.set()
@@ -1251,29 +1181,10 @@ class Window(QWidget):
         self.capture_target = shortcut
         self.capturing = True
 
-        if self.mode == "uinput":  # the pointer cannot be looked at from here: a clear layer over each screen takes the click
-            self.begin_overlay_capture()
-
-            return
-
         self.capture_seen_up = False
         self.capture_escape_was_down = self.system.escape_down()
         self.showMinimized()  # out of the way, so the spot to click is in view
         self.capture_timer.start(CAPTURE_POLL_MS)
-
-    def begin_overlay_capture(self):
-        self.update_desktop()
-
-        for screen in QGuiApplication.screens():
-            overlay = PickOverlay(screen)
-
-            overlay.picked.connect(self.save_picked)
-            overlay.cancelled.connect(self.end_capture)
-            self.overlays.append(overlay)
-            overlay.showFullScreen()
-
-        if self.overlays:
-            self.overlays[0].activateWindow()
 
     def save_picked(self, x, y):
         if self.capture_target is None:
@@ -1309,11 +1220,6 @@ class Window(QWidget):
         self.capturing = False
 
         self.capture_timer.stop()
-
-        for overlay in self.overlays:
-            overlay.close()
-
-        self.overlays = []
 
         self.open_window()
 
@@ -1373,7 +1279,6 @@ class Window(QWidget):
         clicks = self.click_group.checkedId() + 1
         first_clicks = parse_first_clicks(self.first_clicks_field.text())
 
-        self.update_desktop()
         self.set_inputs_enabled(False)
         self.cancel = cancel = threading.Event()
         self.keep_awake("Auto clicking")
@@ -1426,7 +1331,6 @@ class Window(QWidget):
         )  # it always starts at the first step, the one on top
         phases = Phases(steps)
 
-        self.update_desktop()
         self.set_inputs_enabled(False)
         self.refresh_requested.clear()
 

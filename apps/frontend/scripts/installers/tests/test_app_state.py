@@ -89,11 +89,9 @@ class FileTest(unittest.TestCase):
         home = os.path.expanduser("~")
 
         self.assertEqual(state.state_folder("darwin", {}), os.path.join(home, "Library/Application Support/Auto GPLX"))
-        self.assertEqual(state.state_folder("linux", {}), os.path.join(home, ".config/auto-gplx"))
-        self.assertEqual(state.state_folder("linux", {"XDG_CONFIG_HOME": "/data/config"}), "/data/config/auto-gplx")
-        self.assertEqual(state.state_folder("linux", {"XDG_CONFIG_HOME": ""}), os.path.join(home, ".config/auto-gplx"))  # empty is unset
         self.assertEqual(state.state_folder("win32", {"APPDATA": "C:\\Users\\x\\AppData\\Roaming"}), os.path.join("C:\\Users\\x\\AppData\\Roaming", "Auto GPLX"))
         self.assertEqual(state.state_folder("win32", {}), os.path.join(home, "AppData", "Roaming", "Auto GPLX"))
+        self.assertEqual(state.state_folder("freebsd", {}), os.path.join(home, ".auto-gplx"))  # a system the app does not run on yet: a folder of its own, no error
 
     def test_the_file_is_in_that_folder_unless_told_otherwise(self):
         with mock.patch.dict(os.environ, {}, clear=False):

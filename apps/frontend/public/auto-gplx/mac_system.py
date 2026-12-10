@@ -1,6 +1,6 @@
 """What Auto GPLX asks of macOS: the keys and clicks (Quartz events), the keys held, the Accessibility permission, the sounds and the camera.
 
-The window (qt_app.py) and the engine (engine.py) are the same as on Windows and Linux; this is the `system` they are given here.
+The window (qt_app.py) and the engine (engine.py) are the same as on Windows; this is the `system` they are given here.
 Keys and clicks are posted as events of the session, and macOS lets that happen only for an app that has the Accessibility permission
 (`trusted()`). Only this file talks to macOS, so the rest runs, and is tested, anywhere.
 """

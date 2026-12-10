@@ -75,6 +75,8 @@ class AutoGplxInstallerTest(unittest.TestCase):
 
         self.assertEqual(result.returncode, 1)
         self.assertIn("only runs on macOS", result.stderr)
+        self.assertIn("auto-gplx-windows.ps1", result.stderr)  # and where to go instead: the Windows installer
+        self.assertNotIn("linux", result.stderr.lower())
         self.assertFalse(self.home.exists())
 
     def test_missing_command_line_tools_are_explained(self):
@@ -104,7 +106,7 @@ class AutoGplxInstallerTest(unittest.TestCase):
         script = INSTALLER.read_text()
         downloaded = {name[:-3] for name in re.search(r"for file in ([^;]+); do", script).group(1).split() if name.endswith(".py")}
         shipped = {path.stem for path in (PUBLIC / "auto-gplx").glob("*.py")}
-        others = ("linux_system", "uinput_system", "windows_system")  # the ones for the other systems
+        others = ("windows_system",)  # the one for the other system
         pending = ["qt_app"]
         needed = set()
 
