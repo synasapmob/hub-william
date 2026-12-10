@@ -94,7 +94,7 @@ step "Downloading the source from $SITE_URL"
 rm -rf "$SOURCE_DIR"
 mkdir -p "$SOURCE_DIR"
 
-for file in qt_app.py mac_system.py app_state.py click_timing.py engine.py key_sequence.py setup.py requirements-mac.txt; do
+for file in qt_app.py mac_system.py make_icns.py app_state.py click_timing.py engine.py key_sequence.py setup.py requirements-mac.txt; do
   curl -fsSL "$SITE_URL/auto-gplx/$file" -o "$SOURCE_DIR/$file" || fail "Could not download $SITE_URL/auto-gplx/$file"
 done
 
@@ -105,6 +105,7 @@ run "$VENV_DIR/bin/python" -m pip install --quiet --upgrade pip
 run "$VENV_DIR/bin/python" -m pip install --quiet -r "$SOURCE_DIR/requirements-mac.txt" py2app
 
 step "Building $APP_NAME"
+(cd "$SOURCE_DIR" && run "$VENV_DIR/bin/python" make_icns.py AutoGPLX.icns)
 (cd "$SOURCE_DIR" && run "$VENV_DIR/bin/python" setup.py py2app)
 prune_qt "$BUILT_APP"
 run codesign --force --sign - "-r=designated => identifier \"$IDENTIFIER\"" "$BUILT_APP"

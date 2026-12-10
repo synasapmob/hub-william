@@ -47,7 +47,7 @@ TAB_CLICK, TAB_KEYBOARD = 0, 1
 WIDTH = 460
 DELAYS_FIELD_WIDTH = 150
 SHORTCUT_NAME_WIDTH, SPOT_CHIP_WIDTH, SPOT_ARROW_WIDTH, COORDINATE_WIDTH = 44, 196, 34, 72
-SPOT_WARNING_STYLE = "color: #f59e0b; font-size: 11px;"
+SPOT_WARNING_STYLE = "color: #b45309; font-size: 11px;"
 SECTION_STYLE = "font-weight: bold;"
 MARGIN_TOP, MARGIN_SIDE, MARGIN_BOTTOM = 28, 24, 22  # between the window and what is in it
 SECTION_GAP = 18  # between the sections of a tab (Steps, Click spots, Delays)
@@ -61,7 +61,7 @@ PERMISSION_CHECK_MS = 500  # how often a Mac is asked whether Accessibility is a
 STATE_SAVE_MS = 2000  # how often the app looks whether what it keeps for the next run has changed
 STOP_CHECK_MS = 100  # how often it looks whether the Esc watcher stopped the run
 CAPTURE_POLL_MS = 10
-CANCEL_STYLE = "QPushButton { background-color: #d93a2f; color: white; } QPushButton:disabled { background-color: #4a4a4a; color: #8a8a8a; }"
+CANCEL_STYLE = "QPushButton { background-color: #d93a2f; color: white; } QPushButton:disabled { background-color: #b9b9b9; }"
 SHORTCUT_NAMES = [name if MAC else name.replace("Opt+", "Alt+") for name, _key, _next in SHORTCUTS]  # the Mac's Option is Alt elsewhere
 
 
@@ -171,8 +171,15 @@ def make_system(mode, desktop, sounds, show_step):
     return X11System(sounds=sounds, show_step=show_step)
 
 
-def app_icon(size):
-    """The icon of the app: a pointer on a blue square with round corners, drawn here (there is no picture file to ship)."""
+DOCK_MARGIN = 100 / 1024  # macOS draws an icon in 824 of every 1024 pixels of its square (the icons of VS Code, Discord, Slack, Chrome... all measure 80.2%)
+
+
+def app_icon(size, margin=0.0):
+    """The icon of the app: a pointer on a blue square with round corners, drawn here (there is no picture file to ship).
+
+    `margin`: the share of the side left clear all round, with a soft shadow under the square. A Mac wants DOCK_MARGIN, or the icon is a
+    quarter bigger than the others in the Dock; in the window it fills its square (0).
+    """
     scale = 2  # drawn twice as large and told so, so it is sharp on a screen of twice the pixels
     pixmap = QPixmap(size * scale, size * scale)
 
@@ -183,18 +190,30 @@ def app_icon(size):
 
     painter.setRenderHint(QPainter.Antialiasing)
 
+    inset = size * margin
+    body = size - 2 * inset
+    radius = body * 0.2237
+
+    if margin:
+        for step in range(8):  # the shadow: the square a little lower and wider each time, a little fainter
+            grow = body * 0.004 * step
+            shadow = QPainterPath()
+
+            shadow.addRoundedRect(QRectF(inset - grow, inset + body * 0.012 - grow, body + 2 * grow, body + 2 * grow), radius + grow, radius + grow)
+            painter.fillPath(shadow, QColor(0, 0, 0, 14))
+
     square = QPainterPath()
 
-    square.addRoundedRect(QRectF(0, 0, size, size), size * 0.22, size * 0.22)
+    square.addRoundedRect(QRectF(inset, inset, body, body), radius, radius)
     painter.fillPath(square, QColor("#2f81f7"))
 
     pointer = QPainterPath()
     points = [(0.30, 0.17), (0.30, 0.79), (0.45, 0.65), (0.55, 0.85), (0.65, 0.80), (0.55, 0.61), (0.75, 0.61)]
 
-    pointer.moveTo(QPointF(points[0][0] * size, points[0][1] * size))
+    pointer.moveTo(QPointF(inset + points[0][0] * body, inset + points[0][1] * body))
 
     for x, y in points[1:]:
-        pointer.lineTo(QPointF(x * size, y * size))
+        pointer.lineTo(QPointF(inset + x * body, inset + y * body))
 
     pointer.closeSubpath()
     painter.fillPath(pointer, QColor("white"))
@@ -204,21 +223,22 @@ def app_icon(size):
 
 
 def app_icons():
+    """The icon of the window and, on a Mac, of the Dock."""
     icon = QIcon()
 
     for size in (16, 32, 64, 128, 256, 512):
-        icon.addPixmap(app_icon(size))
+        icon.addPixmap(app_icon(size, DOCK_MARGIN if MAC else 0.0))
 
     return icon
 
 
-def dark_palette():
-    """The colours of the window, the same on every system: dark."""
-    palette = QPalette()
+def light_palette():
+    """The colours of the window, the same on every system: light."""
+    palette = QPalette(QColor("#efefef"), QColor("#efefef"))  # from a button and a window colour, so the shades between them are worked out
     colours = {
-        QPalette.Window: "#2b2b2b", QPalette.WindowText: "#e8e8e8", QPalette.Base: "#1e1e1e", QPalette.AlternateBase: "#2b2b2b",
-        QPalette.ToolTipBase: "#3a3a3a", QPalette.ToolTipText: "#e8e8e8", QPalette.Text: "#e8e8e8", QPalette.Button: "#3a3a3a",
-        QPalette.ButtonText: "#e8e8e8", QPalette.BrightText: "#ff5555", QPalette.Link: "#5aa9ff", QPalette.Highlight: "#2f81f7",
+        QPalette.Window: "#efefef", QPalette.WindowText: "#1f1f1f", QPalette.Base: "#ffffff", QPalette.AlternateBase: "#f6f6f6",
+        QPalette.ToolTipBase: "#ffffdc", QPalette.ToolTipText: "#1f1f1f", QPalette.Text: "#1f1f1f", QPalette.Button: "#efefef",
+        QPalette.ButtonText: "#1f1f1f", QPalette.BrightText: "#ffffff", QPalette.Link: "#0b5fd6", QPalette.Highlight: "#2f81f7",
         QPalette.HighlightedText: "#ffffff", QPalette.PlaceholderText: "#8a8a8a",
     }
 
@@ -226,24 +246,24 @@ def dark_palette():
         palette.setColor(role, QColor(colour))
 
     for role in (QPalette.WindowText, QPalette.Text, QPalette.ButtonText):
-        palette.setColor(QPalette.Disabled, role, QColor("#7a7a7a"))
+        palette.setColor(QPalette.Disabled, role, QColor("#9a9a9a"))
 
-    palette.setColor(QPalette.Disabled, QPalette.Button, QColor("#333333"))
+    palette.setColor(QPalette.Disabled, QPalette.Button, QColor("#e4e4e4"))
 
     return palette
 
 
 def apply_theme(app):
-    """The look of the window on every system: the Fusion style, dark. (What the desktop prefers is not asked: the window is the same
-    on a Mac, on Windows and on Linux.)"""
+    """The look of the window on every system: the Fusion style, light. (What the desktop prefers is not asked: a Mac set to dark, a Windows
+    set to dark and a Linux with a dark theme all get the same window.)"""
     app.setStyle("Fusion")
 
     hints = app.styleHints()
 
     if hasattr(hints, "setColorScheme"):  # Qt 6.8 and newer: the title bar and the controls follow
-        hints.setColorScheme(Qt.ColorScheme.Dark)
+        hints.setColorScheme(Qt.ColorScheme.Light)
 
-    app.setPalette(dark_palette())
+    app.setPalette(light_palette())
 
 
 class PickOverlay(QWidget):

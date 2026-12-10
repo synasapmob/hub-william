@@ -140,6 +140,16 @@ class AutoGplxInstallerTest(unittest.TestCase):
         for kept in ("QtCore", "QtGui", "QtWidgets", "QtDBus"):  # QtGui loads QtDBus: without it the window does not open
             self.assertIn(kept, script)
 
+    def test_the_icon_of_the_app_is_made_before_the_build_and_the_build_uses_it(self):
+        script = INSTALLER.read_text()
+        setup = (PUBLIC / "auto-gplx" / "setup.py").read_text()
+        made = re.search(r"make_icns\.py (\S+\.icns)", script)
+
+        self.assertIsNotNone(made)
+        self.assertIn("make_icns.py", re.search(r"for file in ([^;]+); do", script).group(1))  # it is downloaded
+        self.assertIn(f'"iconfile": "{made.group(1)}"', setup)  # and what it makes is what the build takes
+        self.assertLess(script.index("make_icns.py AutoGPLX.icns"), script.index("setup.py py2app"))
+
     def test_published_setup_builds_the_app_the_installer_installs(self):
         script = INSTALLER.read_text()
         setup = (PUBLIC / "auto-gplx" / "setup.py").read_text()

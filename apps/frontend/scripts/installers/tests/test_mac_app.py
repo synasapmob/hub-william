@@ -476,7 +476,7 @@ class MacWindowTest(unittest.TestCase):
 
     # ----- the look
 
-    def test_the_window_is_dark_fusion_on_a_mac_too(self):
+    def test_the_window_is_light_fusion_on_a_mac_too(self):
         app = self.app
         style, palette = app.style().objectName(), app.palette()
 
@@ -486,7 +486,7 @@ class MacWindowTest(unittest.TestCase):
         qt_app.apply_theme(app)
 
         self.assertEqual(app.style().objectName(), "fusion")
-        self.assertLess(app.palette().color(qt_app.QPalette.Window).lightness(), 70)
+        self.assertGreater(app.palette().color(qt_app.QPalette.Window).lightness(), 220)
 
 
 if __name__ == "__main__":

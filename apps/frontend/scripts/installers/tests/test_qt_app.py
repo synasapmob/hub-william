@@ -824,6 +824,13 @@ class WindowTest(unittest.TestCase):
 
         self.assertEqual(window.height(), click_height)  # and back to the height of the short one
 
+    def opaque_share(self, pixmap):
+        """How much of the width of the picture the part that is not see-through takes, and how far from the left it begins (both as shares)."""
+        image = pixmap.toImage()
+        columns = [x for x in range(image.width()) if any(image.pixelColor(x, y).alpha() > 200 for y in range(0, image.height(), 4))]
+
+        return (columns[-1] - columns[0] + 1) / image.width(), columns[0] / image.width()
+
     def test_the_icon_is_drawn_in_every_size_it_is_asked_for(self):
         icon = self.module.app_icons()
 
@@ -835,6 +842,22 @@ class WindowTest(unittest.TestCase):
         self.assertEqual(pixmap.deviceIndependentSize().width(), 56)
         self.assertEqual(pixmap.toImage().pixelColor(pixmap.width() // 2, 4).alpha(), 255)  # the square is there...
         self.assertEqual(pixmap.toImage().pixelColor(0, 0).alpha(), 0)  # ...and its corners are round
+
+    def test_in_the_window_the_icon_fills_its_square_and_in_the_dock_it_is_the_size_of_the_others(self):
+        full, full_start = self.opaque_share(self.module.app_icon(128))
+        dock, dock_start = self.opaque_share(self.module.app_icon(128, self.module.DOCK_MARGIN))
+
+        self.assertGreater(full, 0.99)
+        self.assertAlmostEqual(dock, 0.80, delta=0.01)  # 824 of 1024 pixels, as the icons of VS Code, Discord, Slack and Chrome measure (80.2%)
+        self.assertAlmostEqual(dock_start, 0.098, delta=0.01)  # with the same margin on both sides
+
+    def test_the_icon_of_the_dock_is_the_one_with_the_margin_only_on_a_mac(self):
+        for mac in (True, False):
+            with mock.patch.object(self.module, "MAC", mac):
+                icon = self.module.app_icons()
+                share, _start = self.opaque_share(icon.pixmap(256, 256))
+
+            self.assertAlmostEqual(share, 0.80 if mac else 1.0, delta=0.02)
 
     def test_the_click_box_has_the_icon_of_a_speaker_like_count_and_camera(self):
         self.assertFalse(self.window.click_check.icon().isNull())
@@ -1074,7 +1097,7 @@ class WindowTest(unittest.TestCase):
 
         window.set_inputs_enabled(True)
 
-    def test_the_theme_is_fusion_and_dark_on_every_system(self):
+    def test_the_theme_is_fusion_and_light_on_every_system(self):
         app = self.app
         style, palette = app.style().objectName(), app.palette()
 
@@ -1084,9 +1107,35 @@ class WindowTest(unittest.TestCase):
         self.module.apply_theme(app)
 
         self.assertEqual(app.style().objectName(), "fusion")
-        self.assertLess(app.palette().color(self.module.QPalette.Window).lightness(), 70)
-        self.assertGreater(app.palette().color(self.module.QPalette.WindowText).lightness(), 180)
-        self.assertLess(app.palette().color(self.module.QPalette.Base).lightness(), app.palette().color(self.module.QPalette.WindowText).lightness())
+        self.assertGreater(app.palette().color(self.module.QPalette.Window).lightness(), 220)
+        self.assertLess(app.palette().color(self.module.QPalette.WindowText).lightness(), 70)
+        self.assertGreater(app.palette().color(self.module.QPalette.Base).lightness(), app.palette().color(self.module.QPalette.Window).lightness() - 1)
+
+    def test_the_theme_tells_qt_the_scheme_is_light_whatever_the_desktop_says(self):
+        calls = []
+
+        class Hints:
+            def setColorScheme(self, scheme):
+                calls.append(("scheme", scheme))
+
+        class Application:
+            def setStyle(self, name):
+                calls.append(("style", name))
+
+            def styleHints(self):
+                return Hints()
+
+            def setPalette(self, palette):
+                calls.append(("palette", palette.color(self.module.QPalette.Window).lightness()))
+
+        Application.module = self.module
+
+        self.module.apply_theme(Application())
+
+        self.assertEqual([call[0] for call in calls], ["style", "scheme", "palette"])  # the style first, then the scheme, then the colours over it
+        self.assertEqual(calls[0][1], "Fusion")
+        self.assertEqual(calls[1][1], self.module.Qt.ColorScheme.Light)
+        self.assertGreater(calls[2][1], 220)
 
     def test_the_columns_of_the_list_have_no_titles_over_them_and_the_tooltips_say_what_each_is(self):
         from PySide6.QtWidgets import QLabel
