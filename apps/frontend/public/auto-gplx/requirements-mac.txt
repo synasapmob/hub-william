@@ -1,3 +1,4 @@
+PySide6-Essentials>=6.6
 pyobjc-framework-Quartz
 pyobjc-framework-ApplicationServices
 pyobjc-framework-Cocoa
