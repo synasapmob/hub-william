@@ -37,7 +37,7 @@ from Quartz import (
     kCGMouseEventClickState,
 )
 
-from key_sequence import KEY_CODES, SHORTCUTS
+from key_sequence import KEY_CODES, SHORTCUT_KEY_CODES
 
 ESCAPE_KEY = 53  # kVK_Escape
 KEY_GAP = 0.02  # between a key going down and coming up
@@ -75,23 +75,29 @@ def escape_pressed():
     return bool(CGEventSourceKeyState(kCGEventSourceStateCombinedSessionState, ESCAPE_KEY))
 
 
-def option_down():
-    return bool(CGEventSourceFlagsState(kCGEventSourceStateCombinedSessionState) & kCGEventFlagMaskAlternate)
+MODIFIER_MASKS = (
+    ("ctrl", kCGEventFlagMaskControl), ("alt", kCGEventFlagMaskAlternate), ("shift", kCGEventFlagMaskShift), ("cmd", kCGEventFlagMaskCommand),
+)  # alt is Option and cmd is Command
 
 
-def option_only():
-    """True while Option is held and no other modifier is, so a Command+Option or Shift+Option combination, which other
-    apps use for their own things, is not taken for a shortcut."""
-    others = kCGEventFlagMaskShift | kCGEventFlagMaskControl | kCGEventFlagMaskCommand | kCGEventFlagMaskAlternate
+def modifiers_held():
+    """The modifier keys held now, as a set of names of key_sequence.MODIFIERS (caps lock and fn are not counted)."""
+    flags = CGEventSourceFlagsState(kCGEventSourceStateCombinedSessionState)
 
-    return (CGEventSourceFlagsState(kCGEventSourceStateCombinedSessionState) & others) == kCGEventFlagMaskAlternate
+    return frozenset(name for name, mask in MODIFIER_MASKS if flags & mask)
 
 
-def shortcuts_down():
-    """For each of SHORTCUTS, whether it is held now: its key together with Option, and no other modifier."""
-    held = option_only()
+def modifier_down():
+    """Whether any modifier key is held."""
+    return bool(modifiers_held())
 
-    return [held and bool(CGEventSourceKeyState(kCGEventSourceStateCombinedSessionState, key)) for _name, key, _next in SHORTCUTS]
+
+def shortcuts_down(bindings):
+    """For each of `bindings`, whether it is held now: its key together with exactly its modifiers. (A Command+Option or a Shift+Option that other
+    apps use for their own things is not taken for Option alone.)"""
+    held = modifiers_held()
+
+    return [held == binding.mods and bool(CGEventSourceKeyState(kCGEventSourceStateCombinedSessionState, SHORTCUT_KEY_CODES[binding.key])) for binding in bindings]
 
 
 def force_click(x, y, count=1, gap=0.02, flags=None):
@@ -248,15 +254,15 @@ class MacSystem:
 
     @staticmethod
     def click(x, y, count=1, gap=0.02):
-        force_click(x, y, count, gap, flags=0)  # no flag: a click made while Option is still down would be an Option-click
+        force_click(x, y, count, gap, flags=0)  # no flag: a click made while a modifier is still down would be a modified click
 
     @staticmethod
-    def shortcuts_down():
-        return shortcuts_down()
+    def shortcuts_down(bindings):
+        return shortcuts_down(bindings)
 
     @staticmethod
     def modifier_down():
-        return option_down()
+        return modifier_down()
 
     @staticmethod
     def pointer():

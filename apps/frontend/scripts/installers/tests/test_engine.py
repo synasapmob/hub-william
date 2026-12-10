@@ -23,6 +23,7 @@ class FakeSystem:
     """A system with a clock of its own: waiting moves the clock, and nothing really sleeps."""
 
     def __init__(self, stop_at, held=(), modifier=(), refresh_at=None, refresh=None):
+        self.asked_about = []  # the bindings each look at the shortcuts was told of
         self.time = 0.0
         self.stop_at = stop_at
         self.held = held  # [(shortcut index, from, to)]: a shortcut held by hand
@@ -62,7 +63,9 @@ class FakeSystem:
     def click(self, x, y):
         self.note("click", (x, y))
 
-    def shortcuts_down(self):
+    def shortcuts_down(self, bindings):
+        self.asked_about.append(list(bindings))
+
         return [any(i == index and start <= self.time < end for index, start, end in self.held) for i in range(3)]
 
     def modifier_down(self):
@@ -90,17 +93,21 @@ def steps_for(timers, entries=None):
 
 
 def run(stop_at, number=1, press=(0.3,), then=(0.6,), timers=(0, 0, 0, 0), positions=(A, B, C), count=False,
-        say_every=(1,), spoken=None, start_delay=0.0, entries=None, **options):
-    """Run the loop until `stop_at` seconds. Returns (what the system saw, the Press number at the end)."""
+        say_every=(1,), spoken=None, start_delay=0.0, entries=None, bindings=None, seen=None, **options):
+    """Run the loop until `stop_at` seconds. Returns (what the system saw, the Press number at the end). `seen`: a list that is given
+    what the system was asked about the shortcuts."""
     refresh = threading.Event()
     system = FakeSystem(stop_at, refresh=refresh, **options)
     steps = steps_for(timers, entries)
     cycle = keys.KeyCycle(steps, list(press), keys.KEY_CODES["right"], list(then), number - 1)
     spoken = spoken or keys.SpokenCount(say_every)
     the_engine = engine.KeysEngine(system, cycle, list(positions), keys.Phases(steps), spoken, refresh,
-                                   lambda: count, start_delay)
+                                   lambda: count, start_delay, bindings)
 
     the_engine.run(threading.Event())
+
+    if seen is not None:
+        seen.extend(system.asked_about)
 
     return system.log, cycle.index + 1
 
@@ -155,6 +162,22 @@ class KeyLoopTest(unittest.TestCase):
 
 
 class ShortcutTest(unittest.TestCase):
+    def test_the_system_is_asked_about_the_shortcuts_the_engine_was_given_at_every_look(self):
+        mine = [keys.Binding(frozenset({"ctrl", "shift"}), "k"), keys.Binding(frozenset({"alt"}), "j"), keys.Binding(frozenset({"cmd"}), "9")]
+        seen = []
+
+        run(0.5, bindings=mine, seen=seen)
+
+        self.assertGreater(len(seen), 3)  # at the start and on every look after it
+        self.assertTrue(all(asked == mine for asked in seen))
+
+    def test_with_none_given_the_shortcuts_are_the_three_of_a_first_run(self):
+        seen = []
+
+        run(0.3, seen=seen)
+
+        self.assertTrue(all(asked == list(keys.DEFAULT_BINDINGS) for asked in seen))
+
     def test_opt_slash_by_hand_clicks_its_spot_and_goes_to_the_next_number_and_begins_the_round_again(self):
         log, number = run(3.0, held=[(0, 1.0, 1.05)])
 

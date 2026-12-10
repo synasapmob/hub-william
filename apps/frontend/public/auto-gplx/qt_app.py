@@ -16,7 +16,7 @@ from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPalette, QPixmap
 from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton,
-    QStyle, QTabWidget, QVBoxLayout, QWidget,
+    QStyle, QTabWidget, QToolTip, QVBoxLayout, QWidget,
 )
 
 from app_state import as_bool, as_int, as_position, as_text, load_state, state_path, write_state
@@ -27,8 +27,9 @@ from click_timing import (
 from engine import InputUnavailable, KeysEngine
 from key_sequence import (
     DEFAULT_PRESS_DELAYS, DEFAULT_ROWS, DEFAULT_THEN, DEFAULT_THEN_DELAYS, DEFAULT_TIMER, ENTRY_CHOICES, ENTRY_DELAY, MAX_STEPS, SAY_EVERY,
-    SHORTCUT_ABOUT, SHORTCUT_ROLES, SHORTCUTS, KeyCycle, Phases, SpokenCount, Step, missing_spots, parse_clock, parse_delays, parse_key, rows_from_state,
-    spot_text, spot_users, state_from_rows, warning_text,
+    DEFAULT_BINDINGS, MODIFIER_LABELS, MODIFIERS, SHORTCUT_ABOUT, SHORTCUT_KEY_NAMES, SHORTCUT_ROLES, SHORTCUTS, Binding, KeyCycle, Phases, SpokenCount, Step, binding_error,
+    bindings_from_state, missing_spots, parse_clock, parse_delays, parse_key, position_text, rows_from_state, spot_users, state_from_bindings,
+    state_from_rows, warning_text,
 )
 
 WINDOWS = sys.platform == "win32"
@@ -43,7 +44,7 @@ SAVE_TEXT = "Save position"
 TAB_CLICK, TAB_KEYBOARD = 0, 1
 WIDTH = 460
 DELAYS_FIELD_WIDTH = 150
-SHORTCUT_NAME_WIDTH, SPOT_CHIP_WIDTH, SPOT_ARROW_WIDTH, COORDINATE_WIDTH = 44, 236, 34, 72
+ROLE_WIDTH, KEYS_WIDTH, WHERE_WIDTH, SPOT_ARROW_WIDTH, COORDINATE_WIDTH = 88, 104, 128, 32, 72  # the boxes of a row of Clicks, each apart: what it does, its keys, where, the menu
 SPOT_WARNING_STYLE = "color: #b45309; font-size: 11px;"
 SECTION_STYLE = "font-weight: bold;"
 MARGIN_TOP, MARGIN_SIDE, MARGIN_BOTTOM = 28, 24, 22  # between the window and what is in it
@@ -60,7 +61,9 @@ STATE_SAVE_MS = 2000  # how often the app looks whether what it keeps for the ne
 STOP_CHECK_MS = 100  # how often it looks whether the Esc watcher stopped the run
 CAPTURE_POLL_MS = 10
 CANCEL_STYLE = "QPushButton { background-color: #d93a2f; color: white; } QPushButton:disabled { background-color: #b9b9b9; }"
-SHORTCUT_NAMES = [name if MAC else name.replace("Opt+", "Alt+") for name, _key, _next in SHORTCUTS]  # the Mac's Option is Alt elsewhere
+SHORTCUT_NAMES = [binding.text(MAC) for binding in DEFAULT_BINDINGS]  # the keys of the three on a first run: Opt+/ on a Mac, Alt+/ on Windows
+BOX_STYLE = "QLabel { background: palette(base); border: 1px solid palette(mid); border-radius: 3px; padding: 0 10px; }"  # a box that says something and does nothing
+RECORDING_STYLE = "QPushButton { color: #2f81f7; }"  # the box of a shortcut while it waits for the keys
 
 
 def caption(text, width=None):
@@ -273,6 +276,137 @@ def run_check():
     return 0 if not any("NOT" in line for line in lines) else 1
 
 
+def key_of_event(event):
+    """The name, in SHORTCUT_KEY_CODES, of the key a key event is from, by its place on the keyboard (so Option with the key of "/", which types
+    a different sign, is "/"), or None when no shortcut may use it."""
+    if MAC:
+        return SHORTCUT_KEY_NAMES.get(event.nativeVirtualKey())
+
+    if WINDOWS:
+        from windows_system import SHORTCUT_SCANCODE_NAMES
+
+        return SHORTCUT_SCANCODE_NAMES.get(event.nativeScanCode())
+
+    return None
+
+
+def modifiers_of(qt_modifiers):
+    """The modifier keys of a key event as a frozenset of names of key_sequence.MODIFIERS. (Qt calls the Command key of a Mac Control, and its
+    Control key Meta.)"""
+    pairs = (
+        (Qt.AltModifier, "alt"), (Qt.ShiftModifier, "shift"),
+        (Qt.ControlModifier, "cmd" if MAC else "ctrl"), (Qt.MetaModifier, "ctrl" if MAC else "cmd"),
+    )
+
+    return frozenset(name for flag, name in pairs if qt_modifiers & flag)
+
+
+MODIFIER_KEYS = (Qt.Key_Shift, Qt.Key_Control, Qt.Key_Alt, Qt.Key_Meta, Qt.Key_AltGr, Qt.Key_CapsLock)
+
+
+def modifier_of_key(key):
+    """The name of key_sequence.MODIFIERS that a modifier key is, or None."""
+    return {
+        Qt.Key_Alt: "alt", Qt.Key_Shift: "shift", Qt.Key_Control: "cmd" if MAC else "ctrl", Qt.Key_Meta: "ctrl" if MAC else "cmd",
+    }.get(key)
+
+
+class ShortcutBox(QPushButton):
+    """The box that says the keys of a shortcut (Opt+/). Pressed, it waits for the keys the person wants, modifiers and a key, and takes them;
+    Esc, a second press or a click elsewhere leaves it as it was."""
+
+    recorded = Signal(object)  # the keys that were pressed: a Binding (the window says whether they will do)
+
+    def __init__(self):
+        super().__init__()
+
+        self.recording = False
+        self.keys = ""  # what it says when it is not waiting
+        self.setFixedWidth(KEYS_WIDTH)
+        self.setFocusPolicy(Qt.StrongFocus)
+        self.clicked.connect(self.begin)
+
+    def show_keys(self, text, tooltip):
+        self.keys = text
+
+        self.setToolTip(tooltip)
+
+        if not self.recording:
+            self.setText(text)
+
+    def begin(self):
+        if self.recording:  # a second press gives it up
+            return self.finish()
+
+        self.recording = True
+
+        self.setText("Press keys...")
+        self.setStyleSheet(RECORDING_STYLE)
+        self.setFocus()
+        self.grabKeyboard()  # the keys go to this box, whatever they would do elsewhere
+
+    def finish(self):
+        if not self.recording:
+            return
+
+        self.recording = False
+
+        self.releaseKeyboard()
+        self.setStyleSheet("")
+        self.setText(self.keys)
+
+    def refuse(self, message):
+        """The keys will not do: say why, and go on waiting for others."""
+        self.setText("Press keys...")
+        QToolTip.showText(self.mapToGlobal(QPoint(0, self.height())), message, self)
+
+    def preview(self, modifiers):
+        labels = MODIFIER_LABELS[MAC]
+        held = [labels[name] for name in MODIFIERS if name in modifiers]
+
+        self.setText("+".join(held) + "+..." if held else "Press keys...")
+
+    def event(self, event):
+        if self.recording and event.type() == QEvent.ShortcutOverride:  # the shortcuts of the app (Cmd+Q...) are keys to take, not to obey
+            event.accept()
+
+            return True
+
+        return super().event(event)
+
+    def keyPressEvent(self, event):
+        if not self.recording:
+            return super().keyPressEvent(event)
+
+        key = event.key()
+        mods = modifiers_of(event.modifiers())
+
+        if key == Qt.Key_Escape:
+            self.finish()
+        elif key in MODIFIER_KEYS:
+            self.preview(mods | {modifier_of_key(key)} - {None})  # this key is held now, whether the event says so or not
+        elif key_of_event(event) is None:
+            self.refuse("That key cannot be a shortcut")
+        else:
+            self.recorded.emit(Binding(mods, key_of_event(event)))
+
+    def keyReleaseEvent(self, event):
+        if self.recording and event.key() in MODIFIER_KEYS:
+            self.preview(modifiers_of(event.modifiers()) - {modifier_of_key(event.key())})  # and this one is not, whether the event says so or not
+        else:
+            super().keyReleaseEvent(event)
+
+    def focusOutEvent(self, event):
+        self.finish()
+        super().focusOutEvent(event)
+
+    def changeEvent(self, event):
+        if event.type() == QEvent.EnabledChange and not self.isEnabled():
+            self.finish()
+
+        super().changeEvent(event)
+
+
 class SpotPopover(QFrame):
     """The little panel that opens under the chip of a spot: where the spot is (X and Y, which can be typed), Pick on screen, Clear, and who
     uses it. It closes by itself when the person clicks outside it or presses Esc."""
@@ -400,7 +534,7 @@ class StepRow(QWidget):
     dragged = Signal(object, int)  # the grip moves: this row, and where the pointer is, up and down, on the screen
     dropped = Signal(object)  # the grip was let go: this row
 
-    def __init__(self, key, entry, clock):
+    def __init__(self, key, entry, clock, names=None):
         super().__init__()
 
         self.key = field(key, STEP_KEY_WIDTH)
@@ -409,9 +543,8 @@ class StepRow(QWidget):
         self.entry.addItems(["none"] + [SHORTCUT_ROLES[index] for index in ENTRY_CHOICES if index is not None])  # by what each does, not by its keys
         self.entry.setFixedWidth(STEP_ENTRY_WIDTH)
         self.entry.setCurrentIndex(ENTRY_CHOICES.index(entry) if entry in ENTRY_CHOICES else 0)
-        self.entry.setToolTip(f"What it does {ENTRY_DELAY:g} s after this step begins ({', '.join(f'{SHORTCUT_ROLES[index]}: {SHORTCUT_NAMES[index]}' for index in ENTRY_CHOICES if index is not None)})")
         self.time = field(clock, STEP_TIME_WIDTH)
-        self.time.setToolTip(f"How long this step lasts. When it is up, {SHORTCUT_ROLES[0]} runs ({SHORTCUT_NAMES[0]}) and the next step begins; 00:00 keeps it until you press {SHORTCUT_NAMES[0]}")
+        self.set_names(names or SHORTCUT_NAMES)
         self.remove = QPushButton("x")
         self.remove.setFixedWidth(STEP_REMOVE_WIDTH)
         self.remove.setToolTip("Remove this step")
@@ -435,6 +568,15 @@ class StepRow(QWidget):
             box.addWidget(widget)
 
         box.addStretch(1)
+
+    def set_names(self, names):
+        """The tooltips say which keys each thing is, as they are now: the person can change them."""
+        self.entry.setToolTip(
+            f"What it does {ENTRY_DELAY:g} s after this step begins ({', '.join(f'{SHORTCUT_ROLES[index]}: {names[index]}' for index in ENTRY_CHOICES if index is not None)})"
+        )
+        self.time.setToolTip(
+            f"How long this step lasts. When it is up, {SHORTCUT_ROLES[0]} runs ({names[0]}) and the next step begins; 00:00 keeps it until you press {names[0]}"
+        )
 
     def values(self):
         """(key, entry, time): the key and the time as typed, the entry as an index of SHORTCUTS or None."""
@@ -495,6 +637,7 @@ class Window(QWidget):
 
         self.position = None  # where the clicks of the Click tab go
         self.shortcut_positions = [None] * len(SHORTCUTS)  # where each shortcut clicks
+        self.shortcut_bindings = list(DEFAULT_BINDINGS)  # the keys of each: the person may change them
         self.capturing = False
         self.capture_target = None  # the shortcut whose position is being saved; None for the spot of the clicks
         self.capture_seen_up = False
@@ -649,11 +792,13 @@ class Window(QWidget):
         layout.addLayout(heading)
         layout.addLayout(self.steps_layout)
 
-        # Click spots: a box each with its role and where it is, and a box beside it with an arrow; either opens the popover
-        self.spot_chips = []
-        self.spot_arrows = []
+        # Clicks: a row for each shortcut, of boxes that are each apart: what it does, its keys (pressed, they take new ones), where it clicks, and the
+        # menu that opens the popover (the box of where does too)
+        self.role_boxes = []
+        self.shortcut_boxes = []
+        self.spot_chips = []  # the boxes of where
+        self.spot_arrows = []  # the menu boxes
         self.spot_warnings = []
-        self.spot_warning_rows = []
         self.spot_popover = SpotPopover(self)
         self.spot_popover.moved.connect(self.spot_moved)
         self.spot_popover.picking.connect(self.begin_capture)
@@ -661,48 +806,42 @@ class Window(QWidget):
         layout.addSpacing(SECTION_GAP)
         layout.addWidget(self.section("Clicks"))
 
-        for index, name in enumerate(SHORTCUT_NAMES):
+        spots = QGridLayout()
+
+        spots.setHorizontalSpacing(8)
+        spots.setVerticalSpacing(6)  # as far apart as the steps
+
+        for index, role in enumerate(SHORTCUT_ROLES):
+            role_box = QLabel(role)
+            shortcut_box = ShortcutBox()
             chip = QPushButton()
+            arrow = QPushButton("\u25be")
             warning = QLabel()
 
-            chip.setFixedWidth(SPOT_CHIP_WIDTH)
-            chip.setStyleSheet("text-align: left; padding: 4px 10px;")
-            chip.setToolTip(f"{name}: {SHORTCUT_ABOUT[index]}")
+            role_box.setStyleSheet(BOX_STYLE)
+            role_box.setFixedWidth(ROLE_WIDTH)
+            role_box.setFixedHeight(chip.sizeHint().height())
+            role_box.setToolTip(SHORTCUT_ABOUT[index])
+            shortcut_box.recorded.connect(lambda binding, index=index: self.shortcut_recorded(index, binding))
+            chip.setFixedWidth(WHERE_WIDTH)
             chip.clicked.connect(lambda _checked=False, index=index: self.open_spot(index))
-
-            arrow = QPushButton("\u25be")  # the box of the arrow, apart from the one of the text
-
             arrow.setFixedWidth(SPOT_ARROW_WIDTH)
-            arrow.setToolTip(f"{name}: where it clicks")
             arrow.clicked.connect(lambda _checked=False, index=index: self.open_spot(index))
             warning.setStyleSheet(SPOT_WARNING_STYLE)
+            warning.setVisible(False)  # there only when a step needs the spot and it is not set
+
+            for box in (role_box, shortcut_box, chip, arrow):
+                spots.addWidget(box, index * 2, (role_box, shortcut_box, chip, arrow).index(box))
+
+            spots.addWidget(warning, index * 2 + 1, 1, 1, 3)
+            self.role_boxes.append(role_box)
+            self.shortcut_boxes.append(shortcut_box)
             self.spot_chips.append(chip)
             self.spot_arrows.append(arrow)
             self.spot_warnings.append(warning)
 
-            label = QLabel(name)
-            blank = QLabel()
-            warning_row = QWidget()  # under the chip, and there only when a step needs the spot
-
-            label.setFixedWidth(SHORTCUT_NAME_WIDTH)
-            blank.setFixedWidth(SHORTCUT_NAME_WIDTH)
-
-            inside = QHBoxLayout(warning_row)
-
-            inside.setContentsMargins(0, 0, 0, 0)
-            inside.setSpacing(8)
-            inside.addWidget(blank)
-            inside.addWidget(warning)
-            inside.addStretch(1)
-            warning_row.setVisible(False)
-            self.spot_warning_rows.append(warning_row)
-
-            block = QVBoxLayout()
-
-            block.setSpacing(2)
-            block.addLayout(row(label, chip, arrow, spacing=8))
-            block.addWidget(warning_row)
-            layout.addLayout(block)
+        spots.setColumnStretch(4, 1)
+        layout.addLayout(spots)
 
         # Delays
         self.press_delays_field = field(DEFAULT_PRESS_DELAYS, DELAYS_FIELD_WIDTH)
@@ -773,17 +912,43 @@ class Window(QWidget):
 
     # ----- the spots
 
+    def shortcut_names(self):
+        """The keys of the three shortcuts as they are now, written for this system (Opt+/ on a Mac, Alt+/ on Windows)."""
+        return [binding.text(MAC) for binding in self.shortcut_bindings]
+
     def refresh_spots(self):
-        """The chip of each spot says its role and where it is; the warning beside it says when a step needs it and it is not set."""
+        """The row of each spot says what it does, its keys and where it is; the warning under it says when a step needs it and it is not set.
+        Everything that names the keys follows them, since the person can change them."""
         rows = [step_row.values() for step_row in self.step_rows]
         missing = dict(missing_spots(rows, self.shortcut_positions))
+        names = self.shortcut_names()
 
         for index, (chip, warning) in enumerate(zip(self.spot_chips, self.spot_warnings)):
-            chip.setText(spot_text(index, self.shortcut_positions[index]))
+            chip.setText(position_text(self.shortcut_positions[index]))
+            chip.setToolTip(f"{names[index]}: {SHORTCUT_ABOUT[index]}")
+            self.spot_arrows[index].setToolTip(f"{names[index]}: where it clicks")
+            self.shortcut_boxes[index].show_keys(names[index], f"{SHORTCUT_ROLES[index]}: click, then press the keys you want (Esc leaves it as it is)")
             warning.setText(warning_text(missing[index]) if index in missing else "")
-            self.spot_warning_rows[index].setVisible(index in missing)
+            warning.setVisible(index in missing)
+
+        for step_row in self.step_rows:
+            step_row.set_names(names)
 
         QTimer.singleShot(0, self.fit)  # a warning that comes or goes changes the height of the list
+
+    def shortcut_recorded(self, index, binding):
+        """The person pressed keys in the box of a shortcut: they are its keys now, unless they will not do (and then the box says why)."""
+        error = binding_error(binding, self.shortcut_bindings, index, MAC)
+
+        if error:
+            self.shortcut_boxes[index].refuse(error)
+
+            return
+
+        self.shortcut_bindings[index] = binding
+
+        self.shortcut_boxes[index].finish()
+        self.changed()
 
     def open_spot(self, index):
         if self.cancel is not None:
@@ -792,7 +957,7 @@ class Window(QWidget):
         rows = [step_row.values() for step_row in self.step_rows]
 
         self.spot_popover.open_for(
-            index, SHORTCUT_NAMES[index], SHORTCUT_ABOUT[index], self.shortcut_positions[index], spot_users(rows, index), self.spot_chips[index],
+            index, self.shortcut_names()[index], SHORTCUT_ABOUT[index], self.shortcut_positions[index], spot_users(rows, index), self.spot_chips[index],
         )
 
     def spot_moved(self, position):
@@ -826,7 +991,7 @@ class Window(QWidget):
         if values is None:
             values = (str(len(self.step_rows) + 1) if len(self.step_rows) < 9 else "a", None, DEFAULT_TIMER)
 
-        step_row = StepRow(*values)
+        step_row = StepRow(*values, self.shortcut_names())
 
         step_row.changed.connect(self.changed)
         step_row.removed.connect(self.remove_step)
@@ -972,7 +1137,7 @@ class Window(QWidget):
     def set_inputs_enabled(self, enabled):
         for control in (
             self.mode_control, self.time_field, *self.click_buttons, self.first_clicks_field, self.click_check, self.save_button,
-            *self.spot_chips, *self.spot_arrows, self.press_delays_field,
+            *self.spot_chips, *self.spot_arrows, *self.shortcut_boxes, self.press_delays_field,
             self.then_delays_field, self.count_check, self.tabs.tabBar(),
         ):
             control.setEnabled(enabled)
@@ -1001,6 +1166,7 @@ class Window(QWidget):
                 "press_delays": self.press_delays_field.text(),
                 "then_delays": self.then_delays_field.text(),
                 "positions": [listed(position) for position in self.shortcut_positions],
+                "shortcuts": state_from_bindings(self.shortcut_bindings),
                 "count": self.count_check.isChecked(),
             },
             "count": self.spoken.snapshot(),
@@ -1051,6 +1217,8 @@ class Window(QWidget):
         self.press_delays_field.setText(valid(keyboard.get("press_delays"), DEFAULT_PRESS_DELAYS, parse_delays))
         self.then_delays_field.setText(valid(keyboard.get("then_delays"), DEFAULT_THEN_DELAYS, parse_delays))
 
+        self.shortcut_bindings = bindings_from_state(keyboard.get("shortcuts"))  # (the file of an older version has none: the three of a first run)
+
         positions = keyboard.get("positions") if isinstance(keyboard.get("positions"), list) else []
 
         for index in range(len(SHORTCUTS)):
@@ -1062,6 +1230,7 @@ class Window(QWidget):
         rows = rows_from_state(keyboard)  # also reads a file of the first version, with its four numbers and times (its "then" key is no longer read)
 
         self.set_rows(rows)
+        self.refresh_spots()  # the names of the shortcuts are those that were kept
 
         self.count_check.setChecked(as_bool(keyboard.get("count"), False))
         self.count_on = self.count_check.isChecked()
@@ -1350,7 +1519,9 @@ class Window(QWidget):
         self.keys_button.setToolTip("")
         self.step_aside()  # the keys go to the app that comes to the front, not to this one
 
-        keys = KeysEngine(self.system, cycle, list(self.shortcut_positions), phases, self.spoken, self.refresh_requested, lambda: self.count_on)
+        keys = KeysEngine(
+            self.system, cycle, list(self.shortcut_positions), phases, self.spoken, self.refresh_requested, lambda: self.count_on, bindings=list(self.shortcut_bindings),
+        )
 
         threading.Thread(target=self.guarded, args=(cancel, keys.run, cancel), daemon=True).start()
         threading.Thread(target=self.watch_escape, args=(cancel,), daemon=True).start()

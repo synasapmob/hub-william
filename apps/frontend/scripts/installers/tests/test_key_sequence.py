@@ -810,6 +810,77 @@ class StateRowsTest(unittest.TestCase):
             keys.parse_step(key, "none" if entry is None else keys.SHORTCUTS[entry][0], clock)
 
 
+class BindingsTest(unittest.TestCase):
+    """The shortcuts as the person sets them: modifiers and a key, written for each system, checked, and kept in the settings."""
+
+    def test_the_three_of_a_first_run_are_option_with_slash_period_and_comma_as_the_old_names_and_codes_say(self):
+        self.assertEqual(len(keys.DEFAULT_BINDINGS), len(keys.SHORTCUTS))
+
+        for binding, (name, code, _next) in zip(keys.DEFAULT_BINDINGS, keys.SHORTCUTS):
+            self.assertEqual(binding.mods, frozenset({"alt"}))
+            self.assertEqual(binding.text(True), name)
+            self.assertEqual(keys.SHORTCUT_KEY_CODES[binding.key], code)
+
+    def test_a_shortcut_is_written_for_the_system_it_is_on(self):
+        binding = keys.Binding(frozenset({"alt"}), "/")
+
+        self.assertEqual((binding.text(True), binding.text(False)), ("Opt+/", "Alt+/"))
+        self.assertEqual(keys.Binding(frozenset({"cmd"}), "5").text(True), "Cmd+5")
+        self.assertEqual(keys.Binding(frozenset({"cmd"}), "5").text(False), "Win+5")
+
+    def test_the_modifiers_are_written_in_one_order_and_a_letter_is_a_capital(self):
+        for mods in ({"shift", "ctrl", "alt", "cmd"}, {"cmd", "alt", "shift", "ctrl"}):
+            self.assertEqual(keys.Binding(frozenset(mods), "k").text(True), "Ctrl+Opt+Shift+Cmd+K")
+
+        self.assertEqual(keys.Binding(frozenset({"alt", "shift"}), ";").text(True), "Opt+Shift+;")  # a sign is as it is
+
+    def test_the_keys_a_shortcut_may_use_are_distinct_and_have_a_code_each(self):
+        codes = list(keys.SHORTCUT_KEY_CODES.values())
+
+        self.assertEqual(len(codes), len(set(codes)))
+        self.assertEqual(len(keys.SHORTCUT_KEY_CODES), 26 + 10 + 11)  # letters, digits and eleven signs
+        self.assertTrue(all(name in keys.SHORTCUT_KEY_CODES for name in "abcxyz019/.,;'[]\\-=`"))
+        self.assertNotIn("space", keys.SHORTCUT_KEY_CODES)  # the keys the steps press by name are not here, but the letters and digits are in both
+        self.assertEqual(keys.SHORTCUT_KEY_CODES["a"], keys.KEY_CODES["a"])
+
+    def test_a_shortcut_needs_a_modifier_and_a_key_it_knows(self):
+        mine = list(keys.DEFAULT_BINDINGS)
+
+        self.assertIn("Hold Ctrl, Opt, Shift or Cmd", keys.binding_error(keys.Binding(frozenset(), "k"), mine, 0, True))
+        self.assertIn("Hold Ctrl, Alt, Shift or Win", keys.binding_error(keys.Binding(frozenset(), "k"), mine, 0, False))
+        self.assertEqual(keys.binding_error(keys.Binding(frozenset({"alt"}), "space"), mine, 0, True), "That key cannot be a shortcut")
+        self.assertIsNone(keys.binding_error(keys.Binding(frozenset({"ctrl", "shift"}), "k"), mine, 0, True))
+
+    def test_two_shortcuts_cannot_be_the_same_and_the_message_says_which(self):
+        mine = list(keys.DEFAULT_BINDINGS)
+
+        self.assertEqual(keys.binding_error(keys.Binding(frozenset({"alt"}), "."), mine, 0, True), "Opt+. is already do wrong")
+        self.assertEqual(keys.binding_error(keys.Binding(frozenset({"alt"}), ","), mine, 1, False), "Alt+, is already do all")
+        self.assertIsNone(keys.binding_error(keys.Binding(frozenset({"alt"}), "/"), mine, 0, True))  # its own is no clash
+        self.assertIsNone(keys.binding_error(keys.Binding(frozenset({"alt", "shift"}), "."), mine, 0, True))  # another modifier is another shortcut
+
+    def test_the_settings_keep_the_shortcuts_and_give_them_back(self):
+        mine = [keys.Binding(frozenset({"ctrl", "shift"}), "k"), keys.Binding(frozenset({"alt"}), "j"), keys.Binding(frozenset({"cmd", "alt"}), "9")]
+        kept = keys.state_from_bindings(mine)
+
+        self.assertEqual(kept[0], {"mods": ["ctrl", "shift"], "key": "k"})  # in the order they are written
+        self.assertEqual(keys.bindings_from_state(kept), mine)
+        self.assertEqual(keys.bindings_from_state(keys.state_from_bindings(keys.DEFAULT_BINDINGS)), list(keys.DEFAULT_BINDINGS))
+
+    def test_settings_that_make_no_sense_bring_back_the_three_of_a_first_run(self):
+        good = keys.state_from_bindings(keys.DEFAULT_BINDINGS)
+        defaults = list(keys.DEFAULT_BINDINGS)
+
+        for bad in (
+            None, "alt+/", [], good[:2], good + good[:1], [1, 2, 3], [{"mods": "alt", "key": "/"}] + good[1:], [{"mods": ["alt"], "key": 5}] + good[1:],
+            [{"mods": [], "key": "/"}] + good[1:],  # no modifier
+            [{"mods": ["alt"], "key": "space"}] + good[1:],  # a key that cannot be one
+            [{"mods": ["hyper"], "key": "/"}] + good[1:],  # a modifier nobody has
+            [good[0], good[0], good[2]],  # two the same
+        ):
+            self.assertEqual(keys.bindings_from_state(bad), defaults, bad)
+
+
 class SpotsTest(unittest.TestCase):
     ROWS = [("1", 1, "00:10"), ("2", 0, "00:20"), ("3", 1, "00:05"), ("4", None, "00:00")]
 
@@ -819,13 +890,13 @@ class SpotsTest(unittest.TestCase):
         self.assertIn("next step", keys.SHORTCUT_ABOUT[keys.ADVANCE])  # the one that moves on says so
         self.assertTrue(keys.SHORTCUTS[keys.ADVANCE][2])
 
-    def test_the_chip_says_the_role_and_where_the_spot_is(self):
-        self.assertEqual(keys.spot_text(0, (640, 360)), "next step - X=640, Y=360")
-        self.assertEqual(keys.spot_text(1, (0, 5)), "do wrong - X=0, Y=5")
-        self.assertEqual(keys.spot_text(2, None), "do all - X=0, Y=0")  # a spot that is not set still shows its numbers
+    def test_the_box_says_where_the_spot_is(self):
+        self.assertEqual(keys.position_text((640, 360)), "X=640, Y=360")
+        self.assertEqual(keys.position_text((0, 5)), "X=0, Y=5")
+        self.assertEqual(keys.position_text(None), "X=0, Y=0")  # a spot that is not set still shows its numbers
 
     def test_a_spot_on_another_screen_may_have_a_negative_coordinate(self):
-        self.assertEqual(keys.spot_text(1, (-1280, 200)), "do wrong - X=-1280, Y=200")
+        self.assertEqual(keys.position_text((-1280, 200)), "X=-1280, Y=200")
 
     def test_steps_are_named_in_words(self):
         self.assertEqual(keys.step_list([2]), "step 2")

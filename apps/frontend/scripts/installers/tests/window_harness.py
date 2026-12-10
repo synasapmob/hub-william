@@ -25,7 +25,6 @@ try:
 
     import mac_system
     import qt_app
-    from key_sequence import SHORTCUTS
 
     AVAILABLE = True
 except ImportError:
@@ -73,6 +72,7 @@ class MacWindowCase(unittest.TestCase):
         self.hidden = []
         self.awake = []
         self.windows = []
+        self.looked_at = []  # the shortcuts the engine asked about, each time it looked
 
         def trusted(prompt=False):
             if prompt:
@@ -88,8 +88,8 @@ class MacWindowCase(unittest.TestCase):
             mock.patch.object(mac_system, "escape_pressed", side_effect=lambda: self.escape["down"]),
             mock.patch.object(mac_system, "cursor_position", side_effect=lambda: (self.pointer["x"], self.pointer["y"])),
             mock.patch.object(mac_system, "left_button_down", side_effect=lambda: self.pointer["down"]),
-            mock.patch.object(mac_system, "shortcuts_down", side_effect=lambda: [False] * len(SHORTCUTS)),
-            mock.patch.object(mac_system, "option_down", side_effect=lambda: False),
+            mock.patch.object(mac_system, "shortcuts_down", side_effect=self.look_at_shortcuts),
+            mock.patch.object(mac_system, "modifier_down", side_effect=lambda: False),
             mock.patch.object(mac_system, "camera_in_use", side_effect=lambda: self.camera["on"]),
             mock.patch.object(mac_system.MacSystem, "hide_app", side_effect=lambda: self.hidden.append("hide")),
             mock.patch.object(mac_system.MacSystem, "show_app", side_effect=lambda: self.hidden.append("show")),
@@ -103,6 +103,11 @@ class MacWindowCase(unittest.TestCase):
 
         self.sounds = FakeSounds()
         self.window = self.make_window()
+
+    def look_at_shortcuts(self, bindings):
+        self.looked_at.append(list(bindings))
+
+        return [False] * len(bindings)
 
     def tearDown(self):
         for window in self.windows:

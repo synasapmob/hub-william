@@ -7,13 +7,14 @@ with a clock that is not real. `system` has these methods (all of them may be ca
     wait(cancel, seconds)    sleep up to `seconds`; True when `cancel` was set before that
     press_key(name)          press and release a key by its name ("1", "right", "space"...) in the app in front
     click(x, y)              click there, with no modifier key
-    shortcuts_down()         for each of SHORTCUTS, whether it is held now: its key with the modifier, and no other
-    modifier_down()          whether the modifier of the shortcuts (Option, Alt) is held
+    shortcuts_down(bindings) for each of `bindings` (the shortcuts as they are now: Binding of key_sequence), whether it is held now: its key
+                             with exactly its modifiers
+    modifier_down()          whether any modifier key (Ctrl, Option or Alt, Shift, Command or Windows) is held
     ping()                   the sound of a command that fired by itself
     say(words)               say the words aloud
     show_step(index)         the step under way changed (0 is the first of the list): show it
 """
-from key_sequence import KEY_NAMES, SHORTCUTS, fired, number_words
+from key_sequence import DEFAULT_BINDINGS, KEY_NAMES, SHORTCUTS, fired, number_words
 
 
 
@@ -23,7 +24,7 @@ class InputUnavailable(Exception):
 
 START_DELAY = 1.0  # seconds for the app that gets the keys to come to the front before the first one is pressed
 POLL = 0.01  # seconds between two looks for the shortcuts
-MODIFIER_WAIT = 0.6  # the most a click waits for the modifier to come up, so that it is not a modified click
+MODIFIER_WAIT = 0.6  # the most a click waits for the modifiers to come up, so that it is not a modified click
 
 
 class KeysEngine:
@@ -36,7 +37,7 @@ class KeysEngine:
     its time is up. That is told by a sound, and keys pressed by hand are not.
     """
 
-    def __init__(self, system, cycle, positions, phases, spoken, refresh, count_on, start_delay=START_DELAY):
+    def __init__(self, system, cycle, positions, phases, spoken, refresh, count_on, start_delay=START_DELAY, bindings=None):
         self.system = system
         self.cycle = cycle
         self.positions = positions  # one spot (x, y) or None for each of SHORTCUTS
@@ -45,6 +46,7 @@ class KeysEngine:
         self.refresh = refresh  # an Event: set when Refresh was pressed
         self.count_on = count_on  # a function: is the count to be said
         self.start_delay = start_delay
+        self.bindings = list(bindings or DEFAULT_BINDINGS)  # the keys of the shortcuts, as they were when the run began
 
     def run(self, cancel):
         system, cycle = self.system, self.cycle
@@ -52,7 +54,7 @@ class KeysEngine:
         if system.wait(cancel, self.start_delay):
             return
 
-        was_down = system.shortcuts_down()
+        was_down = system.shortcuts_down(self.bindings)
 
         while True:
             code, delay = cycle.upcoming()
@@ -63,7 +65,7 @@ class KeysEngine:
                 if system.wait(cancel, min(POLL, max(deadline - system.now(), 0))):
                     return
 
-                down = system.shortcuts_down()
+                down = system.shortcuts_down(self.bindings)
                 triggered = fired(down, was_down)
                 by_phase = self.phases.due(cycle.index, cycle.generation, system.now())
 
@@ -99,7 +101,7 @@ class KeysEngine:
                         system.say(number_words(count))
 
     def press_shortcut(self, index, cancel):
-        """Click the spot saved for a shortcut once the modifier is up (so it is no modified click).
+        """Click the spot saved for a shortcut once the modifiers are up (so it is no modified click).
 
         The shortcut that moves on then shows the next step. False when the run was cancelled while waiting.
         """

@@ -19,6 +19,7 @@ try:
         raise ImportError("not a Mac")
 
     import mac_system
+    import key_sequence as keys
     from key_sequence import KEY_CODES, SHORTCUTS
 
     AVAILABLE = True
@@ -141,6 +142,8 @@ class KeysAndClicksTest(unittest.TestCase):
 
 @unittest.skipUnless(AVAILABLE, "needs a Mac with PyObjC")
 class KeysHeldTest(unittest.TestCase):
+    MINE = None  # the shortcuts of the tests, made when the module has its keys
+
     def held(self, flags, keys=()):
         """The shortcuts held when the modifiers in `flags` and the keys (codes) in `keys` are down."""
         return mock.patch.multiple(
@@ -149,25 +152,55 @@ class KeysHeldTest(unittest.TestCase):
             CGEventSourceKeyState=lambda _state, key: key in keys,
         )
 
-    def test_option_with_a_shortcut_key_is_that_shortcut(self):
-        names = [name for name, _key, _next in SHORTCUTS]
+    def down(self, bindings=None):
+        return mac_system.MacSystem.shortcuts_down(list(bindings or keys.DEFAULT_BINDINGS))
 
+    def test_option_with_a_shortcut_key_is_that_shortcut(self):
         for index, (_name, key, _next) in enumerate(SHORTCUTS):
             with self.held(OPTION, [key]):
-                self.assertEqual(mac_system.MacSystem.shortcuts_down(), [position == index for position in range(len(names))])
+                self.assertEqual(self.down(), [position == index for position in range(len(SHORTCUTS))])
 
     def test_the_key_without_option_is_nothing(self):
         with self.held(0, [SHORTCUTS[0][1]]):
-            self.assertEqual(mac_system.MacSystem.shortcuts_down(), [False] * len(SHORTCUTS))
+            self.assertEqual(self.down(), [False] * len(SHORTCUTS))
 
-    def test_option_with_another_modifier_is_taken_for_no_shortcut(self):
+    def test_option_with_another_modifier_is_taken_for_no_shortcut_of_option_alone(self):
         for other in (SHIFT, COMMAND, CONTROL):
             with self.held(OPTION | other, [SHORTCUTS[0][1]]):
-                self.assertEqual(mac_system.MacSystem.shortcuts_down(), [False] * len(SHORTCUTS))
+                self.assertEqual(self.down(), [False] * len(SHORTCUTS))
 
-    def test_option_alone_is_a_modifier_down(self):
-        with self.held(OPTION):
-            self.assertTrue(mac_system.MacSystem.modifier_down())
+    def test_a_shortcut_the_person_chose_is_seen_with_exactly_its_modifiers_and_its_key(self):
+        mine = [keys.Binding(frozenset({"ctrl", "shift"}), "k"), keys.Binding(frozenset({"cmd"}), "9"), keys.Binding(frozenset({"alt"}), ";")]
+        code = keys.SHORTCUT_KEY_CODES
+
+        with self.held(CONTROL | SHIFT, [code["k"]]):
+            self.assertEqual(self.down(mine), [True, False, False])
+
+        with self.held(COMMAND, [code["9"]]):
+            self.assertEqual(self.down(mine), [False, True, False])
+
+        with self.held(OPTION, [code[";"]]):
+            self.assertEqual(self.down(mine), [False, False, True])
+
+        with self.held(CONTROL, [code["k"]]):  # one of its two modifiers
+            self.assertEqual(self.down(mine), [False, False, False])
+
+        with self.held(CONTROL | SHIFT | OPTION, [code["k"]]):  # one more
+            self.assertEqual(self.down(mine), [False, False, False])
+
+        with self.held(CONTROL | SHIFT, [code["9"]]):  # the right modifiers, another key
+            self.assertEqual(self.down(mine), [False, False, False])
+
+    def test_the_old_shortcuts_are_not_seen_once_they_were_changed(self):
+        mine = [keys.Binding(frozenset({"ctrl"}), "k")] + list(keys.DEFAULT_BINDINGS[1:])
+
+        with self.held(OPTION, [SHORTCUTS[0][1]]):  # Option with slash: the first shortcut is no longer that
+            self.assertEqual(self.down(mine), [False, False, False])
+
+    def test_any_modifier_is_a_modifier_down(self):
+        for flag in (OPTION, SHIFT, COMMAND, CONTROL):
+            with self.held(flag):
+                self.assertTrue(mac_system.MacSystem.modifier_down())
 
         with self.held(0):
             self.assertFalse(mac_system.MacSystem.modifier_down())

@@ -34,11 +34,34 @@ class WindowTest(MacWindowCase):
             edit.setText(text)
             edit.textEdited.emit(text)  # as if typed
 
-    def test_the_chips_say_the_role_of_each_shortcut_and_that_no_spot_is_set(self):
+    def test_each_shortcut_has_a_row_of_four_boxes_what_it_does_its_keys_where_and_the_menu(self):
         window = self.window
 
-        self.assertEqual([chip.text() for chip in window.spot_chips], ["next step - X=0, Y=0", "do wrong - X=0, Y=0", "do all - X=0, Y=0"])  # the numbers are there before a spot is set
+        self.assertEqual([box.text() for box in window.role_boxes], ["next step", "do wrong", "do all"])
+        self.assertEqual([box.text() for box in window.shortcut_boxes], ["Opt+/", "Opt+.", "Opt+,"])
+        self.assertEqual([chip.text() for chip in window.spot_chips], ["X=0, Y=0"] * 3)  # the numbers are there before a spot is set
+        self.assertEqual([arrow.text() for arrow in window.spot_arrows], ["\u25be"] * 3)
         self.assertEqual(window.spot_chips[0].toolTip(), "Opt+/: Clicks its spot, then goes on to the next step")
+
+    def test_the_four_boxes_of_a_row_are_apart_in_that_order_on_one_line(self):
+        window = self.window
+
+        window.tabs.setCurrentIndex(1)
+        self.pump(0.4)
+
+        for index in range(3):
+            boxes = [window.role_boxes[index], window.shortcut_boxes[index], window.spot_chips[index], window.spot_arrows[index]]
+            lefts = [self.centre_of(window, box) - box.width() // 2 for box in boxes]
+            rights = [left + box.width() for left, box in zip(lefts, boxes)]
+            middles = [self.top_of(window, box) + box.height() // 2 for box in boxes]
+
+            self.assertEqual(lefts, sorted(lefts))
+            self.assertTrue(all(later - earlier >= 6 for earlier, later in zip(rights, lefts[1:])), (lefts, rights))  # a gap between each, not a block
+            self.assertLessEqual(max(middles) - min(middles), 2)  # and level
+
+        names = [box.width() for box in (window.role_boxes[0], window.role_boxes[1], window.role_boxes[2])]
+
+        self.assertEqual(len(set(names)), 1)  # the columns line up from one row to the next
 
     def test_a_click_on_a_chip_opens_the_popover_for_that_shortcut(self):
         window = self.window
@@ -101,7 +124,7 @@ class WindowTest(MacWindowCase):
         self.type_spot("640", "420")
 
         self.assertEqual(window.shortcut_positions[1], (640, 420))
-        self.assertEqual(window.spot_chips[1].text(), "do wrong - X=640, Y=420")
+        self.assertEqual(window.spot_chips[1].text(), "X=640, Y=420")
 
     def test_a_coordinate_alone_or_not_a_number_leaves_the_spot_as_it_was(self):
         window = self.window
@@ -135,7 +158,7 @@ class WindowTest(MacWindowCase):
 
         self.assertIsNone(window.shortcut_positions[1])
         self.assertEqual((window.spot_popover.x_field.text(), window.spot_popover.y_field.text()), ("", ""))
-        self.assertEqual(window.spot_chips[1].text(), "do wrong - X=0, Y=0")  # cleared: the numbers are those of no spot
+        self.assertEqual(window.spot_chips[1].text(), "X=0, Y=0")  # cleared: the numbers are those of no spot
 
     def test_a_spot_is_not_edited_while_the_keys_run(self):
         window = self.window
@@ -783,11 +806,273 @@ class WindowTest(MacWindowCase):
 
         self.assertTrue(again.click_check.isChecked())  # what was chosen comes back; only a first run is off
 
-    def test_the_name_of_a_spot_row_is_its_keys_and_the_chip_says_what_it_does(self):
-        window = self.window
+    def test_the_names_of_the_shortcuts_of_a_first_run_are_those_of_option_with_slash_period_and_comma(self):
+        self.assertEqual(self.module.SHORTCUT_NAMES, ["Opt+/", "Opt+.", "Opt+,"])
+        self.assertEqual(self.window.shortcut_names(), self.module.SHORTCUT_NAMES)
 
-        self.assertEqual(self.module.SHORTCUT_NAMES, ["Opt+/", "Opt+.", "Opt+,"])  # the label of the row: what to press
-        self.assertEqual([chip.text().split(" - ")[0] for chip in window.spot_chips], ["next step", "do wrong", "do all"])  # the chip: what it does
+    # ----- the keys of a shortcut, changed by pressing them
+
+    def press(self, box, key, modifiers=0, native=0, text=""):
+        """A key pressed in `box` as a keyboard does it: Qt's key, the modifiers, and the code of the key on the keyboard (a Mac's)."""
+        from PySide6.QtCore import QEvent, Qt
+        from PySide6.QtGui import QKeyEvent
+        from PySide6.QtWidgets import QApplication
+
+        QApplication.sendEvent(box, QKeyEvent(QEvent.KeyPress, key, Qt.KeyboardModifier(modifiers), 0, native, 0, text))
+        self.pump(0.05)
+
+    def code(self, key):
+        return self.module.SHORTCUT_KEY_CODES[key] if hasattr(self.module, "SHORTCUT_KEY_CODES") else __import__("key_sequence").SHORTCUT_KEY_CODES[key]
+
+    def test_pressing_the_box_of_a_shortcut_waits_for_the_keys_and_a_second_press_gives_up(self):
+        window = self.window
+        box = window.shortcut_boxes[0]
+
+        box.click()
+
+        self.assertTrue(box.recording)
+        self.assertEqual(box.text(), "Press keys...")
+        self.assertNotEqual(box.styleSheet(), "")  # it looks like it is waiting
+
+        box.click()
+
+        self.assertFalse(box.recording)
+        self.assertEqual(box.text(), "Opt+/")
+        self.assertEqual(box.styleSheet(), "")
+
+    def test_the_keys_pressed_become_the_shortcut_and_the_box_says_them(self):
+        from PySide6.QtCore import Qt
+
+        window = self.window
+        box = window.shortcut_boxes[0]
+
+        box.click()
+        self.press(box, Qt.Key_K, Qt.AltModifier | Qt.ShiftModifier, self.code("k"), "k")
+
+        self.assertEqual(window.shortcut_bindings[0], self.module.Binding(frozenset({"alt", "shift"}), "k"))
+        self.assertFalse(box.recording)
+        self.assertEqual(box.text(), "Opt+Shift+K")
+        self.assertEqual(window.shortcut_names(), ["Opt+Shift+K", "Opt+.", "Opt+,"])
+        self.assertEqual(window.shortcut_boxes[1].text(), "Opt+.")  # the others are as they were
+
+    def test_everything_that_names_the_keys_follows_a_change_of_them(self):
+        from PySide6.QtCore import Qt
+
+        window = self.window
+        box = window.shortcut_boxes[0]
+
+        box.click()
+        self.press(box, Qt.Key_J, Qt.AltModifier, self.code("j"), "j")
+
+        self.assertEqual(window.spot_chips[0].toolTip(), "Opt+J: Clicks its spot, then goes on to the next step")
+        self.assertIn("Opt+J", window.spot_arrows[0].toolTip())
+        self.assertIn("Opt+J", window.shortcut_boxes[0].toolTip() + window.step_rows[0].time.toolTip())  # the tooltip of the time: what runs when it is up
+        self.assertIn("next step: Opt+J", window.step_rows[0].entry.toolTip())
+        self.assertIn("(Opt+J)", window.step_rows[0].time.toolTip())
+
+        window.add_step()  # a step made after it knows them too
+
+        self.assertIn("next step: Opt+J", window.step_rows[-1].entry.toolTip())
+
+        window.open_spot(0)
+
+        self.assertEqual(window.spot_popover.title.text(), "Opt+J")
+
+    def test_keys_with_no_modifier_are_refused_and_the_box_goes_on_waiting(self):
+        from PySide6.QtCore import Qt
+
+        window = self.window
+        box = window.shortcut_boxes[1]
+
+        box.click()
+        self.press(box, Qt.Key_K, 0, self.code("k"), "k")  # a key alone would fire as the person types anywhere
+
+        self.assertTrue(box.recording)
+        self.assertEqual(window.shortcut_bindings[1], self.module.DEFAULT_BINDINGS[1])
+        self.assertEqual(box.text(), "Press keys...")
+
+    def test_keys_that_are_a_shortcut_already_are_refused_and_the_old_ones_stay(self):
+        from PySide6.QtCore import Qt
+
+        window = self.window
+        box = window.shortcut_boxes[0]
+
+        box.click()
+        self.press(box, Qt.Key_Period, Qt.AltModifier, self.code("."), ".")  # Opt+. is "do wrong"
+
+        self.assertTrue(box.recording)
+        self.assertEqual(window.shortcut_bindings, list(self.module.DEFAULT_BINDINGS))
+
+        self.press(box, Qt.Key_L, Qt.AltModifier, self.code("l"), "l")  # and others do
+
+        self.assertEqual(window.shortcut_bindings[0].key, "l")
+
+    def test_a_key_no_shortcut_may_use_is_refused(self):
+        from PySide6.QtCore import Qt
+
+        window = self.window
+        box = window.shortcut_boxes[0]
+
+        box.click()
+        self.press(box, Qt.Key_Space, Qt.AltModifier, 49, " ")  # space
+
+        self.assertTrue(box.recording)
+        self.assertEqual(window.shortcut_bindings[0], self.module.DEFAULT_BINDINGS[0])
+
+        self.press(box, Qt.Key_F1, Qt.AltModifier, 122, "")
+
+        self.assertTrue(box.recording)
+
+    def test_escape_gives_up_and_the_box_says_its_old_keys(self):
+        from PySide6.QtCore import Qt
+
+        window = self.window
+        box = window.shortcut_boxes[2]
+
+        box.click()
+        self.press(box, Qt.Key_Escape, 0, 53)
+
+        self.assertFalse(box.recording)
+        self.assertEqual(box.text(), "Opt+,")
+        self.assertEqual(window.shortcut_bindings, list(self.module.DEFAULT_BINDINGS))
+
+    def test_a_click_elsewhere_gives_up(self):
+        from PySide6.QtCore import QEvent, Qt
+        from PySide6.QtGui import QFocusEvent
+        from PySide6.QtWidgets import QApplication
+
+        box = self.window.shortcut_boxes[1]
+
+        box.click()
+        QApplication.sendEvent(box, QFocusEvent(QEvent.FocusOut, Qt.MouseFocusReason))
+
+        self.assertFalse(box.recording)
+        self.assertEqual(box.text(), "Opt+.")
+
+    def test_a_modifier_alone_is_shown_and_waited_on(self):
+        from PySide6.QtCore import Qt
+
+        box = self.window.shortcut_boxes[0]
+
+        box.click()
+        self.press(box, Qt.Key_Alt, Qt.AltModifier)
+
+        self.assertTrue(box.recording)
+        self.assertEqual(box.text(), "Opt+...")
+
+        self.press(box, Qt.Key_Shift, Qt.AltModifier | Qt.ShiftModifier)
+
+        self.assertEqual(box.text(), "Opt+Shift+...")
+
+        from PySide6.QtCore import QEvent
+        from PySide6.QtGui import QKeyEvent
+        from PySide6.QtWidgets import QApplication
+
+        QApplication.sendEvent(box, QKeyEvent(QEvent.KeyRelease, Qt.Key_Shift, Qt.AltModifier, 0, 0, 0, ""))  # Shift is let go
+
+        self.assertEqual(box.text(), "Opt+...")
+        self.assertTrue(box.recording)
+
+    def test_the_new_keys_are_kept_and_are_there_in_the_next_window(self):
+        from PySide6.QtCore import Qt
+
+        window = self.window
+        box = window.shortcut_boxes[1]
+
+        box.click()
+        self.press(box, Qt.Key_Q, Qt.AltModifier, self.code("q"), "q")
+        window.save_state()
+
+        with open(self.state_file) as file:
+            kept = json.load(file)["keys"]["shortcuts"]
+
+        self.assertEqual(kept[1], {"mods": ["alt"], "key": "q"})
+
+        again = self.make_window()
+
+        self.assertEqual(again.shortcut_names(), ["Opt+/", "Opt+Q", "Opt+,"])
+        self.assertEqual([box.text() for box in again.shortcut_boxes], ["Opt+/", "Opt+Q", "Opt+,"])
+
+    def test_a_file_with_no_shortcuts_or_nonsense_in_their_place_has_the_three_of_a_first_run(self):
+        for shortcuts in (None, "alt+/", [{"mods": [], "key": "/"}] * 3, [{"mods": ["alt"], "key": "/"}] * 3):  # none, no list, no modifier, all the same
+            keyboard = {"steps": [{"key": "1", "entry": None, "time": "00:00"}]}
+
+            if shortcuts is not None:
+                keyboard["shortcuts"] = shortcuts
+
+            with open(self.state_file, "w") as file:
+                json.dump({"version": 1, "keys": keyboard}, file)
+
+            self.assertEqual(self.make_window().shortcut_names(), ["Opt+/", "Opt+.", "Opt+,"], shortcuts)
+
+    def test_the_engine_is_given_the_keys_the_person_chose(self):
+        from PySide6.QtCore import Qt
+
+        window = self.window
+        box = window.shortcut_boxes[0]
+
+        box.click()
+        self.press(box, Qt.Key_K, Qt.ControlModifier | Qt.ShiftModifier, self.code("k"), "k")  # (a Mac's Command and Shift)
+
+        mine = list(window.shortcut_bindings)
+
+        window.set_rows([("a", None, "00:00")])
+        window.keys_button.click()
+        self.pump(1.4)
+
+        self.assertTrue(self.looked_at)
+        self.assertTrue(all(asked == mine for asked in self.looked_at))
+
+        window.keys_button.click()
+
+    def test_the_boxes_of_the_keys_are_off_while_the_keys_run_and_a_waiting_one_stops_waiting(self):
+        window = self.window
+        box = window.shortcut_boxes[0]
+
+        box.click()
+
+        self.assertTrue(box.recording)
+
+        window.set_inputs_enabled(False)
+
+        self.assertFalse(box.recording)
+        self.assertFalse(any(shortcut_box.isEnabled() for shortcut_box in window.shortcut_boxes))
+
+        window.set_inputs_enabled(True)
+
+        self.assertTrue(all(shortcut_box.isEnabled() for shortcut_box in window.shortcut_boxes))
+
+    def test_the_modifiers_of_a_key_event_are_those_of_the_system(self):
+        from PySide6.QtCore import Qt
+
+        both = Qt.ControlModifier | Qt.MetaModifier | Qt.AltModifier | Qt.ShiftModifier
+
+        with mock.patch.object(self.module, "MAC", True):
+            self.assertEqual(self.module.modifiers_of(Qt.ControlModifier), frozenset({"cmd"}))  # Qt calls a Mac's Command Control...
+            self.assertEqual(self.module.modifiers_of(Qt.MetaModifier), frozenset({"ctrl"}))  # ...and its Control Meta
+            self.assertEqual(self.module.modifiers_of(both), frozenset({"cmd", "ctrl", "alt", "shift"}))
+
+        with mock.patch.object(self.module, "MAC", False):
+            self.assertEqual(self.module.modifiers_of(Qt.ControlModifier), frozenset({"ctrl"}))
+            self.assertEqual(self.module.modifiers_of(Qt.MetaModifier), frozenset({"cmd"}))  # the Windows key
+
+        self.assertEqual(self.module.modifiers_of(Qt.NoModifier), frozenset())
+
+    def test_the_key_of_an_event_is_by_its_place_on_the_keyboard_on_each_system(self):
+        from PySide6.QtCore import QEvent, Qt
+        from PySide6.QtGui import QKeyEvent
+
+        def event(native_scan, native_virtual):
+            return QKeyEvent(QEvent.KeyPress, Qt.Key_division, Qt.AltModifier, native_scan, native_virtual, 0, "\u00f7")  # Option with "/" types a division sign
+
+        with mock.patch.object(self.module, "MAC", True), mock.patch.object(self.module, "WINDOWS", False):
+            self.assertEqual(self.module.key_of_event(event(0, 44)), "/")  # the key code of the key, not the sign it types
+            self.assertIsNone(self.module.key_of_event(event(0, 49)))  # space is no shortcut key
+
+        with mock.patch.object(self.module, "MAC", False), mock.patch.object(self.module, "WINDOWS", True):
+            self.assertEqual(self.module.key_of_event(event(0x35, 0)), "/")
+            self.assertEqual(self.module.key_of_event(event(0x25, 0)), "k")
+            self.assertIsNone(self.module.key_of_event(event(0x39, 0)))  # space
 
     def test_each_row_offers_none_and_the_three_entries(self):
         row = self.window.step_rows[0]

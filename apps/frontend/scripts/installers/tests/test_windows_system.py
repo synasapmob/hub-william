@@ -94,10 +94,24 @@ class TablesTest(unittest.TestCase):
     def test_the_arrows_are_the_only_extended_keys(self):
         self.assertEqual(set(win.EXTENDED), {"left", "up", "right", "down"})
 
-    def test_the_shortcut_keys_are_slash_period_and_comma_of_the_keyboard_in_order(self):
-        self.assertEqual(win.SHORTCUT_SCANCODES, (0x35, 0x34, 0x33))
-        self.assertEqual(win.SHORTCUT_FALLBACK_VKS, (US_SLASH, US_PERIOD, US_COMMA))
-        self.assertEqual(len(win.SHORTCUT_SCANCODES), len(keys.SHORTCUTS))
+    def test_the_first_three_shortcut_keys_are_slash_period_and_comma_of_the_keyboard(self):
+        self.assertEqual([win.SHORTCUT_SCANCODES[key] for key in "/.,"], [0x35, 0x34, 0x33])
+        self.assertEqual([win.SHORTCUT_FALLBACK_VKS[key] for key in "/.,"], [US_SLASH, US_PERIOD, US_COMMA])
+        self.assertEqual([binding.key for binding in keys.DEFAULT_BINDINGS], list("/.,"))
+
+    def test_every_key_a_shortcut_may_use_has_a_scan_code_and_a_virtual_key_of_a_us_keyboard(self):
+        self.assertEqual(set(win.SHORTCUT_SCANCODES), set(keys.SHORTCUT_KEY_CODES))
+        self.assertEqual(set(win.SHORTCUT_FALLBACK_VKS), set(keys.SHORTCUT_KEY_CODES))
+        self.assertEqual(len(set(win.SHORTCUT_SCANCODES.values())), len(win.SHORTCUT_SCANCODES))  # no two on one place
+        self.assertEqual(win.SHORTCUT_SCANCODE_NAMES[0x35], "/")  # and the way back, for the window that learns a shortcut from a key
+
+    def test_the_scan_codes_are_those_of_the_rows_of_a_us_keyboard(self):
+        rows = {"1234567890-=": 0x02, "qwertyuiop[]": 0x10, "asdfghjkl;'": 0x1E, "zxcvbnm,./": 0x2C}
+
+        for letters, first in rows.items():
+            self.assertEqual([win.SHORTCUT_SCANCODES[key] for key in letters], list(range(first, first + len(letters))), letters)
+
+        self.assertEqual((win.SHORTCUT_SCANCODES["`"], win.SHORTCUT_SCANCODES["\\"]), (0x29, 0x2B))
 
     def test_the_structures_are_the_size_windows_wants(self):
         if ctypes.sizeof(ctypes.c_void_p) == 8:
@@ -217,10 +231,12 @@ class ClickTest(unittest.TestCase):
 
 
 class ShortcutTest(unittest.TestCase):
+    DEFAULTS = list(keys.DEFAULT_BINDINGS)
+
     def test_nothing_is_held_to_begin_with(self):
         system = make()
 
-        self.assertEqual(system.shortcuts_down(), [False, False, False])
+        self.assertEqual(system.shortcuts_down(self.DEFAULTS), [False, False, False])
         self.assertFalse(system.modifier_down())
         self.assertFalse(system.escape_down())
 
@@ -228,24 +244,46 @@ class ShortcutTest(unittest.TestCase):
         for index, vk in enumerate((US_SLASH, US_PERIOD, US_COMMA)):
             system = make(held={VK_ALT, vk})
 
-            self.assertEqual(system.shortcuts_down(), [i == index for i in range(3)], hex(vk))
+            self.assertEqual(system.shortcuts_down(self.DEFAULTS), [i == index for i in range(3)], hex(vk))
             self.assertTrue(system.modifier_down())
 
-        self.assertEqual(make(held={US_SLASH}).shortcuts_down(), [False, False, False])  # the key alone
+        self.assertEqual(make(held={US_SLASH}).shortcuts_down(self.DEFAULTS), [False, False, False])  # the key alone
 
     def test_with_another_modifier_it_is_another_shortcut(self):
         for other in (win.VK_SHIFT, win.VK_CONTROL, win.VK_LWIN, win.VK_RWIN):
-            self.assertEqual(make(held={VK_ALT, other, US_SLASH}).shortcuts_down(), [False, False, False], hex(other))
+            self.assertEqual(make(held={VK_ALT, other, US_SLASH}).shortcuts_down(self.DEFAULTS), [False, False, False], hex(other))
+
+    def test_a_shortcut_the_person_chose_is_seen_with_exactly_its_modifiers_and_its_key(self):
+        mine = [keys.Binding(frozenset({"ctrl", "shift"}), "k"), keys.Binding(frozenset({"cmd"}), "9"), keys.Binding(frozenset({"alt"}), ";")]
+        k, nine, semicolon = ord("K"), 0x39, 0xBA
+
+        self.assertEqual(make(held={win.VK_CONTROL, win.VK_SHIFT, k}).shortcuts_down(mine), [True, False, False])
+        self.assertEqual(make(held={win.VK_LWIN, nine}).shortcuts_down(mine), [False, True, False])  # either Windows key
+        self.assertEqual(make(held={win.VK_RWIN, nine}).shortcuts_down(mine), [False, True, False])
+        self.assertEqual(make(held={VK_ALT, semicolon}).shortcuts_down(mine), [False, False, True])
+        self.assertEqual(make(held={win.VK_CONTROL, k}).shortcuts_down(mine), [False, False, False])  # one of its two modifiers
+        self.assertEqual(make(held={win.VK_CONTROL, win.VK_SHIFT, VK_ALT, k}).shortcuts_down(mine), [False, False, False])  # one more
+        self.assertEqual(make(held={win.VK_CONTROL, win.VK_SHIFT, nine}).shortcuts_down(mine), [False, False, False])  # another key
+
+    def test_any_modifier_is_a_modifier_down(self):
+        for vk in (VK_ALT, win.VK_SHIFT, win.VK_CONTROL, win.VK_LWIN, win.VK_RWIN):
+            self.assertTrue(make(held={vk}).modifier_down(), hex(vk))
+
+        self.assertFalse(make(held={US_SLASH, ord("A")}).modifier_down())  # keys that are not modifiers
 
     def test_the_keys_are_the_places_on_the_keyboard_whatever_the_layout(self):
         layout = {0x35: 0xDF, 0x34: 0xBE, 0x33: 0xBC}  # a layout that has the key of "/" somewhere else
         system = make(held={VK_ALT, 0xDF}, layout=layout)
 
-        self.assertEqual(system.shortcut_vks, [0xDF, 0xBE, 0xBC])
-        self.assertEqual(system.shortcuts_down(), [True, False, False])
+        self.assertEqual([system.shortcut_vks[key] for key in "/.,"], [0xDF, 0xBE, 0xBC])
+        self.assertEqual(system.shortcuts_down(self.DEFAULTS), [True, False, False])
 
     def test_when_the_layout_cannot_say_the_keys_of_a_us_keyboard_are_used(self):
-        self.assertEqual(make().shortcut_vks, [US_SLASH, US_PERIOD, US_COMMA])
+        system = make()
+
+        self.assertEqual([system.shortcut_vks[key] for key in "/.,"], [US_SLASH, US_PERIOD, US_COMMA])
+        self.assertEqual(system.shortcut_vks["k"], ord("K"))
+        self.assertEqual(system.shortcut_vks["9"], 0x39)
 
     def test_escape_is_seen_while_held(self):
         self.assertTrue(make(held={VK_ESC}).escape_down())

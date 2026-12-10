@@ -29,7 +29,7 @@ CREATE_NO_WINDOW = 0x08000000
 
 VK_ESCAPE, VK_LBUTTON = 0x1B, 0x01
 VK_ALT, VK_SHIFT, VK_CONTROL, VK_LWIN, VK_RWIN = 0x12, 0x10, 0x11, 0x5B, 0x5C  # VK_MENU is either Alt
-OTHER_MODIFIERS = (VK_SHIFT, VK_CONTROL, VK_LWIN, VK_RWIN)
+MODIFIER_VKS = {"ctrl": (VK_CONTROL,), "alt": (VK_ALT,), "shift": (VK_SHIFT,), "cmd": (VK_LWIN, VK_RWIN)}  # the names of key_sequence.MODIFIERS; cmd is the Windows key
 
 # the virtual key of each key the engine can press
 VKEYS = {
@@ -38,10 +38,20 @@ VKEYS = {
     **{letter: ord(letter.upper()) for letter in "abcdefghijklmnopqrstuvwxyz"},  # VK_A to VK_Z are the codes of the capital letters
 }
 EXTENDED = ("left", "up", "right", "down")  # told apart from the arrows of the number pad by this flag
-# The shortcut keys by the place on the keyboard (scan codes of slash, period and comma), so a layout that has them elsewhere
-# still has them under the same fingers; the virtual keys of a US keyboard are what is used when the layout cannot say.
-SHORTCUT_SCANCODES = (0x35, 0x34, 0x33)
-SHORTCUT_FALLBACK_VKS = (0xBF, 0xBE, 0xBC)
+# The shortcut keys by the place on the keyboard (the scan codes of a US keyboard), so a layout that has them elsewhere still has them under the
+# same fingers; the virtual keys of a US keyboard are what is used when the layout cannot say.
+SHORTCUT_SCANCODES = {
+    "/": 0x35, ".": 0x34, ",": 0x33, ";": 0x27, "'": 0x28, "[": 0x1A, "]": 0x1B, "\\": 0x2B, "-": 0x0C, "=": 0x0D, "`": 0x29,
+    **{key: 0x02 + number for number, key in enumerate("123456789")}, "0": 0x0B,
+    **{key: scan for scan, key in zip(range(0x10, 0x1A), "qwertyuiop")},
+    **{key: scan for scan, key in zip(range(0x1E, 0x27), "asdfghjkl")},
+    **{key: scan for scan, key in zip(range(0x2C, 0x33), "zxcvbnm")},
+}
+SHORTCUT_FALLBACK_VKS = {
+    "/": 0xBF, ".": 0xBE, ",": 0xBC, ";": 0xBA, "'": 0xDE, "[": 0xDB, "]": 0xDD, "\\": 0xDC, "-": 0xBD, "=": 0xBB, "`": 0xC0,
+    **{key: ord(key.upper()) for key in "abcdefghijklmnopqrstuvwxyz0123456789"},
+}
+SHORTCUT_SCANCODE_NAMES = {scan: key for key, scan in SHORTCUT_SCANCODES.items()}  # for the window, which learns a shortcut from the key pressed
 
 SPEAKER_SCRIPT = (
     "Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
@@ -190,8 +200,8 @@ class WindowsSystem:
         self.sounds = sounds
         self.shown = show_step
         self.lock = threading.Lock()
-        self.shortcut_vks = [self.user32.MapVirtualKeyW(scan, MAPVK_VSC_TO_VK) or fallback
-                             for scan, fallback in zip(SHORTCUT_SCANCODES, SHORTCUT_FALLBACK_VKS)]
+        self.shortcut_vks = {key: self.user32.MapVirtualKeyW(scan, MAPVK_VSC_TO_VK) or SHORTCUT_FALLBACK_VKS[key]
+                             for key, scan in SHORTCUT_SCANCODES.items()}
 
     now = staticmethod(time.monotonic)
 
@@ -214,7 +224,7 @@ class WindowsSystem:
         return metrics(SM_XVIRTUALSCREEN), metrics(SM_YVIRTUALSCREEN), metrics(SM_CXVIRTUALSCREEN), metrics(SM_CYVIRTUALSCREEN)
 
     def press_key(self, name):
-        """Press and release a key, once the modifier the person may hold is up (so it is not a shortcut of the app in front)."""
+        """Press and release a key, once the modifiers the person may hold are up (so it is not a shortcut of the app in front)."""
         vk = VKEYS[name]
         scan = self.user32.MapVirtualKeyW(vk, MAPVK_VK_TO_VSC)
         extended = name in EXTENDED
@@ -253,14 +263,19 @@ class WindowsSystem:
 
         return point.x, point.y, self.down(VK_LBUTTON)
 
-    def shortcuts_down(self):
-        """For each of SHORTCUTS, whether it is held now: its key together with Alt, and no other modifier."""
-        alt_only = self.down(VK_ALT) and not any(self.down(vk) for vk in OTHER_MODIFIERS)
+    def modifiers_held(self):
+        """The modifier keys held now, as a set of names of key_sequence.MODIFIERS."""
+        return frozenset(name for name, vks in MODIFIER_VKS.items() if any(self.down(vk) for vk in vks))
 
-        return [alt_only and self.down(vk) for vk in self.shortcut_vks]
+    def shortcuts_down(self, bindings):
+        """For each of `bindings`, whether it is held now: its key together with exactly its modifiers."""
+        held = self.modifiers_held()
+
+        return [held == binding.mods and self.down(self.shortcut_vks[binding.key]) for binding in bindings]
 
     def modifier_down(self):
-        return self.down(VK_ALT)
+        """Whether any modifier key is held."""
+        return bool(self.modifiers_held())
 
     def escape_down(self):
         return self.down(VK_ESCAPE)
@@ -303,7 +318,7 @@ def check(user32=None):
 
     lines.append("keys and clicks: allowed" if sent == 2 else "keys and clicks: NOT allowed (Windows did not take them)")
     lines.append(f"cursor: {system.pointer()[:2]}")
-    lines.append("shortcut keys on this keyboard: " + ", ".join(hex(vk) for vk in system.shortcut_vks))
+    lines.append("shortcut keys on this keyboard (/ . ,): " + ", ".join(hex(system.shortcut_vks[key]) for key in "/.,"))
     lines.append("note: an app that runs as administrator does not take keys and clicks from this one unless this one does too")
 
     return lines

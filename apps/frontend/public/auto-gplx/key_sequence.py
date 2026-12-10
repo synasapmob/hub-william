@@ -26,14 +26,84 @@ KEY_CODES = {  # macOS virtual key codes (kVK_*): the letters and the number row
 }
 KEY_ALIASES = {"enter": "return"}
 KEY_NAMES = {code: name for name, code in KEY_CODES.items()}  # the name of a key, which a system turns into its own code
-SHORTCUT_KEYS = ("slash", "period", "comma")  # the key of each of SHORTCUTS, in the same order, by the names the systems know
 
-
-SHORTCUTS = (  # (name, key code, moves to the next number): each is a key pressed with Option held, and nothing else
+SHORTCUTS = (  # (name, key code, moves to the next number): what each of the three is when nothing was changed: Option with the key, and nothing else
     ("Opt+/", 44, True),
     ("Opt+.", 47, False),
     ("Opt+,", 43, False),
 )
+
+MODIFIERS = ("ctrl", "alt", "shift", "cmd")  # in the order they are shown; alt is Option on a Mac, cmd is Command on a Mac and the Windows key on Windows
+MODIFIER_LABELS = {
+    True: {"ctrl": "Ctrl", "alt": "Opt", "shift": "Shift", "cmd": "Cmd"},  # on a Mac
+    False: {"ctrl": "Ctrl", "alt": "Alt", "shift": "Shift", "cmd": "Win"},  # on Windows
+}
+SHORTCUT_KEY_CODES = {  # the keys a shortcut may use, with their macOS virtual key codes (an ANSI keyboard); a system finds its own code by the name
+    "/": 44, ".": 47, ",": 43, ";": 41, "'": 39, "[": 33, "]": 30, "\\": 42, "-": 27, "=": 24, "`": 50,
+    **{name: KEY_CODES[name] for name in "abcdefghijklmnopqrstuvwxyz0123456789"},
+}
+SHORTCUT_KEY_NAMES = {code: name for name, code in SHORTCUT_KEY_CODES.items()}  # the way back, for a key pressed on a Mac
+
+
+class Binding(namedtuple("Binding", "mods key")):
+    """A shortcut: the modifier keys held together (a frozenset of MODIFIERS) and the key pressed with them (a key of SHORTCUT_KEY_CODES)."""
+
+    __slots__ = ()
+
+    def text(self, mac):
+        """How it is written for the person: "Opt+/" on a Mac, "Alt+/" on Windows, "Ctrl+Shift+K"."""
+        labels = MODIFIER_LABELS[bool(mac)]
+
+        return "+".join([labels[name] for name in MODIFIERS if name in self.mods] + [self.key.upper() if self.key.isalpha() else self.key])
+
+
+DEFAULT_BINDINGS = tuple(Binding(frozenset({"alt"}), key) for key in ("/", ".", ","))  # the same as SHORTCUTS, whose names and codes say so
+
+
+def modifier_help(mac):
+    names = [MODIFIER_LABELS[bool(mac)][name] for name in MODIFIERS]
+
+    return ", ".join(names[:-1]) + f" or {names[-1]}"
+
+
+def binding_error(binding, bindings, index, mac):
+    """Why `binding` cannot be the shortcut number `index` among `bindings`, in words for the person, or None when it can."""
+    if not binding.mods or not set(binding.mods) <= set(MODIFIERS):
+        return f"Hold {modifier_help(mac)} with the key"
+
+    if binding.key not in SHORTCUT_KEY_CODES:
+        return "That key cannot be a shortcut"
+
+    for other, taken in enumerate(bindings):
+        if other != index and taken == binding:
+            return f"{binding.text(mac)} is already {SHORTCUT_ROLES[other]}"
+
+    return None
+
+
+def bindings_from_state(items):
+    """The three shortcuts as the settings keep them ([{"mods": ["alt"], "key": "/"}, ...]). Anything that does not make sense, a shortcut with no
+    modifier or two that are the same, brings back all three as they are on a first run."""
+    if not isinstance(items, list) or len(items) != len(DEFAULT_BINDINGS):
+        return list(DEFAULT_BINDINGS)
+
+    found = []
+
+    for item in items:
+        if not isinstance(item, dict) or not isinstance(item.get("mods"), list) or not isinstance(item.get("key"), str):
+            return list(DEFAULT_BINDINGS)
+
+        found.append(Binding(frozenset(name for name in item["mods"] if isinstance(name, str)), item["key"]))
+
+    if any(binding_error(binding, found, index, True) for index, binding in enumerate(found)):
+        return list(DEFAULT_BINDINGS)
+
+    return found
+
+
+def state_from_bindings(bindings):
+    """The three shortcuts as they are kept in the settings."""
+    return [{"mods": [name for name in MODIFIERS if name in binding.mods], "key": binding.key} for binding in bindings]
 
 
 def fired(now, before):
@@ -412,12 +482,12 @@ SHORTCUT_ROLES = ("next step", "do wrong", "do all")  # what each of SHORTCUTS i
 SHORTCUT_ABOUT = ("Clicks its spot, then goes on to the next step", "Clicks its spot", "Clicks its spot")  # and in a sentence, for its popover
 
 
-def spot_text(index, position):
-    """What the chip of the spot of a shortcut says: its role and where the spot is. The numbers are always there: a spot that is not set
-    shows X=0, Y=0 (the warning under the chip says when a step needs it)."""
+def position_text(position):
+    """Where the spot of a shortcut is, as its box says it. The numbers are always there: a spot that is not set shows X=0, Y=0 (the warning
+    under it says when a step needs it)."""
     x, y = position if position is not None else (0, 0)
 
-    return f"{SHORTCUT_ROLES[index]} - X={x}, Y={y}"
+    return f"X={x}, Y={y}"
 
 
 def step_list(numbers):
