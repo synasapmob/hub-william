@@ -67,18 +67,18 @@ export default function ExtensionsAutoGplxRoute() {
 
           <p className="max-w-xl text-sm text-muted-foreground">
             A Mac app that moves the mouse to a spot you save on your screen and
-            clicks it, on a timer or non-stop; presses keys on a schedule you
-            set; and rings when the text in a part of your screen changes.
+            clicks it, on a timer or non-stop, and presses keys on a schedule
+            you set.
           </p>
         </header>
 
         <div className="max-w-xl space-y-6 px-5 pb-8 sm:px-6">
           <img
-            alt="The Auto GPLX window on its Keyboard tab: a list of steps with the key, what each fires when it begins and how long it lasts, an Add step button, the three click spots with where each clicks, the Press and Navigate delays, the Count and Camera extensions, and the Start keys and Refresh buttons."
+            alt="The Auto GPLX window, dark, on its Keyboard tab: a list of steps with the key, what each fires when it begins, how long it lasts, an x that removes it and a grip that moves it, an Add step button, the three click spots with where each clicks, the Press and Navigate delays, the Count and Camera extensions, and the Start keys and Refresh buttons."
             className="w-full rounded-xl border border-slate-200 shadow-sm"
-            height={1496}
+            height={1102}
             src={`${import.meta.env.BASE_URL}assets/auto-gplx-overview.png`}
-            width={880}
+            width={920}
           />
 
           <div className={section()}>
@@ -102,8 +102,8 @@ export default function ExtensionsAutoGplxRoute() {
               <li>
                 Open Auto GPLX. The first time, macOS asks for the Accessibility
                 permission: allow it under System Settings, Privacy &amp;
-                Security, Accessibility. OCR asks for the Screen Recording
-                permission the same way.
+                Security, Accessibility. The app starts working as soon as you
+                do.
               </li>
 
               <li>
@@ -126,24 +126,14 @@ export default function ExtensionsAutoGplxRoute() {
               step for each key you want (a letter, a number, an arrow...), say
               what it fires when it begins and how long it lasts, and it moves
               on to the next step when the time is up, then starts again from
-              the first. A step presses its key and then the right arrow, round
-              and round, each after a random delay (Press and Navigate). While
-              the keys run, Opt+/, Opt+. and Opt+, click the spots you set under
-              Click spots: pick one on the screen or type its coordinates. Opt+/
-              also moves to the next step. Count says how many times the arrow
-              was pressed, now and then; Refresh starts over from the first
-              step. Esc stops.
-            </p>
-          </div>
-
-          <div className={section()}>
-            <p className={label()}>OCR</p>
-
-            <p className={text()}>
-              Tick OCR on the Click tab, drag a region of the screen, adjust it
-              and press Confirm. It rings when the text in that region changes,
-              or when the picture does if you pick Screen. The reading is done
-              on your Mac.
+              the first. Drag the grip at the end of a row to move a step up or
+              down: the one on top runs first. A step presses its key and then
+              the right arrow, round and round, each after a random delay (Press
+              and Navigate). While the keys run, Opt+/, Opt+. and Opt+, click
+              the spots you set under Click spots: pick one on the screen or
+              type its coordinates. Opt+/ also moves to the next step. Count
+              says how many times the arrow was pressed, now and then; Refresh
+              starts over from the first step. Esc stops.
             </p>
           </div>
 

@@ -28,10 +28,9 @@ describe("ExtensionsAutoGplxRoute", () => {
 
     expect(screen.getByText(/Press Esc to stop/)).toBeVisible();
     expect(screen.getByText(/Count says how many times/)).toBeVisible();
-    expect(
-      screen.getByText(/It rings when the text in that region/),
-    ).toBeVisible();
-    expect(screen.getByText(/Screen Recording/)).toBeVisible();
+    expect(screen.getByText(/Drag the grip at the end of a row/)).toBeVisible();
+    expect(screen.getByText(/starts working as soon as you do/)).toBeVisible();
+    expect(screen.queryByText(/OCR|Screen Recording/)).toBeNull();
   });
 
   it("leads back to the list of extensions", () => {
