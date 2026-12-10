@@ -61,26 +61,6 @@ class PointerTabTest(MacWindowCase):
     def clicks_at(self, spot):
         return [click for click in self.clicked if click[:2] == spot]
 
-    def ink(self, widget):
-        """(silver, dark) pixels of `widget`, in the window as it is drawn: silver is grey in the middle, dark is the colour of what is typed."""
-        image = self.window.grab().toImage()
-        ratio = image.devicePixelRatio()
-        top_left = widget.mapTo(self.window, widget.rect().topLeft())
-        silver = dark = 0
-
-        for y in range(int(top_left.y() * ratio), int((top_left.y() + widget.height()) * ratio)):
-            for x in range(int(top_left.x() * ratio), int((top_left.x() + widget.width()) * ratio)):
-                colour = image.pixelColor(x, y)
-                red, green, blue = colour.red(), colour.green(), colour.blue()
-
-                if abs(red - green) < 12 and abs(green - blue) < 12:
-                    if 90 < red < 190:
-                        silver += 1
-                    elif red < 70:
-                        dark += 1
-
-        return silver, dark
-
     # ----- the tab
 
     def test_there_are_three_tabs_click_keyboard_and_pointer_in_that_order(self):
@@ -125,7 +105,7 @@ class PointerTabTest(MacWindowCase):
 
         self.assertLess(self.centre_of(window, step), self.centre_of(window, self.tab.reset_button))
         self.assertLess(abs(self.top_of(window, self.tab.reset_button) + self.tab.reset_button.height() // 2 - (self.top_of(window, step) + step.height() // 2)), 6)
-        self.assertIsNone(self.tab.zero_button)  # the times are not put back to anything: the clicks made are counted again by the arrow at Step
+        self.assertFalse(hasattr(self.tab, "zero_button"))  # the times are not put back to anything: the clicks made are counted again by the arrow at Step
 
         from PySide6.QtWidgets import QToolButton
 
@@ -144,14 +124,15 @@ class PointerTabTest(MacWindowCase):
         self.assertLessEqual(max(middles) - min(middles), 2)
         self.assertEqual(row.remove.text(), "x")  # the last box of the row
 
-    def test_the_steps_are_not_moved_so_the_rows_have_no_grip_and_the_keyboard_tab_still_has_it(self):
-        from qt_app import DragHandle
-
+    def test_the_steps_are_not_moved_so_there_is_no_grip_in_either_tab(self):
         self.rows((A, None, "0"), (B, None, "0"), (C, None, "0"))
 
-        self.assertEqual(self.tab.findChildren(DragHandle), [])  # no grip, no icon of a menu, anywhere in the tab
-        self.assertTrue(all(row.handle is None and not row.movable for row in self.tab.step_rows))
-        self.assertTrue(all(isinstance(row.handle, DragHandle) and row.movable for row in self.window.keyboard.step_rows))  # (the Keyboard tab is as it was)
+        for tab in (self.tab, self.window.keyboard):
+            self.assertEqual([button for button in tab.findChildren(QPushButton) if button.text() == "\u2261"], [])  # no grip, no icon of a menu, anywhere in the tab
+            self.assertTrue(all(not hasattr(row, "handle") for row in tab.step_rows))
+
+        self.assertFalse(hasattr(qt_app, "DragHandle"))
+        self.assertFalse(hasattr(self.tab, "move_step"))
 
     def test_a_row_is_no_wider_than_the_tab_and_the_longest_position_fits_its_box(self):
         row = self.tab.step_rows[0]
@@ -349,7 +330,7 @@ class PointerTabTest(MacWindowCase):
     def test_the_extensions_are_count_and_camera_and_count_is_of_clicks(self):
         self.assertEqual(self.tab.count_check.text(), "Count")
         self.assertEqual(self.tab.count_check.toolTip(), "Say aloud how many times it has clicked")
-        self.assertEqual(self.window.keyboard.count_check.toolTip(), "Say aloud how many times the right arrow has been pressed")
+        self.assertEqual(self.window.keyboard.count_check.toolTip(), "Say aloud how many times the key has been pressed")
         self.assertEqual(self.tab.camera_check.text(), "Camera")
 
     def test_camera_is_one_setting_on_every_tab(self):
@@ -384,9 +365,9 @@ class PointerTabTest(MacWindowCase):
 
         self.assertTrue(all(0.3 < gap < 0.8 for gap in gaps), gaps)  # two delays of 0.2 s apart: the arrow is between
 
-    def test_the_delays_of_the_app_are_1_3_1_6_and_1_9_seconds_for_everything_here_and_the_keyboard_tab_keeps_its_own(self):
+    def test_the_delays_of_the_app_are_1_3_1_6_and_1_9_seconds_for_everything_on_both_tabs(self):
         self.assertEqual(self.tab.press_delays, "1.3, 1.6, 1.9")
-        self.assertEqual(self.window.keyboard.press_delays, "1.2, 1.4")
+        self.assertEqual(self.window.keyboard.press_delays, "1.3, 1.6, 1.9")
 
     def test_the_app_hides_while_it_runs_and_comes_back_and_the_system_is_told_it_is_busy(self):
         self.rows((A, None, "0"), (B, None, "0"))
@@ -465,10 +446,10 @@ class PointerTabTest(MacWindowCase):
         self.assertGreaterEqual(retry[0] - done[0], 0.15)  # and a delay to the action of the next step
         self.assertEqual([click[:2] for click in self.clicked if click[:2] in (A, B)][-1], A)  # (the position of the next step is only counted after Retry)
 
-    def test_the_tooltips_say_the_delays_here_and_the_keyboard_tab_says_none(self):
-        self.assertIn("1.3, 1.6 or 1.9 s later, picked at random, Done runs", self.tab.step_rows[0].times.toolTip())
-        self.assertIn("1.3, 1.6 or 1.9 s after this step begins", self.tab.step_rows[0].entry.toolTip())
-        self.assertNotIn("later", self.window.keyboard.step_rows[0].time.toolTip())
+    def test_the_tooltips_say_the_delays_on_both_tabs(self):
+        for row in (self.tab.step_rows[0], self.window.keyboard.step_rows[0]):
+            self.assertIn("1.3, 1.6 or 1.9 s later, picked at random, Done runs", row.times.toolTip())
+            self.assertIn("1.3, 1.6 or 1.9 s after this step begins", row.entry.toolTip())
 
     def test_after_the_last_step_it_is_the_first_again(self):
         self.rows((A, None, "0"), (B, None, "0"))
@@ -787,35 +768,6 @@ class PointerTabTest(MacWindowCase):
         self.assertLessEqual(lefts[0] - title_left, 8)  # a little in from the edge of the box, as the text of any field is
         self.assertGreaterEqual(lefts[0] - title_left, 3)  # and not on its frame
         self.assertTrue(self.tab.step_rows[0].made.testAttribute(qt_app.Qt.WA_TransparentForMouseEvents))  # a click on it is a click on the box
-
-    def groups(self, widget):
-        """The runs of ink across `widget` (a box), as (left, right) in pixels from the left edge of the box: the glyphs of a word are one run, a space makes
-        another."""
-        image = self.window.grab().toImage()
-        ratio = image.devicePixelRatio()
-        top_left = widget.mapTo(self.window, widget.rect().topLeft())
-        x_from, x_to = int((top_left.x() + 3) * ratio), int((top_left.x() + widget.width() - 3) * ratio)  # (inside the frame of the box)
-        y_from, y_to = int((top_left.y() + 3) * ratio), int((top_left.y() + widget.height() - 3) * ratio)
-        inked = [any(image.pixelColor(x, y).lightness() < 200 for y in range(y_from, y_to)) for x in range(x_from, x_to)] + [False]
-        runs, begin = [], None
-
-        for place, on in enumerate(inked):
-            if on and begin is None:
-                begin = place
-            elif not on and begin is not None:
-                runs.append([begin / ratio + 3, (place - 1) / ratio + 3])  # (+ 3: the crop begins inside the frame)
-
-                begin = None
-
-        merged = []
-
-        for run in runs:
-            if merged and run[0] - merged[-1][1] - 1 / ratio < 3:  # less than three pixels apart: one word
-                merged[-1][1] = run[1]
-            else:
-                merged.append(run)
-
-        return merged
 
     def test_the_number_the_slash_and_the_number_typed_are_the_same_distance_apart_in_every_row(self):
         self.rows((A, None, "100"), (B, None, "250"), (C, None, "999"))

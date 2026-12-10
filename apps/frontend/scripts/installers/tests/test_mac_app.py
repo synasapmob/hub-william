@@ -179,7 +179,7 @@ class MacWindowTest(MacWindowCase):
     def test_the_keys_press_the_first_step_and_the_app_steps_aside_and_comes_back(self):
         window = self.window
 
-        window.keyboard.set_rows([("a", None, "00:00"), ("b", None, "00:00")])
+        window.keyboard.set_rows([("a", None, "0"), ("b", None, "0")])
         window.keyboard.press_delays = "0.2"
         window.keyboard.then_delays = "0.3"
         window.keyboard.button.click()
@@ -195,23 +195,10 @@ class MacWindowTest(MacWindowCase):
         self.assertEqual(self.hidden, ["hide", "show"])
         self.assertEqual(self.awake[-1], "let")
 
-    def test_the_keys_start_at_the_step_on_top_whatever_the_order(self):
-        window = self.window
-
-        window.keyboard.set_rows([("b", None, "00:00"), ("a", None, "00:00")])
-        window.keyboard.press_delays = "0.2"
-        window.keyboard.then_delays = "0.3"
-        window.keyboard.button.click()
-
-        self.assertTrue(self.wait_for(lambda: bool(self.pressed), 8))
-        self.assertEqual(self.pressed[0], KEY_CODES["b"])
-
-        window.keyboard.button.click()
-
     def test_a_shortcut_click_has_no_modifier(self):
         window = self.window
 
-        window.keyboard.set_rows([("a", 1, "00:00")])  # Opt+. at the start of the step: it clicks the spot of Opt+.
+        window.keyboard.set_rows([("a", 1, "0")])  # Opt+. at the start of the step: it clicks the spot of Opt+.
         window.keyboard.shortcut_positions[1] = (640, 360)
         window.keyboard.press_delays = "0.2"
         window.keyboard.button.click()
@@ -301,7 +288,7 @@ class MacWindowTest(MacWindowCase):
         window = self.window
 
         window.camera_check.setChecked(False)
-        window.keyboard.set_rows([("a", 1, "01:30"), ("space", None, "00:00")])
+        window.keyboard.set_rows([("a", 1, "130"), ("space", None, "0")])
         window.position = (5, 6)
         window.save_state()
 
@@ -312,7 +299,7 @@ class MacWindowTest(MacWindowCase):
 
         self.assertFalse(again.camera_check.isChecked())
         self.assertFalse(again.keyboard.camera_check.isChecked())
-        self.assertEqual([step_row.values() for step_row in again.keyboard.step_rows], [("a", 1, "01:30"), ("space", None, "00:00")])
+        self.assertEqual([step_row.values() for step_row in again.keyboard.step_rows], [("a", 1, "130"), ("space", None, "0")])
         self.assertEqual(again.position, (5, 6))
 
     def test_the_state_file_of_the_old_mac_app_is_read_and_what_it_had_for_ocr_is_let_be(self):
@@ -322,7 +309,7 @@ class MacWindowTest(MacWindowCase):
             "camera": False,
             "click": {"mode": 0, "time": "00:07", "type": 1, "first_clicks": "2", "position": [640, 360], "sound": True},
             "keys": {
-                "steps": [{"key": "1", "entry": 2, "time": "03:00"}, {"key": "2", "entry": None, "time": "04:00"}],
+                "steps": [{"key": "1", "entry": 2, "time": "03:00"}, {"key": "2", "entry": None, "time": "04:00"}],  # (the old Mac app had a time for each step)
                 "step": 1, "press_delays": "1.2, 1.5", "then_delays": "0.5", "positions": [[10, 20], None, None], "count": True,
             },
             "ocr": {"on": True, "region": [1, 2, 3, 4]},
@@ -338,7 +325,7 @@ class MacWindowTest(MacWindowCase):
         self.assertEqual(window.position, (640, 360))
         self.assertEqual(window.time_field.text(), "00:07")
         self.assertEqual(window.click_group.checkedId(), 1)
-        self.assertEqual([step_row.values() for step_row in window.keyboard.step_rows], [("1", 2, "03:00"), ("2", None, "04:00")])
+        self.assertEqual([step_row.values() for step_row in window.keyboard.step_rows], [("1", 2, "0"), ("2", None, "0")])  # a time becomes no limit of presses: its keys and actions are kept
         self.assertEqual(window.keyboard.shortcut_positions[0], (10, 20))
         self.assertTrue(window.keyboard.count_check.isChecked())
 

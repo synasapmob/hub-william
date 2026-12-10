@@ -74,7 +74,7 @@ export default function ExtensionsAutoGplxRoute() {
 
         <div className="max-w-xl space-y-6 px-5 pb-8 sm:px-6">
           <img
-            alt="The Auto GPLX window, light, with its icon and name over centred Click, Keyboard and Pointer tabs, on its Keyboard tab: a list of steps with titles over its columns (Shortcut, Action and Time), the key, what each does when it begins, how long it lasts, an x that removes it and a grip that moves it, an Add button at the end of the Steps heading, the three clicks, each with what it does, its keys and where it clicks, the Extensions Count and Camera, small arrows of refreshing beside Shortcut and Time, and the Start Auto button."
+            alt="The Auto GPLX window, light, with its icon and name over centred Click, Keyboard and Pointer tabs, on its Keyboard tab: a list of steps with titles over its columns (Shortcut, Action and Times), the key, what each does when it begins and its Times as the presses made so far in silver and the number to make, an x that removes it, an Add button at the end of the Steps heading, the three clicks, each with what it does, its keys and where it clicks, the Extensions Count and Camera, a small arrow of refreshing beside Shortcut, and the Start Auto button."
             className="w-full rounded-xl border border-slate-200 shadow-sm"
             height={1268}
             src={`${import.meta.env.BASE_URL}assets/auto-gplx-overview.png`}
@@ -125,23 +125,27 @@ export default function ExtensionsAutoGplxRoute() {
               The Keyboard tab runs a list of steps from the top down. Press +
               Add for each step you want and give it a key (a letter, a number,
               an arrow...), what it does when it begins (none, Retry or
-              Practice) and how long it lasts. When the time is up it runs Done
-              and moves on, then starts again from the first. Drag the grip at
-              the end of a row to move a step up or down: moving a step starts
-              everything again from the first. A step presses its key and then
-              the right arrow, round and round, each after a short random delay
-              (a little over a second). Under Actions, each shortcut has its
-              keys and the spot it clicks: Opt+/ is Done, Opt+. is Retry and
-              Opt+, is Practice. Press the keys of one and then the keys you
-              want instead (with Opt, Shift, Ctrl or Cmd), and pick a spot on
-              the screen or type its X and Y. Count says how many times the
-              arrow was pressed, now and then; The arrow beside Shortcut starts
-              over from the first step, and the one beside Time puts every time
-              to 00:00. The key of the step under way is always in orange: it is
-              the first one before anything runs, it goes down the list while
-              the keys run, and it stays where it was when you cancel: Start
-              Auto goes on from there, with the time of that step counted from
-              zero. Esc stops.
+              Practice) and how many times it presses its key. Times reads like
+              0 / 100: the presses made so far, in silver and counting up by
+              itself, and the number you set (0 keeps the step until you press
+              Done). It all goes one click or key at a time, and nothing is
+              counted while another waits. Every wait is one of 1.3, 1.6 or 1.9
+              seconds, picked at random each time: a step waits and clicks its
+              action, waits and presses its key, waits and presses the right
+              arrow, and so on again and again. When it has made its presses and
+              pressed the arrow of the last, it waits and clicks Done, and the
+              next step begins; after the last it is the first again. Under
+              Actions, each shortcut has its keys and the spot it clicks: Opt+/
+              is Done, Opt+. is Retry and Opt+, is Practice. Press the keys of
+              one and then the keys you want instead (with Opt, Shift, Ctrl or
+              Cmd), and pick a spot on the screen or type its X and Y. Count
+              says how many times the key was pressed, now and then; the arrow
+              beside Shortcut starts over from the first step with every count
+              at 0. The key of the step under way is always in orange: it is the
+              first one before anything runs, it goes down the list while the
+              keys run, and it stays where it was when you cancel: Start Auto
+              goes on from there, counting that step again from 0. The steps
+              cannot be moved, only added and taken out. Esc stops.
             </p>
           </div>
 

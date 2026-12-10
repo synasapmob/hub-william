@@ -24,12 +24,12 @@ from click_timing import (
     ALWAYS, DEFAULT_FIRST_CLICKS, DEFAULT_TEXT, FIRST_CLICKS_GAP, HINT_TEXT, TIMER, next_deadline, parse_first_clicks,
     parse_interval, save_title, wait_until,
 )
-from engine import START_DELAY, InputUnavailable, KeysEngine, PointerEngine
+from engine import START_DELAY, InputUnavailable, KeyboardEngine, PointerEngine
 from key_sequence import (
-    POINTER_DELAYS, DEFAULT_PRESS_DELAYS, DEFAULT_POINTER_ROWS, DEFAULT_ROWS, DEFAULT_THEN, DEFAULT_THEN_DELAYS, DEFAULT_TIMER, ENTRY_CHOICES, ENTRY_DELAY, MAX_STEPS,
-    SAY_EVERY, DEFAULT_BINDINGS, MODIFIER_LABELS, MODIFIERS, SHORTCUT_ABOUT, SHORTCUT_KEY_NAMES, SHORTCUT_ROLES, SHORTCUTS, Binding, KeyCycle, Phases,
-    PointerCycle, PointerPhases, PointerStep, SpokenCount, Step, binding_error, bindings_from_state, missing_spots, parse_clock, parse_delays, parse_key, pointer_rows_from_state,
-    parse_times, position_text, rows_from_state, spot_users, state_from_bindings, state_from_pointer_rows, state_from_rows, warning_text,
+    DEFAULT_BINDINGS, DEFAULT_POINTER_ROWS, DEFAULT_ROWS, ENTRY_CHOICES, MAX_STEPS, MODIFIER_LABELS, MODIFIERS, SAY_EVERY, SHORTCUT_ABOUT, SHORTCUT_KEY_NAMES,
+    SHORTCUT_ROLES, SHORTCUTS, STEP_DELAYS, Binding, SpokenCount, Step, StepCycle, StepPhases, binding_error, bindings_from_state, missing_spots, parse_delays,
+    parse_key, parse_times, pointer_rows_from_state, position_text, rows_from_state, spot_users, state_from_bindings, state_from_pointer_rows, state_from_rows,
+    warning_text,
 )
 
 WINDOWS = sys.platform == "win32"
@@ -49,12 +49,12 @@ MARGIN_TOP, MARGIN_SIDE, MARGIN_BOTTOM = 28, 24, 22  # between the window and wh
 SECTION_GAP = 18  # between the sections of a tab (Steps, Click spots, Delays)
 BLOCK_GAP = 26  # the least space between the form of a tab and its buttons; a taller window gives them more
 ICON_SIZE = 56
-STEP_KEY_WIDTH, STEP_ENTRY_WIDTH, STEP_TIME_WIDTH, STEP_REMOVE_WIDTH, STEP_HANDLE_WIDTH, STEP_GAP = 84, 104, 84, 28, 28, 8
+STEP_KEY_WIDTH, STEP_REMOVE_WIDTH = 84, 28  # a row of the Keyboard tab: the key and the x
 ADD_WIDTH = 72  # the + Add button, at the right end of the heading of the steps
-POINTER_NUMBER_WIDTH, POINTER_ENTRY_WIDTH, POINTER_WHERE_WIDTH, POINTER_TIMES_WIDTH, POINTER_GAP = 44, 84, 128, 78, 5  # a row of the Pointer tab (no grip: its steps are not moved)
-PROGRESS_MS = 200  # how often the Pointer tab looks at how many clicks the step under way has made, while it runs
-PROGRESS_STYLE = "QLabel { color: gray; }"  # the clicks made so far: in the silver of the titles, so it is told from what the person types
-GRIP_HELD_STYLE = "QPushButton { color: #2f81f7; }"  # the grip while it is held: only its icon takes the colour, the row does not
+POINTER_NUMBER_WIDTH, POINTER_WHERE_WIDTH = 44, 128  # a row of the Pointer tab: the number of the step and where it clicks
+ENTRY_WIDTH, TIMES_WIDTH, ROW_GAP = 84, 78, 5  # the boxes both tabs have in a row, and the space between the boxes of a row (the steps are not moved: no grip)
+PROGRESS_MS = 200  # how often a tab of steps looks at how many presses or clicks the step under way has made, while it runs
+PROGRESS_STYLE = "QLabel { color: gray; }"  # the presses made so far: in the silver of the titles, so it is told from what the person types
 ICON_BUTTON = 18  # the little buttons with an arrow of refreshing, in the titles of the columns of the steps
 ICON_BUTTON_STYLE = "QToolButton { color: gray; border: none; font-size: 14px; } QToolButton:hover { color: #333333; } QToolButton:disabled { color: #cfcfcf; }"
 CAMERA_CHECK_MS = 500  # how often the camera is looked at, on a Mac, while the keys or the clicks run
@@ -510,48 +510,8 @@ class SpotPopover(QFrame):
         self.moved.emit(None)
 
 
-class DragHandle(QPushButton):
-    """The grip at the end of a row: held and moved up or down, it takes the row to another place in the list."""
-
-    grabbed = Signal()  # it was pressed
-    dragged = Signal(int)  # where the pointer is now, up and down, in the pixels of the screen
-    dropped = Signal()  # it was let go
-
-    def __init__(self):
-        super().__init__("\u2261")
-
-        self.held = False
-        self.setFixedWidth(STEP_HANDLE_WIDTH)
-        self.setCursor(Qt.OpenHandCursor)
-        self.setToolTip("Hold and drag to move this step up or down")
-
-    def mousePressEvent(self, event):
-        if event.button() != Qt.LeftButton or not self.isEnabled():
-            return super().mousePressEvent(event)
-
-        self.held = True  # the box is not pressed down as a button is (only its icon takes the colour), so the button's own handling is left out
-
-        self.setCursor(Qt.ClosedHandCursor)
-        self.setStyleSheet(GRIP_HELD_STYLE)
-        self.grabbed.emit()
-
-    def mouseMoveEvent(self, event):
-        if self.held:
-            self.dragged.emit(int(event.globalPosition().y()))
-
-    def mouseReleaseEvent(self, event):
-        if not self.held:
-            return super().mouseReleaseEvent(event)
-
-        self.held = False
-
-        self.setCursor(Qt.OpenHandCursor)
-        self.setStyleSheet("")
-        self.dropped.emit()
-
-
 class TimesBox(QLineEdit):
-    """The Times of a step of the Pointer tab, in one box: the clicks made so far, in silver and in front (`0 /`, which counts up by itself and is not typed),
+    """The Times of a step, in one box: the presses or clicks made so far, in silver and in front (`0 /`, which counts up by itself and is not typed),
     and then the number to make, which is. The silver part is a label over the box, and the typed text begins after it, a space after the slash, which is the
     space there is between the number and the slash too: the three are the same distance apart whatever the number."""
 
@@ -590,43 +550,36 @@ class TimesBox(QLineEdit):
 
 
 class RowBase(QWidget):
-    """What a row of a list of steps has on every tab: what it does when it begins, the x that removes it and the grip that moves it. The rest (what the step
-    presses or clicks, and how long it goes on) is for the row of the tab to say, and it calls `set_names` when it is built."""
+    """What a row of a list of steps has on every tab: what it does when it begins, how many times it presses or clicks (the box of Times) and the x that removes it.
+    The rest (what the step presses or clicks) is for the row of the tab to say, which calls `set_names` when it is built. The steps are not moved: no grip."""
 
     changed = Signal()  # something in the row was edited
     removed = Signal(object)  # the x was pressed: this row
-    grabbed = Signal(object)  # the grip was pressed: this row
-    dragged = Signal(object, int)  # the grip moves: this row, and where the pointer is, up and down, on the screen
-    dropped = Signal(object)  # the grip was let go: this row
+    does = ""  # what a step of this tab does each time, in the tooltip of its Times: "presses its key", "clicks its position"
 
-    def __init__(self, entry, entry_width, movable=True):
+    def __init__(self, entry, times):
         super().__init__()
 
         self.entry = QComboBox()
         self.entry.addItems(["none"] + [SHORTCUT_ROLES[index] for index in ENTRY_CHOICES if index is not None])  # by what each does, not by its keys
-        self.entry.setFixedWidth(entry_width)
+        self.entry.setFixedWidth(ENTRY_WIDTH)
         self.entry.setCurrentIndex(ENTRY_CHOICES.index(entry) if entry in ENTRY_CHOICES else 0)
+        self.times = TimesBox(times, TIMES_WIDTH)  # the number to make, which is typed, after the presses made so far, which are not
+        self.made = self.times.made
+        self.cell = self.times  # the box of the row
         self.remove = QPushButton("x")
         self.remove.setFixedWidth(STEP_REMOVE_WIDTH)
         self.remove.setToolTip("Remove this step")
         self.remove.clicked.connect(lambda: self.removed.emit(self))
-        self.handle = None  # the last box of a row that can be moved
-        self.movable = movable
-
-        if movable:
-            self.handle = DragHandle()
-            self.handle.grabbed.connect(lambda: self.grabbed.emit(self))
-            self.handle.dragged.connect(lambda y: self.dragged.emit(self, y))
-            self.handle.dropped.connect(lambda: self.dropped.emit(self))
-
+        self.times.textChanged.connect(lambda *_: self.changed.emit())
         self.entry.currentIndexChanged.connect(lambda *_: self.changed.emit())
 
-    def line(self, widgets, gap):
-        """Put the boxes of the row side by side, `gap` apart."""
+    def line(self, widgets):
+        """Put the boxes of the row side by side."""
         box = QHBoxLayout(self)
 
         box.setContentsMargins(0, 0, 0, 0)
-        box.setSpacing(gap)
+        box.setSpacing(ROW_GAP)
 
         for widget in widgets:
             box.addWidget(widget)
@@ -635,106 +588,85 @@ class RowBase(QWidget):
 
     def inputs(self):
         """What is typed or chosen in the row, which is off while the keys run."""
-        return (self.entry,)
+        return (self.entry, self.times)
 
     def set_number(self, number):
         """The place of the row in the list (1 is the first): a row says it only when it shows it."""
 
     def set_names(self, names):
-        """The tooltips say which keys each thing is, as they are now: the person can change them."""
+        """The tooltips say which keys each thing is, as they are now: the person can change them, and how long it waits (the delays are the same for every wait)."""
+        wait = delays_in_words(STEP_DELAYS)
+
         self.entry.setToolTip(
-            f"What it does {ENTRY_DELAY:g} s after this step begins ({', '.join(f'{SHORTCUT_ROLES[index]}: {names[index]}' for index in ENTRY_CHOICES if index is not None)})"
+            f"What it does ({wait} after this step begins, picked at random: {', '.join(f'{SHORTCUT_ROLES[index]}: {names[index]}' for index in ENTRY_CHOICES if index is not None)})"
+        )
+        self.made.setToolTip("How many times this step has done it so far")
+        self.times.setToolTip(
+            f"How many times this step {self.does}. After the last, {wait} later, picked at random, {SHORTCUT_ROLES[0]} runs ({names[0]}) and the next step begins; "
+            f"0 keeps it until you press {names[0]}"
         )
 
+    def set_made(self, made):
+        """The step has made `made` presses or clicks: it is said in silver, in the box and before the number to make (`0 / 100`)."""
+        self.times.set_made(made)
+
     def set_inputs_enabled(self, enabled, several):
-        """`several`: there is more than one step, so one can be removed and one can be moved."""
+        """`several`: there is more than one step, so one can be removed."""
         for widget in self.inputs():
             widget.setEnabled(enabled)
 
         self.remove.setEnabled(enabled and several)
 
-        if self.handle is not None:
-            self.handle.setEnabled(enabled and several)
-
 
 class StepRow(RowBase):
-    """One row of the list of steps of the Keyboard tab: its key, what it does when it begins, its time, the x that removes it and the grip that moves it."""
+    """One row of the list of steps of the Keyboard tab: its key, what it does when it begins, how many times it presses it and the x."""
 
-    def __init__(self, key, entry, clock, names=None):
-        super().__init__(entry, STEP_ENTRY_WIDTH)
+    does = "presses its key"
+
+    def __init__(self, key, entry, times, names=None):
+        super().__init__(entry, times)
 
         self.key = field(key, STEP_KEY_WIDTH)
         self.key.setToolTip("The key this step presses: a letter, a number, an arrow (arrow-right), space, return or tab")
-        self.time = field(clock, STEP_TIME_WIDTH)
         self.key.textChanged.connect(lambda *_: self.changed.emit())
-        self.time.textChanged.connect(lambda *_: self.changed.emit())
         self.set_names(names or SHORTCUT_NAMES)
-        self.line((self.key, self.entry, self.time, self.remove, self.handle), STEP_GAP)
+        self.line((self.key, self.entry, self.times, self.remove))
 
     def inputs(self):
-        return (self.key, self.entry, self.time)
-
-    def set_names(self, names):
-        super().set_names(names)
-
-        self.time.setToolTip(
-            f"How long this step lasts. When it is up, {SHORTCUT_ROLES[0]} runs ({names[0]}) and the next step begins; 00:00 keeps it until you press {names[0]}"
-        )
+        return (self.key, self.entry, self.times)
 
     def set_active(self, active):
-        """The step under way, the one that moves on when its time is up: its key is in orange, and nothing else of the row changes."""
+        """The step under way, the one that moves on when its presses are made: its key is in orange, and nothing else of the row changes."""
         self.key.setStyleSheet(ACTIVE_KEY_STYLE if active else "")
 
     def values(self):
-        """(key, entry, time): the key and the time as typed, the entry as an index of SHORTCUTS or None."""
-        return self.key.text(), ENTRY_CHOICES[self.entry.currentIndex()], self.time.text()
+        """(key, entry, times): the key and the number of times as typed, the entry as an index of SHORTCUTS or None."""
+        return self.key.text(), ENTRY_CHOICES[self.entry.currentIndex()], self.times.text()
 
 
 class PointerRow(RowBase):
-    """One row of the list of steps of the Pointer tab: its number, what it does when it begins, where it clicks, how many times (a box with the clicks made so
-    far, in silver, and the number to make, which is typed) and the x. It has no grip: the steps of this tab are not moved."""
+    """One row of the list of steps of the Pointer tab: its number, what it does when it begins, where it clicks, how many times and the x."""
 
+    does = "clicks its position"
     position_pressed = Signal(object)  # the box of where was pressed: this row
 
     def __init__(self, position, entry, times, names=None):
-        super().__init__(entry, POINTER_ENTRY_WIDTH, movable=False)
+        super().__init__(entry, times)
 
         self.position = position
         self.number = QLabel("1")
         self.where = QPushButton(position_text(position))
-        self.times = TimesBox(times, POINTER_TIMES_WIDTH)  # the number to make, which is typed, after the clicks made so far, which are not
-        self.made = self.times.made
-        self.cell = self.times  # the box of the row
 
         self.number.setFixedWidth(POINTER_NUMBER_WIDTH)
         self.number.setMinimumHeight(self.entry.sizeHint().height())
         self.where.setFixedWidth(POINTER_WHERE_WIDTH)
         self.where.setToolTip("Where this step clicks: press to change it")
         self.where.clicked.connect(lambda: self.position_pressed.emit(self))
-        self.times.textChanged.connect(lambda *_: self.changed.emit())
         self.set_names(names or SHORTCUT_NAMES)
-        self.line((self.number, self.entry, self.where, self.cell, self.remove), POINTER_GAP)
+        self.line((self.number, self.entry, self.where, self.times, self.remove))
 
     def inputs(self):
         return (self.entry, self.where, self.times)
-
-    def set_names(self, names):
-        super().set_names(names)
-
-        wait = delays_in_words(POINTER_DELAYS)
-
-        self.entry.setToolTip(
-            f"What it does ({wait} after this step begins, picked at random: {', '.join(f'{SHORTCUT_ROLES[index]}: {names[index]}' for index in ENTRY_CHOICES if index is not None)})"
-        )
-        self.made.setToolTip("How many times this step has clicked its position so far")
-        self.times.setToolTip(
-            f"How many times this step clicks its position. After the last, {wait} later, picked at random, {SHORTCUT_ROLES[0]} runs ({names[0]}) and the next step "
-            f"begins; 0 keeps it until you press {names[0]}"
-        )
-
-    def set_made(self, made):
-        """The step has made `made` clicks: it is said in silver, in the box and before the number to make (`0 / 100`)."""
-        self.times.set_made(made)
 
     def set_number(self, number):
         self.number.setText(str(number))
@@ -832,15 +764,16 @@ def section(text):
 
 class StepsTab(QWidget):
     """A tab with a list of steps that run one after another, and the three actions that fire from them: what the Keyboard tab and the Pointer tab have
-    alike. A step lasts its time; when it is up Done runs and the next step begins, and after the last it is the first again. What a row of the list holds,
-    and what a step does while it is under way, is for the tab to say."""
+    alike. A step presses its key or clicks its position as many times as it is asked (the Times of its row, which says how many it has made so far); then
+    Done runs and the next step begins, and after the last it is the first again. What a row of the list holds, and what a step does each time, is for the
+    tab to say."""
 
     heading = ""  # the name of the list
     state_key = ""  # where the tab keeps what it keeps, in the file of settings
     running_reason = ""  # what the system is told while it runs
     count_tip = ""
-    reset_tip = "Back to the first step: the time of the step and the count start again from the beginning"
-    zero_button = None  # the arrow beside Time that puts every time to 00:00: the Keyboard tab has it, the Pointer tab has no times to put back
+    reset_tip = "Back to the first step: the count of every step and what is said aloud start again from the beginning"
+    engine_class = None  # what runs it: StepEngine's variant for the key or for the click
 
     def __init__(self, owner):
         super().__init__()
@@ -849,12 +782,16 @@ class StepsTab(QWidget):
         self.step_rows = []  # the list of steps, a row each
         self.shortcut_positions = [None] * len(SHORTCUTS)  # where each shortcut clicks
         self.shortcut_bindings = list(DEFAULT_BINDINGS)  # the keys of each: the person may change them
-        self.press_delays = DEFAULT_PRESS_DELAYS  # how long a step waits before it acts (neither is shown or kept, and a settings file does not change it)
+        self.press_delays = STEP_DELAYS  # every wait of the tab is one of these, at random: before an action, between presses and arrows, before Done (not shown or kept)
+        self.phases = None  # what fires by itself, while the run goes on: it knows how many presses the step under way has made
+        self.progress_timer = QTimer(self)
         self.current_step = 0  # the step under way: what the engine says while it runs, and, when it stops, where it was: the next run begins there
         self.cycle = None  # the cycle of the run, while there is one: it knows where the run is
         self.count_on = False
         self.spoken = SpokenCount(SAY_EVERY)  # lives as long as the app: only a move to the first step starts it again
         self.refresh_requested = threading.Event()  # set by the arrow of refreshing while it runs; the run starts over when it sees it
+
+        self.progress_timer.timeout.connect(self.show_progress)
         self.build()
 
     # ----- what a tab says of itself
@@ -883,19 +820,28 @@ class StepsTab(QWidget):
         """Why the list cannot run, in words, or None."""
         raise NotImplementedError
 
-    def current_steps(self):
-        """The list as Steps, for the engine. Only after the blocker said there is nothing wrong with it."""
+    def step_code(self, value):
+        """What a step presses or clicks, from what its row holds (a key as typed, a position): the code of the key, or the position."""
         raise NotImplementedError
 
+    def current_steps(self):
+        """The list as Steps, for the engine. Only after the blocker said there is nothing wrong with it."""
+        return [Step(self.step_code(value), entry, parse_times(times)) for value, entry, times in self.rows()]
+
     def make_cycle(self, steps):
-        raise NotImplementedError
+        return StepCycle(steps, parse_delays(self.press_delays), self.current_step)
 
     def make_phases(self, steps, cycle):
         """What fires by itself while the run goes on."""
-        return Phases(steps)
+        self.phases = StepPhases(cycle, waited=START_DELAY)  # (the second the app waits to step aside is part of the wait before the first action)
+
+        return self.phases
 
     def make_engine(self, cycle, phases):
-        raise NotImplementedError
+        return self.engine_class(
+            self.owner.system, cycle, list(self.shortcut_positions), phases, self.spoken, self.refresh_requested, lambda: self.count_on,
+            bindings=list(self.shortcut_bindings),
+        )
 
     # ----- building
 
@@ -932,7 +878,7 @@ class StepsTab(QWidget):
         titles = QHBoxLayout()
 
         titles.setContentsMargins(0, 0, 0, 0)
-        titles.setSpacing(self.title_gap)
+        titles.setSpacing(ROW_GAP)
 
         for title in self.step_title_boxes:
             titles.addWidget(title)
@@ -1108,7 +1054,6 @@ class StepsTab(QWidget):
 
         step_row.changed.connect(self.changed)
         step_row.removed.connect(self.remove_step)
-        step_row.dragged.connect(self.move_step)
         self.step_rows.append(step_row)
         self.steps_layout.addWidget(step_row)
 
@@ -1147,8 +1092,14 @@ class StepsTab(QWidget):
             step_row.set_active(position == self.current_step)
 
     def start_over(self):
-        """Back to the first step, with the count from one and the time of the step from 0 s: what the arrow of refreshing at the first column does, and
-        what a step moved or taken out does too, since the list is not the one the run was in. What is typed stays."""
+        """Back to the first step, with the count said aloud from one and the count of every step at 0: what the arrow of refreshing at the first column does,
+        and what a step taken out does too, since the list is not the one the run was in. What is typed stays."""
+        for step_row in self.step_rows:
+            step_row.set_made(0)
+
+        if self.phases is not None:
+            self.phases.progress = (0, 0)
+
         self.spoken.restart()
 
         if self.owner.running is not self:  # nothing runs here: nothing counts either, and the next run begins at the first step
@@ -1158,26 +1109,6 @@ class StepsTab(QWidget):
             self.owner.save_state()
         else:  # it runs: the run starts over where it is, and tells the window which step it is on
             self.refresh_requested.set()
-
-    def move_step(self, step_row, y):
-        """The grip of `step_row` is held with the pointer at `y` on the screen: the row goes where the pointer is, between the rows it has passed."""
-        if step_row not in self.step_rows:
-            return
-
-        others = [other for other in self.step_rows if other is not step_row]
-        place = sum(1 for other in others if other.mapToGlobal(other.rect().center()).y() < y)
-
-        if place == self.step_rows.index(step_row):
-            return
-
-        self.step_rows.remove(step_row)
-        self.step_rows.insert(place, step_row)
-        self.steps_layout.removeWidget(step_row)
-        self.steps_layout.insertWidget(place, step_row)
-        self.steps_layout.activate()  # the rows take their new places now: the next move is measured from them
-        self.refresh_steps(False)  # their numbers are those of their new places
-        self.start_over()  # the order is another: everything begins again from the first step, the one on top now
-        self.changed()  # the order is what the spots say ("step 1 uses it") and what is kept
 
     def refresh_steps(self, resize=True, enabled=None):
         """Allow only what the length of the list and the run allow.
@@ -1222,7 +1153,7 @@ class StepsTab(QWidget):
             self.owner.stop_speaking()
 
     def set_inputs_enabled(self, enabled):
-        for control in (*self.spot_chips, *self.shortcut_boxes, self.count_check, *([self.zero_button] if self.zero_button is not None else [])):
+        for control in (*self.spot_chips, *self.shortcut_boxes, self.count_check):
             control.setEnabled(enabled)
 
         if enabled:
@@ -1290,7 +1221,7 @@ class StepsTab(QWidget):
 
         self.apply_marks()  # (a step that is no longer there is the first)
 
-        self.cycle = cycle = self.make_cycle(steps)  # it begins at the step of the orange mark, where the last run stopped (the first one, the first time), and its time counts from 0 s
+        self.cycle = cycle = self.make_cycle(steps)  # it begins at the step of the orange mark, where the last run stopped (the first one, the first time), and its count from 0
         phases = self.make_phases(steps, cycle)
 
         owner.set_inputs_enabled(False)
@@ -1311,11 +1242,33 @@ class StepsTab(QWidget):
 
         engine = self.make_engine(cycle, phases)
 
+        self.step_rows[self.current_step].set_made(0)  # the step it begins at counts from 0 again
+        self.progress_timer.start(PROGRESS_MS)
+
         threading.Thread(target=owner.guarded, args=(cancel, engine.run, cancel), daemon=True).start()
         threading.Thread(target=owner.watch_escape, args=(cancel,), daemon=True).start()
 
+    # ----- how far the step under way is
+
+    def show_progress(self):
+        """Each look, while it runs: the presses the step under way has made are in its row (the others keep what they had)."""
+        phases = self.phases
+
+        if phases is None:
+            return
+
+        index, made = phases.progress
+
+        if index < len(self.step_rows):
+            self.step_rows[index].set_made(made)
+
     def stopped(self):
         """The run is over (or there was none): where it was is where the next begins, and the button starts again."""
+        self.show_progress()  # the last of what was made stays in the row
+        self.progress_timer.stop()
+
+        self.phases = None
+
         if self.cycle is not None:
             self.current_step = self.cycle.index
             self.cycle = None
@@ -1326,38 +1279,30 @@ class StepsTab(QWidget):
 
 
 class KeyboardTab(StepsTab):
-    """Each step presses its key, then the right arrow, over and over, until its time is up."""
+    """Each step presses its key, then the right arrow, over and over, as many times as it is asked."""
 
     heading = "Steps"
     state_key = "keys"
     running_reason = "Pressing keys"
-    count_tip = "Say aloud how many times the right arrow has been pressed"
-    title_gap = STEP_GAP
-
-    def __init__(self, owner):
-        super().__init__(owner)
-
-        self.then_delays = DEFAULT_THEN_DELAYS  # the delay of the right arrow, which is pressed after the key of every step
+    count_tip = "Say aloud how many times the key has been pressed"
+    engine_class = KeyboardEngine
 
     def columns(self):
-        self.zero_button = icon_button("Every time back to 00:00", self.reset_times)
-
         return (
             ("Shortcut", STEP_KEY_WIDTH, "The key this step presses: a letter, a number, an arrow (arrow-right), space, return or tab", self.reset_button),
-            ("Action", STEP_ENTRY_WIDTH, "What it does when this step begins: none, Retry or Practice", None),
-            ("Time", STEP_TIME_WIDTH, "How long this step lasts, as mm:ss; 00:00 keeps it until Done is pressed", self.zero_button),
+            ("Action", ENTRY_WIDTH, "What it does when this step begins: none, Retry or Practice", None),
+            (
+                "Times", TIMES_WIDTH,
+                "How many times this step presses its key: the presses made so far, in silver, and the number to make, which you type; 0 keeps it until Done is pressed",
+                None,
+            ),
         )
 
     def make_row(self, values):
         return StepRow(*values, self.shortcut_names())
 
-    def reset_times(self):
-        """Every time back to 00:00 (the list cannot be edited while it runs, and then this is off)."""
-        for step_row in self.step_rows:
-            step_row.time.setText("00:00")
-
     def new_values(self):
-        return (str(len(self.step_rows) + 1) if len(self.step_rows) < 9 else "a", None, DEFAULT_TIMER)
+        return (str(len(self.step_rows) + 1) if len(self.step_rows) < 9 else "a", None, "0")
 
     def first_rows(self):
         return DEFAULT_ROWS
@@ -1370,7 +1315,7 @@ class KeyboardTab(StepsTab):
 
     def rows_blocker(self):
         for number, step_row in enumerate(self.step_rows, 1):
-            for part, parse, edit in (("key", parse_key, step_row.key), ("time", parse_clock, step_row.time)):
+            for part, parse, edit in (("key", parse_key, step_row.key), ("times", parse_times, step_row.times)):
                 try:
                     parse(edit.text())
                 except ValueError as error:
@@ -1378,44 +1323,26 @@ class KeyboardTab(StepsTab):
 
         return None
 
-    def current_steps(self):
-        return [Step(parse_key(key), entry, parse_clock(clock)) for key, entry, clock in self.rows()]
-
-    def make_cycle(self, steps):
-        return KeyCycle(steps, parse_delays(self.press_delays), parse_key(DEFAULT_THEN), parse_delays(self.then_delays), self.current_step)  # the other key is the right arrow
-
-    def make_engine(self, cycle, phases):
-        return KeysEngine(
-            self.owner.system, cycle, list(self.shortcut_positions), phases, self.spoken, self.refresh_requested, lambda: self.count_on,
-            bindings=list(self.shortcut_bindings),
-        )
+    def step_code(self, value):
+        return parse_key(value)
 
 
 class PointerTab(StepsTab):
-    """Each step clicks its position, over and over, as many times as it is asked: for the places that do not take keys."""
+    """Each step clicks its position, then the right arrow, over and over, as many times as it is asked: for the places that do not take keys."""
 
     heading = "Pointers"
     state_key = "pointer"
     running_reason = "Clicking positions"
     count_tip = "Say aloud how many times it has clicked"
-    title_gap = POINTER_GAP
-
-    def __init__(self, owner):
-        super().__init__(owner)
-
-        self.press_delays = POINTER_DELAYS  # every wait of this tab is one of these, at random: before an action, between the clicks and before Done
-        self.phases = None  # what fires by itself, while the run goes on: it knows how many clicks the step under way has made
-        self.progress_timer = QTimer(self)
-
-        self.progress_timer.timeout.connect(self.show_progress)
+    engine_class = PointerEngine
 
     def columns(self):
         return (
             ("Step", POINTER_NUMBER_WIDTH, "The number of the step; the one under way is in orange", self.reset_button),
-            ("Action", POINTER_ENTRY_WIDTH, "What it does when this step begins: none, Retry or Practice", None),
+            ("Action", ENTRY_WIDTH, "What it does when this step begins: none, Retry or Practice", None),
             ("Position", POINTER_WHERE_WIDTH, "Where this step clicks, over and over: press the box to change it", None),
             (
-                "Times", POINTER_TIMES_WIDTH,
+                "Times", TIMES_WIDTH,
                 "How many times this step clicks its position: the clicks made so far, in silver, and the number to make, which you type; 0 keeps it until Done is pressed",
                 None,
             ),
@@ -1452,22 +1379,8 @@ class PointerTab(StepsTab):
 
         return None
 
-    def current_steps(self):
-        return [PointerStep(position, entry, parse_times(times)) for position, entry, times in self.rows()]
-
-    def make_cycle(self, steps):
-        return PointerCycle(steps, parse_delays(self.press_delays), self.current_step)
-
-    def make_phases(self, steps, cycle):
-        self.phases = PointerPhases(cycle, waited=START_DELAY)  # (the second the app waits to step aside is part of the wait before the first action)
-
-        return self.phases
-
-    def make_engine(self, cycle, phases):
-        return PointerEngine(
-            self.owner.system, cycle, list(self.shortcut_positions), phases, self.spoken, self.refresh_requested, lambda: self.count_on,
-            bindings=list(self.shortcut_bindings),
-        )
+    def step_code(self, value):
+        return value
 
     def open_step_spot(self, step_row):
         if self.owner.cancel is not None or step_row not in self.step_rows:
@@ -1477,45 +1390,6 @@ class PointerTab(StepsTab):
             step_row, f"Step {self.step_rows.index(step_row) + 1}", "Where this step clicks, over and over, as many times as it is asked", step_row.position,
             None, step_row.where,
         )
-
-    # ----- how far the step under way is
-
-    def show_progress(self):
-        """Each look, while it runs: the clicks the step under way has made are in its row (the others keep what they had)."""
-        phases = self.phases
-
-        if phases is None:
-            return
-
-        index, made = phases.progress
-
-        if index < len(self.step_rows):
-            self.step_rows[index].set_made(made)
-
-    def start_over(self):
-        """The count of every step goes back to 0 as the list goes back to its first step."""
-        for step_row in self.step_rows:
-            step_row.set_made(0)
-
-        if self.phases is not None:
-            self.phases.progress = (0, 0)
-
-        super().start_over()
-
-    def begin(self):
-        super().begin()
-
-        if self.owner.running is self:  # (it did begin)
-            self.step_rows[self.current_step].set_made(0)  # the step it begins at counts from 0 again, as its time did
-            self.progress_timer.start(PROGRESS_MS)
-
-    def stopped(self):
-        self.show_progress()  # the last of what was made stays in the row
-        self.progress_timer.stop()
-
-        self.phases = None
-
-        super().stopped()
 
     # ----- saved state
 

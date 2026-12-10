@@ -295,9 +295,9 @@ class EngineTest(unittest.TestCase):
         user32 = FakeUser32()
         system = win.WindowsSystem(show_step=shown.append, user32=user32)
         steps = [keys.Step(18 + number, None, 0) for number in range(4)]  # the keys 1 to 4
-        cycle = keys.KeyCycle(steps, [0.2], keys.parse_key("arrow-right"), [0.2], 1)
+        cycle = keys.StepCycle(steps, [0.2], 1)
         positions = [(100, 100), (200, 200), (300, 300)]
-        run = engine.KeysEngine(system, cycle, positions, keys.Phases(steps), keys.SpokenCount([1]), threading.Event(), lambda: False, 0.1)
+        run = engine.KeyboardEngine(system, cycle, positions, keys.StepPhases(cycle), keys.SpokenCount([1]), threading.Event(), lambda: False, 0.1)
         cancel = threading.Event()
 
         user32.start = time.monotonic()

@@ -28,12 +28,14 @@ describe("ExtensionsAutoGplxRoute", () => {
 
     expect(screen.getByText(/Press Esc to stop/)).toBeVisible();
     expect(
-      screen.getByText(/Count says how many times the arrow was pressed/),
+      screen.getByText(/Count says how many times the key was pressed/),
     ).toBeVisible();
     expect(
       screen.getByText(/Count says how many times it has clicked/),
     ).toBeVisible();
-    expect(screen.getByText(/Drag the grip at the end of a row/)).toBeVisible();
+    expect(
+      screen.getByText(/The steps cannot be moved, only added/),
+    ).toBeVisible();
     expect(screen.getByText(/starts working as soon as you do/)).toBeVisible();
     expect(
       screen.getByText(/The Pointer tab works like the Keyboard tab/),

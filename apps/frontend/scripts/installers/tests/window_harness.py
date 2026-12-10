@@ -181,3 +181,52 @@ class MacWindowCase(unittest.TestCase):
         self.pump(0.15)
         self.shortcut_down = None
         self.pump(0.15)
+
+    def ink(self, widget):
+        """(silver, dark) pixels of `widget`, in the window as it is drawn: silver is grey in the middle, dark is the colour of what is typed."""
+        image = self.window.grab().toImage()
+        ratio = image.devicePixelRatio()
+        top_left = widget.mapTo(self.window, widget.rect().topLeft())
+        silver = dark = 0
+
+        for y in range(int(top_left.y() * ratio), int((top_left.y() + widget.height()) * ratio)):
+            for x in range(int(top_left.x() * ratio), int((top_left.x() + widget.width()) * ratio)):
+                colour = image.pixelColor(x, y)
+                red, green, blue = colour.red(), colour.green(), colour.blue()
+
+                if abs(red - green) < 12 and abs(green - blue) < 12:
+                    if 90 < red < 190:
+                        silver += 1
+                    elif red < 70:
+                        dark += 1
+
+        return silver, dark
+
+    def groups(self, widget):
+        """The runs of ink across `widget` (a box), as (left, right) in pixels from the left edge of the box: the glyphs of a word are one run, a space makes
+        another."""
+        image = self.window.grab().toImage()
+        ratio = image.devicePixelRatio()
+        top_left = widget.mapTo(self.window, widget.rect().topLeft())
+        x_from, x_to = int((top_left.x() + 3) * ratio), int((top_left.x() + widget.width() - 3) * ratio)  # (inside the frame of the box)
+        y_from, y_to = int((top_left.y() + 3) * ratio), int((top_left.y() + widget.height() - 3) * ratio)
+        inked = [any(image.pixelColor(x, y).lightness() < 200 for y in range(y_from, y_to)) for x in range(x_from, x_to)] + [False]
+        runs, begin = [], None
+
+        for place, on in enumerate(inked):
+            if on and begin is None:
+                begin = place
+            elif not on and begin is not None:
+                runs.append([begin / ratio + 3, (place - 1) / ratio + 3])  # (+ 3: the crop begins inside the frame)
+
+                begin = None
+
+        merged = []
+
+        for run in runs:
+            if merged and run[0] - merged[-1][1] - 1 / ratio < 3:  # less than three pixels apart: one word
+                merged[-1][1] = run[1]
+            else:
+                merged.append(run)
+
+        return merged
