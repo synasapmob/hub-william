@@ -1,11 +1,11 @@
-"""The loop that runs the steps of the Keyboard and Pointer tabs, with nothing of any operating system in it.
+"""The loop that runs the steps of the Pointer tab, with nothing of any operating system in it.
 
 It talks to the system through the `system` object it is given, so the same loop runs on every system, and is tested
 with a clock that is not real. `system` has these methods (all of them may be called from the thread that runs the loop):
 
     now()                    seconds, from any starting point, only ever growing
     wait(cancel, seconds)    sleep up to `seconds`; True when `cancel` was set before that
-    press_key(name)          press and release a key by its name ("1", "right", "space"...) in the app in front
+    press_key(name)          press and release a key by its name ("right") in the app in front
     click(x, y)              click there, with no modifier key
     find_option(number)      where (x, y) the answer that begins with `number` and a dash ("1-this one") is in the app in front, or None when it is not there
     shortcuts_down(bindings) for each of `bindings` (the shortcuts as they are now: Binding of key_sequence), whether it is held now: its key
@@ -31,7 +31,7 @@ FIND_POLL = 0.25  # seconds between two looks for it
 
 
 class StepEngine:
-    """The round of a tab of steps, one thing at a time: a click at the option of the step, or a key pressed (what the tab is), and the right arrow after it.
+    """The round of the steps of the Pointer tab, one thing at a time: a click at the option of the step, and the right arrow after it.
 
     `phases` is a `StepPhases`, which says what is to be done and when: the action of the step, then its press or click and the right arrow again and again, as
     many times as the step asks, and then Done. Nothing is counted while something else is waited for, and what follows a click or a key is counted from the
@@ -51,7 +51,7 @@ class StepEngine:
         self.bindings = list(bindings or DEFAULT_BINDINGS)  # the keys of the shortcuts, as they were when the run began
 
     def act(self, step, cancel):
-        """What a step does each time: a click at its option, or its key. False when the run was cancelled while it waited."""
+        """What a step does each time: a click at its option. False when the run was cancelled while it waited."""
         raise NotImplementedError
 
     def run(self, cancel):
@@ -170,12 +170,3 @@ class PointerEngine(StepEngine):
 
             if system.wait(cancel, FIND_POLL):
                 return False
-
-
-class KeyboardEngine(StepEngine):
-    """Each step presses its key."""
-
-    def act(self, step, cancel):
-        self.system.press_key(KEY_NAMES[step.code])
-
-        return True

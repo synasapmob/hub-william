@@ -1,4 +1,4 @@
-"""Tests for the loop that runs the steps of the Keyboard and Pointer tabs (engine.py), with a clock that is not real: every scenario runs at once.
+"""Tests for the loop that runs the steps of the Pointer tab (engine.py), with a clock that is not real: every scenario runs at once.
 
 Nothing of an operating system is in the loop, so these are the same tests on every system.
 """
@@ -93,25 +93,24 @@ def of(log, kind):
 
 
 P1, P2, P3 = (11, 12), (21, 22), (31, 32)  # where the steps of a Pointer list click
-R = "right"  # the key the Pointer tab presses after each click of the position
+R = "right"  # the key the Pointer tab presses after each click
 
 
-def run_pointer(stop_at, rows, delays=(0.3,), count=False, say_every=(1,), start=0, positions=(A, B, C), start_delay=1.0, phases_out=None, rng=None, engine_class=None, **options):
+def run_pointer(stop_at, rows, delays=(0.3,), count=False, say_every=(1,), start=0, positions=(A, B, C), start_delay=1.0, phases_out=None, rng=None, **options):
     """Run the loop of the Pointer tab until `stop_at` seconds from pressing Start, over `rows` of (the place its answer is at, entry, times). The engine begins after
     `start_delay`, as the app does (the second that it waits to step aside). Returns what the system saw, and the index of the step. `phases_out`: a list
     that is given the phases of the run, to look at what they say of the step at the end."""
     refresh = threading.Event()
     number_of = {}  # a step of the Pointer tab holds the number of an answer: each place the tests click is the answer of a number, found where it is
 
-    if engine_class is None:
-        for position, _entry, _times in rows:
-            number_of.setdefault(position, len(number_of) + 1)
+    for position, _entry, _times in rows:
+        number_of.setdefault(position, len(number_of) + 1)
 
     system = FakeSystem(stop_at, refresh=refresh, options={number: position for position, number in number_of.items()}, **options)
-    steps = [keys.Step(number_of.get(position, position), entry, times) for position, entry, times in rows]
+    steps = [keys.Step(number_of[position], entry, times) for position, entry, times in rows]
     cycle = keys.StepCycle(steps, list(delays), start, rng=rng or random)
     phases = keys.StepPhases(cycle, waited=start_delay)
-    the_engine = (engine_class or engine.PointerEngine)(system, cycle, list(positions), phases, keys.SpokenCount(say_every), refresh, lambda: count, start_delay)
+    the_engine = engine.PointerEngine(system, cycle, list(positions), phases, keys.SpokenCount(say_every), refresh, lambda: count, start_delay)
 
     the_engine.run(threading.Event())
 
@@ -131,14 +130,8 @@ def moves(log):
     return [(time, what) for time, kind, what in log if kind in ("click", "key")]
 
 
-def run_keyboard(stop_at, rows, **options):
-    """Run the loop of the Keyboard tab: `rows` are (the name of a key, entry, times)."""
-    return run_pointer(stop_at, [(keys.KEY_CODES[key], entry, times) for key, entry, times in rows], engine_class=engine.KeyboardEngine, **options)
-
-
 class StepLoopCases:
-    """What the loop of a tab of steps does, whichever the tab is: the same tests for the Keyboard tab (a step presses its key) and for the Pointer tab (a step
-    clicks its position). A test says `self.M1` for what the first step presses or clicks, and `self.run_steps` runs the loop of the tab."""
+    """What the loop of the steps does. A test says `self.M1` for what the first step clicks, and `self.run_steps` runs the loop."""
 
     def assertTimes(self, actual, expected, delta=0.09):  # each thing comes up to a poll (0.01 s) late and what follows it is counted from there
         self.assertEqual(len(actual), len(expected), actual)
@@ -399,33 +392,6 @@ class PointerLoopTest(StepLoopCases, unittest.TestCase):
 
         self.assertEqual(moves(log), [])  # no click, and no arrow either
         self.assertLess(log[-1][0], 1.3 + engine.FIND_WAIT + engine.FIND_POLL + 0.1)  # it did not wait out the 60 s: the run ended
-
-
-class KeyboardLoopTest(StepLoopCases, unittest.TestCase):
-    M1, M2, M3 = "1", "2", "3"  # the keys the steps press
-
-    def run_steps(self, *arguments, **options):
-        return run_keyboard(*arguments, **options)
-
-    def test_a_step_presses_its_own_key_by_name_and_no_click_is_made_for_it(self):
-        log, _index = self.run_steps(2.0, [("a", None, 0)])
-
-        self.assertEqual([what for _time, what in of(log, "key")], ["a", "right", "a"])
-        self.assertEqual(of(log, "click"), [])
-
-    def test_the_keys_of_the_steps_are_the_ones_each_has_and_the_next_step_presses_its_own(self):
-        log, _index = self.run_steps(5.0, [("a", None, 1), ("space", None, 0)])
-
-        found = [what for _time, what in of(log, "key")]
-
-        self.assertEqual(found[:2], ["a", "right"])
-        self.assertIn("space", found)
-        self.assertLess(found.index("a"), found.index("space"))
-
-    def test_a_key_is_pressed_without_waiting_for_the_modifier_which_the_system_clears_as_it_presses(self):
-        log, _index = self.run_steps(2.0, [("a", None, 0)], modifier=[(0.0, 50.0)])
-
-        self.assertAlmostEqual(of(log, "key")[0][0], 1.3, delta=0.05)
 
 
 class DefaultsTest(unittest.TestCase):

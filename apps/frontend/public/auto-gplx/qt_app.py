@@ -24,11 +24,11 @@ from click_timing import (
     ALWAYS, DEFAULT_FIRST_CLICKS, DEFAULT_TEXT, FIRST_CLICKS_GAP, HINT_TEXT, TIMER, next_deadline, parse_first_clicks,
     parse_interval, save_title, wait_until,
 )
-from engine import START_DELAY, InputUnavailable, KeyboardEngine, PointerEngine
+from engine import START_DELAY, InputUnavailable, PointerEngine
 from key_sequence import (
-    DEFAULT_BINDINGS, DEFAULT_POINTER_ROWS, DEFAULT_ROWS, ENTRY_CHOICES, MAX_STEPS, MODIFIER_LABELS, MODIFIERS, OPTION_COUNT, SAY_EVERY, SHORTCUT_ABOUT,
+    DEFAULT_BINDINGS, DEFAULT_POINTER_ROWS, ENTRY_CHOICES, MAX_STEPS, MODIFIER_LABELS, MODIFIERS, OPTION_COUNT, SAY_EVERY, SHORTCUT_ABOUT,
     SHORTCUT_KEY_NAMES, SHORTCUT_ROLES, SHORTCUTS, STEP_DELAYS, Binding, SpokenCount, Step, StepCycle, StepPhases, binding_error, bindings_from_state, missing_spots, parse_delays,
-    parse_key, parse_option, parse_times, pointer_rows_from_state, position_text, rows_from_state, spot_users, state_from_bindings, state_from_pointer_rows, state_from_rows,
+    parse_option, parse_times, pointer_rows_from_state, position_text, spot_users, state_from_bindings, state_from_pointer_rows,
     warning_text,
 )
 
@@ -36,11 +36,10 @@ WINDOWS = sys.platform == "win32"
 MAC = sys.platform == "darwin"
 
 APP_TITLE = "Auto GPLX"
-START_TEXT = "Start Auto"  # each tab has one: the clicks start from the Click tab, the keys from the Keyboard tab and the pointer from the Pointer tab
+START_TEXT = "Start Auto"  # each tab has one: the clicks start from the Click tab and the pointer from the Pointer tab
 CANCEL_TEXT = "Cancel (ESC)"
-START_KEYS_TEXT = START_TEXT
 SAVE_TEXT = "Save position"
-TAB_CLICK, TAB_KEYBOARD, TAB_POINTER = 0, 1, 2
+TAB_CLICK, TAB_POINTER = 0, 1
 WIDTH = 460
 ROLE_WIDTH, KEYS_WIDTH, WHERE_WIDTH, COORDINATE_WIDTH = 88, 104, 128, 72  # the boxes of a row of Clicks, each apart: what it does, its keys, where
 SPOT_WARNING_STYLE = "color: #b45309; font-size: 11px;"
@@ -49,7 +48,7 @@ MARGIN_TOP, MARGIN_SIDE, MARGIN_BOTTOM = 28, 24, 22  # between the window and wh
 SECTION_GAP = 18  # between the sections of a tab (Steps, Click spots, Delays)
 BLOCK_GAP = 26  # the least space between the form of a tab and its buttons; a taller window gives them more
 ICON_SIZE = 56
-STEP_KEY_WIDTH, STEP_REMOVE_WIDTH = 84, 28  # a row of the Keyboard tab: the key and the x (the Pointer tab's row has its option where the key is)
+OPTION_WIDTH, STEP_REMOVE_WIDTH = 84, 28  # a row of the Pointer tab: the option and the x
 ADD_WIDTH = 72  # the + Add button, at the right end of the heading of the steps
 ENTRY_WIDTH, TIMES_WIDTH, ROW_GAP = 84, 78, 5  # the boxes both tabs have in a row, and the space between the boxes of a row (the steps are not moved: no grip)
 PROGRESS_MS = 200  # how often a tab of steps looks at how many presses or clicks the step under way has made, while it runs
@@ -76,7 +75,7 @@ CANCEL_STYLE = (
 SHORTCUT_NAMES = [binding.text(MAC) for binding in DEFAULT_BINDINGS]  # the keys of the three on a first run: Opt+/ on a Mac, Alt+/ on Windows
 BOX_STYLE = "QLabel { background: palette(base); border: 1px solid palette(mid); border-radius: 3px; padding: 0 10px; }"  # a box that says something and does nothing
 RECORDING_STYLE = "QPushButton { color: #2f81f7; }"  # the box of a shortcut while it waits for the keys
-ACTIVE_KEY_STYLE = "QLineEdit, QLineEdit:disabled { color: #ea6a00; }"  # the key of the step under way: orange, also while the list cannot be edited
+ACTIVE_OPTION_STYLE = "QLineEdit, QLineEdit:disabled { color: #ea6a00; }"  # the option of the step under way: orange, also while the list cannot be edited
 
 
 def delays_in_words(text):
@@ -556,12 +555,12 @@ class TimesBox(QLineEdit):
 
 
 class RowBase(QWidget):
-    """What a row of a list of steps has on every tab: what it does when it begins, how many times it presses or clicks (the box of Times) and the x that removes it.
-    The rest (what the step presses or clicks) is for the row of the tab to say, which calls `set_names` when it is built. The steps are not moved: no grip."""
+    """What a row of the list of steps has: what it does when it begins, how many times it clicks (the box of Times) and the x that removes it.
+    The rest (what the step clicks) is for the row of the tab to say, which calls `set_names` when it is built. The steps are not moved: no grip."""
 
     changed = Signal()  # something in the row was edited
     removed = Signal(object)  # the x was pressed: this row
-    does = ""  # what a step of this tab does each time, in the tooltip of its Times: "presses its key", "clicks its option"
+    does = ""  # what a step of this tab does each time, in the tooltip of its Times: "clicks its option"
 
     def __init__(self, entry, times):
         super().__init__()
@@ -624,39 +623,31 @@ class RowBase(QWidget):
         self.remove.setEnabled(enabled and several)
 
 
-class StepRow(RowBase):
-    """One row of the list of steps of the Keyboard tab: its key, what it does when it begins, how many times it presses it and the x."""
-
-    does = "presses its key"
-    key_tip = "The key this step presses: a letter, a number, an arrow (arrow-right), space, return or tab"
-
-    def __init__(self, key, entry, times, names=None):
-        super().__init__(entry, times)
-
-        self.key = field(key, STEP_KEY_WIDTH)
-        self.key.setToolTip(self.key_tip)
-        self.key.textChanged.connect(lambda *_: self.changed.emit())
-        self.set_names(names or SHORTCUT_NAMES)
-        self.line((self.key, self.entry, self.times, self.remove))
-
-    def inputs(self):
-        return (self.key, self.entry, self.times)
-
-    def set_active(self, active):
-        """The step under way, the one that moves on when its presses are made: its key is in orange, and nothing else of the row changes."""
-        self.key.setStyleSheet(ACTIVE_KEY_STYLE if active else "")
-
-    def values(self):
-        """(key, entry, times): the key and the number of times as typed, the entry as an index of SHORTCUTS or None."""
-        return self.key.text(), ENTRY_CHOICES[self.entry.currentIndex()], self.times.text()
-
-
-class PointerRow(StepRow):
+class PointerRow(RowBase):
     """One row of the list of steps of the Pointer tab: the option it clicks (the answer that begins with its number and a dash), what it does when it
-    begins, how many times it clicks it and the x. It is the row of the Keyboard tab, with an option where the key is."""
+    begins, how many times it clicks it and the x."""
 
     does = "clicks its option"
-    key_tip = f"The answer this step clicks, wherever it is on the screen: the one that begins with this number and a dash (1 to {OPTION_COUNT})"
+
+    def __init__(self, option, entry, times, names=None):
+        super().__init__(entry, times)
+
+        self.option = field(option, OPTION_WIDTH)
+        self.option.setToolTip(f"The answer this step clicks, wherever it is on the screen: the one that begins with this number and a dash (1 to {OPTION_COUNT})")
+        self.option.textChanged.connect(lambda *_: self.changed.emit())
+        self.set_names(names or SHORTCUT_NAMES)
+        self.line((self.option, self.entry, self.times, self.remove))
+
+    def inputs(self):
+        return (self.option, self.entry, self.times)
+
+    def set_active(self, active):
+        """The step under way, the one that moves on when its clicks are made: its option is in orange, and nothing else of the row changes."""
+        self.option.setStyleSheet(ACTIVE_OPTION_STYLE if active else "")
+
+    def values(self):
+        """(option, entry, times): the option and the number of times as typed, the entry as an index of SHORTCUTS or None."""
+        return self.option.text(), ENTRY_CHOICES[self.entry.currentIndex()], self.times.text()
 
 
 class Tabs(QTabWidget):
@@ -736,17 +727,16 @@ def section(text):
 
 
 class StepsTab(QWidget):
-    """A tab with a list of steps that run one after another, and the three actions that fire from them: what the Keyboard tab and the Pointer tab have
-    alike. A step presses its key or clicks its option as many times as it is asked (the Times of its row, which says how many it has made so far); then
-    Done runs and the next step begins, and after the last it is the first again. What a row of the list holds, and what a step does each time, is for the
-    tab to say."""
+    """A tab with a list of steps that run one after another, and the three actions that fire from them. A step clicks its option as many times as it is
+    asked (the Times of its row, which says how many it has made so far); then Done runs and the next step begins, and after the last it is the first
+    again. What a row of the list holds, and what a step does each time, is for the tab to say."""
 
     heading = ""  # the name of the list
     state_key = ""  # where the tab keeps what it keeps, in the file of settings
     running_reason = ""  # what the system is told while it runs
     count_tip = ""
     reset_tip = "Back to the first step: the count of every step and what is said aloud start again from the beginning"
-    engine_class = None  # what runs it: StepEngine's variant for the key or for the click
+    engine_class = None  # what runs it
 
     def __init__(self, owner):
         super().__init__()
@@ -794,7 +784,7 @@ class StepsTab(QWidget):
         raise NotImplementedError
 
     def step_code(self, value):
-        """What a step presses or clicks, from what its row holds (a key as typed, a position): the code of the key, or the position."""
+        """What a step clicks, from what its row holds (an option as typed): the number of the option."""
         raise NotImplementedError
 
     def current_steps(self):
@@ -922,7 +912,7 @@ class StepsTab(QWidget):
         self.count_check.toggled.connect(self.count_toggled)
         self.camera_check = self.owner.make_camera_check()
 
-        self.button = QPushButton(START_KEYS_TEXT)
+        self.button = QPushButton(START_TEXT)
 
         self.button.setStyleSheet(START_STYLE)
         self.button.setFixedHeight(BUTTON_HEIGHT)
@@ -1244,57 +1234,8 @@ class StepsTab(QWidget):
             self.cycle = None
 
         self.apply_marks()
-        self.button.setText(START_KEYS_TEXT)
+        self.button.setText(START_TEXT)
         self.button.setStyleSheet(START_STYLE)
-
-
-class KeyboardTab(StepsTab):
-    """Each step presses its key, then the right arrow, over and over, as many times as it is asked."""
-
-    heading = "Steps"
-    state_key = "keys"
-    running_reason = "Pressing keys"
-    count_tip = "Say aloud how many times the key has been pressed"
-    engine_class = KeyboardEngine
-
-    def columns(self):
-        return (
-            ("Shortcut", STEP_KEY_WIDTH, "The key this step presses: a letter, a number, an arrow (arrow-right), space, return or tab", self.reset_button),
-            ("Action", ENTRY_WIDTH, "What it does when this step begins: none, Retry or Practice", None),
-            (
-                "Times", TIMES_WIDTH,
-                "How many times this step presses its key: the presses made so far, in silver, and the number to make, which you type; 0 keeps it until Done is pressed",
-                None,
-            ),
-        )
-
-    def make_row(self, values):
-        return StepRow(*values, self.shortcut_names())
-
-    def new_values(self):
-        return (str(len(self.step_rows) + 1) if len(self.step_rows) < 9 else "a", None, "0")
-
-    def first_rows(self):
-        return DEFAULT_ROWS
-
-    def state_rows(self, rows):
-        return state_from_rows(rows)
-
-    def rows_from_state(self, state):
-        return rows_from_state(state)  # also reads a file of the first version, with its four numbers and times (its "then" key is no longer read)
-
-    def rows_blocker(self):
-        for number, step_row in enumerate(self.step_rows, 1):
-            for part, parse, edit in (("key", parse_key, step_row.key), ("times", parse_times, step_row.times)):
-                try:
-                    parse(edit.text())
-                except ValueError as error:
-                    return f"Step {number} {part}: {error}"
-
-        return None
-
-    def step_code(self, value):
-        return parse_key(value)
 
 
 class PointerTab(StepsTab):
@@ -1310,7 +1251,7 @@ class PointerTab(StepsTab):
     def columns(self):
         return (
             (
-                "Option", STEP_KEY_WIDTH,
+                "Option", OPTION_WIDTH,
                 f"The answer this step clicks: the one that begins with this number and a dash (1 to {OPTION_COUNT}); the one under way is in orange",
                 self.reset_button,
             ),
@@ -1339,7 +1280,7 @@ class PointerTab(StepsTab):
 
     def rows_blocker(self):
         for number, step_row in enumerate(self.step_rows, 1):
-            for part, parse, edit in (("option", parse_option, step_row.key), ("times", parse_times, step_row.times)):
+            for part, parse, edit in (("option", parse_option, step_row.option), ("times", parse_times, step_row.times)):
                 try:
                     parse(edit.text())
                 except ValueError as error:
@@ -1385,7 +1326,7 @@ class Window(QWidget):
             open_permission_settings(self.mode)  # and the page where it is turned on is opened, since the asking is only once
 
         self.position = None  # where the clicks of the Click tab go
-        self.running = None  # the tab of steps (Keyboard or Pointer) that runs now, if one does: only one run at a time
+        self.running = None  # the tab of steps (the Pointer tab) that runs now, if it does: only one run at a time
         self.capturing = False
         self.capture_target = None  # what is done with the position being saved: None for the spot of the clicks, else a function given (x, y)
         self.capture_seen_up = False
@@ -1465,11 +1406,9 @@ class Window(QWidget):
         self.tabs.setStyleSheet("QTabWidget::tab-bar { alignment: center; }")  # the tabs are under the name, in the middle
         self.tabs.addTab(self.build_click_tab(), "Click")
 
-        self.keyboard = KeyboardTab(self)
         self.pointer = PointerTab(self)
-        self.step_tabs = (self.keyboard, self.pointer)
+        self.step_tabs = (self.pointer,)
 
-        self.tabs.addTab(self.keyboard, "Keyboard")
         self.tabs.addTab(self.pointer, "Pointer")
         self.tabs.currentChanged.connect(lambda *_: QTimer.singleShot(0, self.fit))  # the list of steps may be longer than the Click tab is
         layout.addWidget(self.tabs, 1)
@@ -1625,9 +1564,7 @@ class Window(QWidget):
                 "position": listed(self.position),
                 "sound": self.click_check.isChecked(),
             },
-            self.keyboard.state_key: self.keyboard.collect(),
             self.pointer.state_key: self.pointer.collect(),
-            "count": self.keyboard.spoken.snapshot(),  # (the count of the Pointer tab is kept in its own part)
         }
 
     def apply_state(self, saved):
@@ -1674,7 +1611,6 @@ class Window(QWidget):
         for tab in self.step_tabs:
             tab.apply(saved.get(tab.state_key))
 
-        self.keyboard.spoken.restore(saved.get("count"))
         self.tabs.setCurrentIndex(as_int(saved.get("tab"), TAB_CLICK, TAB_POINTER, TAB_CLICK))
 
     def save_state(self):

@@ -1,4 +1,4 @@
-"""Tests for the Keyboard tab of Auto GPLX: the parts that need no macOS (key_sequence.py)."""
+"""Tests for the Pointer tab of Auto GPLX: the parts that need no macOS (key_sequence.py)."""
 
 from pathlib import Path
 import random
@@ -13,43 +13,14 @@ sys.path.insert(0, str(SOURCE))
 import key_sequence as keys  # noqa: E402
 
 
-class ParseKeyTest(unittest.TestCase):
-    def test_the_number_row_has_its_key_codes(self):
-        self.assertEqual([keys.parse_key(number) for number in "1234"], [18, 19, 20, 21])
-        self.assertEqual(keys.parse_key("0"), 29)
-        self.assertEqual(keys.parse_key("9"), 25)
-
-    def test_arrows_go_by_several_spellings_in_any_case(self):
-        for spelling in ("right", "Right", "arrow-right", "Arrow Right", "arrowright", "ARROW_RIGHT", "  right  "):
-            self.assertEqual(keys.parse_key(spelling), 124, spelling)
-
-        self.assertEqual(keys.parse_key("arrow-left"), 123)
-        self.assertEqual(keys.parse_key("down"), 125)
-        self.assertEqual(keys.parse_key("arrow-up"), 126)
-
-    def test_space_return_and_tab_are_keys(self):
-        self.assertEqual(keys.parse_key("space"), 49)
-        self.assertEqual(keys.parse_key("return"), 36)
-        self.assertEqual(keys.parse_key("Enter"), 36)
-        self.assertEqual(keys.parse_key("tab"), 48)
-
-    def test_the_letters_are_keys_too_in_any_case(self):
-        self.assertEqual([keys.parse_key(letter) for letter in "asdz"], [0, 1, 2, 6])
-        self.assertEqual(keys.parse_key("A"), 0)
-        self.assertEqual(keys.parse_key("  m "), 46)
-        self.assertEqual(sorted(name for name in keys.KEY_CODES if name.isalpha() and len(name) == 1), list("abcdefghijklmnopqrstuvwxyz"))
-
-    def test_anything_else_is_refused_with_what_to_use(self):
-        for text in ("", "  ", "12", "10", "ab", "ctrl", "arrow", "-1", "\u00e9"):
-            with self.assertRaises(ValueError, msg=repr(text)) as raised:
-                keys.parse_key(text)
-
-            self.assertIn("arrow", str(raised.exception))
-
+class KeyCodesTest(unittest.TestCase):
     def test_no_two_names_share_a_key_code(self):
         codes = list(keys.KEY_CODES.values())
 
         self.assertEqual(len(codes), len(set(codes)))
+
+    def test_the_right_arrow_is_the_key_that_follows_every_click(self):
+        self.assertEqual(keys.KEY_CODES["right"], 124)
 
 
 class ParseDelaysTest(unittest.TestCase):
@@ -679,93 +650,6 @@ class ParseClockTest(unittest.TestCase):
                 keys.parse_clock(text)
 
             self.assertIn("minutes and seconds", str(raised.exception))
-
-class StateRowsTest(unittest.TestCase):
-    def test_a_saved_list_comes_back_as_it_was(self):
-        rows = [("1", None, "10"), ("a", 1, "300"), ("space", 2, "0")]
-
-        self.assertEqual(keys.rows_from_state({"steps": keys.state_from_rows(rows)}), rows)
-
-    def test_the_rows_kept_are_plain_data(self):
-        self.assertEqual(keys.state_from_rows([("1", 1, "5")]), [{"key": "1", "entry": 1, "times": "5"}])
-
-    def test_with_nothing_saved_it_is_the_first_run_list(self):
-        for state in ({}, None, "x", {"steps": []}, {"steps": "no"}, {"steps": [{"key": "ab"}]}, {"keyboard": 1}):
-            self.assertEqual(keys.rows_from_state(state), list(keys.DEFAULT_ROWS), state)
-
-    def test_a_row_that_makes_no_sense_is_left_out_and_the_rest_stay(self):
-        saved = [{"key": "1", "entry": None, "times": "10"}, {"key": "zz", "entry": None, "times": "10"}, {"key": "2", "entry": 3, "times": "10"},
-                 {"key": "3", "entry": 1, "times": "1000"}, {"key": 3, "entry": 1, "times": "10"}, "x", {"key": "4", "entry": 1, "times": 1.5},
-                 {"key": "5", "entry": 1, "times": True}, {"key": "6", "entry": 1}, {"key": "b", "entry": 2, "times": "20"}]
-
-        self.assertEqual(keys.rows_from_state({"steps": saved}), [("1", None, "10"), ("b", 2, "20")])
-
-    def test_an_entry_that_moves_on_is_not_accepted_and_nor_is_a_flag(self):
-        for entry in (3, -1, True, "Alt+.", 1.0, 4):
-            self.assertIsNone(keys.valid_row({"key": "1", "entry": entry, "times": "5"}), entry)
-
-    def test_no_more_rows_than_the_limit_are_taken(self):
-        saved = [{"key": "1", "entry": None, "times": "5"}] * (keys.MAX_STEPS + 5)
-
-        self.assertEqual(len(keys.rows_from_state({"steps": saved})), keys.MAX_STEPS)
-
-    def test_a_saved_step_that_started_with_opt_slash_keeps_its_key_and_starts_with_nothing(self):
-        saved = {"steps": [{"key": "a", "entry": 0, "times": "3"}, {"key": "b", "entry": 1, "times": "1"}, {"key": "c", "entry": 2, "times": "2"}]}
-
-        self.assertEqual(keys.rows_from_state(saved), [("a", None, "3"), ("b", 1, "1"), ("c", 2, "2")])
-
-    def test_a_saved_step_with_an_entry_that_is_not_a_choice_is_still_left_out(self):
-        saved = {"steps": [{"key": "a", "entry": 3, "times": "3"}, {"key": "b", "entry": True, "times": "1"}, {"key": "c", "entry": "1", "times": "2"}]}
-
-        self.assertEqual(keys.rows_from_state(saved), list(keys.DEFAULT_ROWS))  # none is good: the first-run list
-
-    def test_a_number_written_by_hand_in_the_file_is_taken_as_its_text_and_one_out_of_range_is_not(self):
-        self.assertEqual(keys.valid_row({"key": "a", "entry": None, "times": 25}), ("a", None, "25"))
-        self.assertIsNone(keys.valid_row({"key": "a", "entry": None, "times": -3}))
-        self.assertIsNone(keys.valid_row({"key": "a", "entry": None, "times": 1000}))
-
-    def test_a_step_of_a_version_that_had_a_time_keeps_its_key_and_its_action_and_has_no_limit(self):
-        saved = {"steps": [{"key": "a", "entry": 1, "time": "01:30"}, {"key": "b", "entry": None, "time": "00:00"}, {"key": "c", "entry": 2, "time": "00:99"}]}
-
-        self.assertEqual(keys.rows_from_state(saved), [("a", 1, "0"), ("b", None, "0")])  # (the one whose time was wrong was a wrong row)
-
-    def test_a_file_of_the_first_version_becomes_four_rows_with_the_entries_the_numbers_had_and_no_limit(self):
-        rows = keys.rows_from_state({"phase_timers": ["00:10", "00:05", "00:00", "00:20"], "press": "2"})
-
-        self.assertEqual(rows, [("1", 2, "0"), ("2", 1, "0"), ("3", 1, "0"), ("4", 1, "0")])
-
-    def test_when_every_time_of_the_first_version_was_off_no_entry_fires_by_itself_as_before(self):
-        rows = keys.rows_from_state({"phase_timers": ["00:00"] * 4})
-
-        self.assertEqual(rows, [("1", None, "0"), ("2", None, "0"), ("3", None, "0"), ("4", None, "0")])
-
-    def test_a_first_version_time_that_made_no_sense_counts_as_off(self):
-        rows = keys.rows_from_state({"phase_timers": ["00:10", "x", 5, None]})
-
-        self.assertEqual([entry for _key, entry, _times in rows], [2, 1, 1, 1])  # (the first has a time, so the entries are those of a list with some time)
-
-        rows = keys.rows_from_state({"phase_timers": ["x", "y", 5, None]})
-
-        self.assertEqual([entry for _key, entry, _times in rows], [None] * 4)
-
-    def test_a_short_first_version_list_is_filled_with_off(self):
-        self.assertEqual(len(keys.rows_from_state({"phase_timers": ["00:10"]})), 4)
-
-    def test_the_new_list_wins_over_the_old_times_when_both_are_there(self):
-        rows = keys.rows_from_state({"steps": [{"key": "a", "entry": None, "times": "7"}], "phase_timers": ["00:10"] * 4})
-
-        self.assertEqual(rows, [("a", None, "7")])
-
-    def test_the_first_run_list_is_two_steps_with_no_entry_and_no_limit(self):
-        self.assertEqual(keys.DEFAULT_ROWS, (("1", None, "0"), ("2", None, "0")))
-
-    def test_every_default_row_is_accepted_by_the_parsers(self):
-        for key, entry, times in keys.DEFAULT_ROWS:
-            keys.parse_key(key)
-            keys.parse_times(times)
-
-            self.assertIn(entry, keys.ENTRY_CHOICES)
-
 
 class BindingsTest(unittest.TestCase):
     """The shortcuts as the person sets them: modifiers and a key, written for each system, checked, and kept in the settings."""

@@ -1,17 +1,16 @@
-"""What the Keyboard and Pointer tabs run, and the delays between its steps: no macOS needed, so the tests run anywhere."""
+"""What the Pointer tab runs, and the delays between its steps: no macOS needed, so the tests run anywhere."""
 from collections import namedtuple
 import math
 import random
 import re
 
-STEP_DELAYS = "1.3, 1.6, 1.9"  # on the Keyboard and Pointer tabs, every wait (before the action, between a press or click and the arrow and the next, before Done): one of these, at random; not shown, not kept
+STEP_DELAYS = "1.3, 1.6, 1.9"  # on the Pointer tab, every wait (before the action, between a click and the arrow and the next, before Done): one of these, at random; not shown, not kept
 CLOCK_HELP = "use minutes and seconds like 00:03"  # (a time was what a step had before it had a number of times: it is only read from an old file of settings)
 SAY_EVERY = (2, 3, 4, 5)  # the count is said after this many presses or clicks, one picked at random each time
 MIN_DELAY = 0.1  # seconds
 MAX_DELAY = 3600
 MAX_DELAYS = 20
 MAX_STEPS = 20
-KEY_HELP = "use a letter, a number, an arrow (arrow-right), space, return or tab"
 ENTRY_HELP = "use none, Opt+. or Opt+,"
 DELAYS_HELP = f"use seconds like 1.2, 1.5, 1.7 (each from {MIN_DELAY:g} to {MAX_DELAY}, at most {MAX_DELAYS})"
 
@@ -22,7 +21,6 @@ KEY_CODES = {  # macOS virtual key codes (kVK_*): the letters and the number row
     "right": 124, "left": 123, "down": 125, "up": 126,
     "space": 49, "return": 36, "tab": 48,
 }
-KEY_ALIASES = {"enter": "return"}
 KEY_NAMES = {code: name for name, code in KEY_CODES.items()}  # the name of a key, which a system turns into its own code
 
 SHORTCUTS = (  # (name, key code, moves to the next number): what each of the three is when nothing was changed: Option with the key, and nothing else
@@ -181,18 +179,6 @@ def parse_clock(text):
     return int(minutes) * 60 + int(seconds)
 
 
-def parse_key(text):
-    """The key code for a name such as "1", "arrow-right" or "Space"; ValueError when it is not one of them."""
-    name = text.strip().lower()
-    arrow = re.fullmatch(r"arrow[\s_-]*(right|left|up|down)", name)  # arrow-right, Arrow Right, arrowright
-    name = arrow.group(1) if arrow else KEY_ALIASES.get(name, name)
-
-    if name not in KEY_CODES:
-        raise ValueError(KEY_HELP)
-
-    return KEY_CODES[name]
-
-
 OPTION_COUNT = 4  # the answers of a question, which begin with 1- to 4-
 OPTION_HELP = f"use a number from 1 to {OPTION_COUNT}"
 OPTION_DASHES = "-–—"  # the hyphen and the dashes that may follow the number of an answer: "1-", "1 -", "1–"
@@ -251,7 +237,7 @@ def parse_times(text):
 
 
 class Step(namedtuple("Step", "code entry times")):
-    """One step of the list of the Keyboard or the Pointer tab: what it presses or clicks (`code`: a key code, or the number of an answer), the shortcut that fires when it begins
+    """One step of the list of the Pointer tab: what it clicks (`code`: the number of an answer), the shortcut that fires when it begins
     (an index of SHORTCUTS, or None) and how many times it presses or clicks before Done runs (0 keeps it until Done is pressed by hand)."""
 
 
@@ -284,7 +270,7 @@ def pick_delay(delays, rng=random):
 
 
 class StepCycle:
-    """Where a run of steps is, and the delays it waits: the Keyboard tab and the Pointer tab both run one.
+    """Where a run of steps is, and the delays it waits: the Pointer tab runs one.
 
     The steps are a list, run from the first to the last and then from the first again. `advance()` moves to the next step; `generation` counts every move, so a
     step that follows itself (a list of one) is still told from the one before. Every wait is one of the delays (`STEP_DELAYS`), chosen at random each time it is
@@ -392,7 +378,7 @@ ADVANCE = 0  # the shortcut that fires when the time of a step is up: Opt+/, whi
 
 
 class StepPhases:
-    """What fires by itself on the Keyboard and the Pointer tabs, one thing after the other and never two at once: nothing is counted while something else is
+    """What fires by itself on the Pointer tab, one thing after the other and never two at once: nothing is counted while something else is
     waited for.
 
     Every wait is one of the delays of the cycle (`STEP_DELAYS`: 1.3, 1.6 or 1.9 s), picked at random each time. A step begins; if it has an action, a delay
@@ -470,10 +456,6 @@ class StepPhases:
         self.upcoming = (self.PRESS, now + self.cycle.delay())  # after the action or after the right arrow
 
 
-DEFAULT_ROWS = (("1", None, "0"), ("2", None, "0"))  # what the list of the Keyboard tab is on a first run: (key, entry, times), as the fields hold them
-FIRST_VERSION_ENTRY = (2, 1, 1, 1)  # what the four numbers of the first version fired when they began: Opt+, for the first, Opt+. for the rest
-
-
 def saved_times(item):
     """The number of times of a saved row as the text of its box, or None when it makes no sense: `times` (a number written by hand in the file is taken as its
     text), or, for a row of a version that had a time (`time`, in minutes and seconds) and no number of times, "0" (no limit) when that time was right."""
@@ -498,65 +480,6 @@ def saved_times(item):
         return None
 
     return times.strip()
-
-
-def valid_row(item):
-    """One saved row of the Keyboard tab as (key, entry, times) when its three parts would be accepted, else None."""
-    if not isinstance(item, dict):
-        return None
-
-    key, entry = item.get("key"), item.get("entry")
-
-    if entry == ADVANCE and type(entry) is int:
-        entry = None  # a step of an earlier version could start with Opt+/, which is what ends every step now: it keeps its key
-
-    if not isinstance(key, str) or type(entry) not in (int, type(None)) or entry not in ENTRY_CHOICES:
-        return None
-
-    times = saved_times(item)
-
-    try:
-        parse_key(key)
-    except ValueError:
-        return None
-
-    return None if times is None else (key.strip(), entry, times)
-
-
-def rows_from_state(keyboard):
-    """The list of steps of the Keyboard tab kept in the settings, as rows (key, entry, times): what makes no sense is left out, and no row at all gives the
-    first-run list.
-
-    A file of the first version had the four numbers 1 to 4 and a time for each (`phase_timers`): they become four rows with no limit, with the entries
-    those numbers fired when some time was set (and none when every time was 0, which meant nothing fired by itself).
-    """
-    keyboard = keyboard if isinstance(keyboard, dict) else {}
-    saved = keyboard.get("steps")
-
-    if isinstance(saved, list):
-        rows = [row for row in (valid_row(item) for item in saved[:MAX_STEPS]) if row is not None]
-
-        return rows or list(DEFAULT_ROWS)
-
-    timers = keyboard.get("phase_timers")
-
-    if isinstance(timers, list):
-        some_time = False
-
-        for index in range(4):
-            try:
-                some_time = some_time or (index < len(timers) and isinstance(timers[index], str) and parse_clock(timers[index]) > 0)
-            except ValueError:
-                pass
-
-        return [(str(number + 1), FIRST_VERSION_ENTRY[number] if some_time else None, "0") for number in range(4)]
-
-    return list(DEFAULT_ROWS)
-
-
-def state_from_rows(rows):
-    """The rows (key, entry, times) of the Keyboard tab as they are kept in the settings."""
-    return [{"key": key, "entry": entry, "times": times} for key, entry, times in rows]
 
 
 DEFAULT_POINTER_ROWS = (("1", None, "0"), ("2", None, "0"))  # the list of the Pointer tab on a first run: (option, entry, times), as the fields hold them

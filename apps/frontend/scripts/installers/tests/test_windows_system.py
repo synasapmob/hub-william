@@ -294,10 +294,12 @@ class EngineTest(unittest.TestCase):
         shown = []
         user32 = FakeUser32()
         system = win.WindowsSystem(show_step=shown.append, user32=user32)
-        steps = [keys.Step(18 + number, None, 0) for number in range(4)]  # the keys 1 to 4
+        answers = {1: (400, 300), 2: (500, 400), 3: (600, 400), 4: (700, 400)}
+        system.find_option = answers.get  # where an answer is is found through UI Automation, which only Windows has
+        steps = [keys.Step(number, None, 0) for number in range(1, 5)]  # the options 1 to 4
         cycle = keys.StepCycle(steps, [0.2], 1)
         positions = [(100, 100), (200, 200), (300, 300)]
-        run = engine.KeyboardEngine(system, cycle, positions, keys.StepPhases(cycle), keys.SpokenCount([1]), threading.Event(), lambda: False, 0.1)
+        run = engine.PointerEngine(system, cycle, positions, keys.StepPhases(cycle), keys.SpokenCount([1]), threading.Event(), lambda: False, 0.1)
         cancel = threading.Event()
 
         user32.start = time.monotonic()
@@ -311,11 +313,16 @@ class EngineTest(unittest.TestCase):
         thread.join(3)
 
         pressed = [event[1] for event in user32.sent if event[0] == "key" and not event[3] & win.KEYEVENTF_KEYUP]
-        clicks = [event for event in user32.sent if event[0] == "mouse" and event[1] == win.MOUSEEVENTF_LEFTDOWN]
+        moves = [(event[2], event[3]) for event in user32.sent if event[0] == "mouse" and event[1] & win.MOUSEEVENTF_MOVE]
+
+        def where(spot):
+            return win.to_normalized(spot[0], 0, 1920), win.to_normalized(spot[1], 0, 1080)
 
         self.assertEqual(shown, [2])  # the third step, as an index
-        self.assertEqual(pressed[:3], [win.VKEYS["2"], win.VKEYS["right"], win.VKEYS["3"]])  # the round began again, now with 3
-        self.assertEqual(len(clicks), 1)  # the click of Alt+/
+        self.assertEqual(set(pressed), {win.VKEYS["right"]})  # the arrow after each click, and no other key
+        self.assertEqual(moves[0], where(answers[2]))  # the round began with the option 2, where it was found
+        self.assertIn(where(positions[0]), moves)  # the click of Alt+/
+        self.assertIn(where(answers[3]), moves[moves.index(where(positions[0])):])  # and after it, now with the option 3
 
 
 class CheckTest(unittest.TestCase):
