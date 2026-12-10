@@ -15,7 +15,7 @@ import time
 import traceback
 
 from PySide6.QtCore import QCoreApplication, QEvent, QPoint, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QGuiApplication, QPainter
+from PySide6.QtGui import QColor, QGuiApplication, QPainter, QPalette
 from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton,
     QStyle, QTabWidget, QVBoxLayout, QWidget,
@@ -45,14 +45,15 @@ TAB_CLICK, TAB_KEYBOARD = 0, 1
 WIDTH = 460
 DELAYS_FIELD_WIDTH = 150
 SHORTCUT_NAME_WIDTH, SPOT_CHIP_WIDTH, SPOT_ARROW_WIDTH, COORDINATE_WIDTH = 44, 196, 34, 72
-SPOT_WARNING_STYLE = "color: #b45309; font-size: 11px;"
+SPOT_WARNING_STYLE = "color: #f59e0b; font-size: 11px;"
 SECTION_STYLE = "font-weight: bold; margin-top: 6px;"
-STEP_KEY_WIDTH, STEP_ENTRY_WIDTH, STEP_TIME_WIDTH, STEP_REMOVE_WIDTH, STEP_GAP = 84, 104, 84, 28, 8
+STEP_KEY_WIDTH, STEP_ENTRY_WIDTH, STEP_TIME_WIDTH, STEP_REMOVE_WIDTH, STEP_HANDLE_WIDTH, STEP_GAP = 84, 104, 84, 28, 28, 8
+DRAGGED_STYLE = "StepRow { background: rgba(47, 129, 247, 0.25); border-radius: 4px; }"  # the row that is being moved
 REFRESH_WIDTH = 104
 STATE_SAVE_MS = 2000  # how often the app looks whether what it keeps for the next run has changed
 STOP_CHECK_MS = 100  # how often it looks whether the Esc watcher stopped the run
 CAPTURE_POLL_MS = 10
-CANCEL_STYLE = "QPushButton { background-color: #d93a2f; color: white; } QPushButton:disabled { background-color: #b9b9b9; }"
+CANCEL_STYLE = "QPushButton { background-color: #d93a2f; color: white; } QPushButton:disabled { background-color: #4a4a4a; color: #8a8a8a; }"
 SHORTCUT_NAMES = [name.replace("Opt+", "Alt+") for name, _key, _next in SHORTCUTS]  # the Mac's Option is Alt here
 
 
@@ -133,6 +134,40 @@ def make_system(mode, desktop, sounds, show_step):
     from linux_system import X11System
 
     return X11System(sounds=sounds, show_step=show_step)
+
+
+def dark_palette():
+    """The colours of the window, the same on every system: dark."""
+    palette = QPalette()
+    colours = {
+        QPalette.Window: "#2b2b2b", QPalette.WindowText: "#e8e8e8", QPalette.Base: "#1e1e1e", QPalette.AlternateBase: "#2b2b2b",
+        QPalette.ToolTipBase: "#3a3a3a", QPalette.ToolTipText: "#e8e8e8", QPalette.Text: "#e8e8e8", QPalette.Button: "#3a3a3a",
+        QPalette.ButtonText: "#e8e8e8", QPalette.BrightText: "#ff5555", QPalette.Link: "#5aa9ff", QPalette.Highlight: "#2f81f7",
+        QPalette.HighlightedText: "#ffffff", QPalette.PlaceholderText: "#8a8a8a",
+    }
+
+    for role, colour in colours.items():
+        palette.setColor(role, QColor(colour))
+
+    for role in (QPalette.WindowText, QPalette.Text, QPalette.ButtonText):
+        palette.setColor(QPalette.Disabled, role, QColor("#7a7a7a"))
+
+    palette.setColor(QPalette.Disabled, QPalette.Button, QColor("#333333"))
+
+    return palette
+
+
+def apply_theme(app):
+    """The look of the window on every system: the Fusion style, dark. (What the desktop prefers is not asked: the window is the same
+    on a Mac, on Windows and on Linux.)"""
+    app.setStyle("Fusion")
+
+    hints = app.styleHints()
+
+    if hasattr(hints, "setColorScheme"):  # Qt 6.8 and newer: the title bar and the controls follow
+        hints.setColorScheme(Qt.ColorScheme.Dark)
+
+    app.setPalette(dark_palette())
 
 
 class PickOverlay(QWidget):
@@ -273,11 +308,54 @@ class SpotPopover(QFrame):
         self.moved.emit(None)
 
 
+class DragHandle(QPushButton):
+    """The grip at the end of a row: held and moved up or down, it takes the row to another place in the list."""
+
+    grabbed = Signal()  # it was pressed
+    dragged = Signal(int)  # where the pointer is now, up and down, in the pixels of the screen
+    dropped = Signal()  # it was let go
+
+    def __init__(self):
+        super().__init__("\u2261")
+
+        self.held = False
+        self.setFixedWidth(STEP_HANDLE_WIDTH)
+        self.setCursor(Qt.OpenHandCursor)
+        self.setToolTip("Hold and drag to move this step up or down")
+
+    def mousePressEvent(self, event):
+        super().mousePressEvent(event)
+
+        if event.button() == Qt.LeftButton and self.isEnabled():
+            self.held = True
+
+            self.setCursor(Qt.ClosedHandCursor)
+            self.grabbed.emit()
+
+    def mouseMoveEvent(self, event):
+        super().mouseMoveEvent(event)
+
+        if self.held:
+            self.dragged.emit(int(event.globalPosition().y()))
+
+    def mouseReleaseEvent(self, event):
+        super().mouseReleaseEvent(event)
+
+        if self.held:
+            self.held = False
+
+            self.setCursor(Qt.OpenHandCursor)
+            self.dropped.emit()
+
+
 class StepRow(QWidget):
-    """One row of the list of steps: its key, what it fires when it begins, its time, and the x that removes it."""
+    """One row of the list of steps: its key, what it fires when it begins, its time, the x that removes it and the grip that moves it."""
 
     changed = Signal()  # something in the row was edited
     removed = Signal(object)  # the x was pressed: this row
+    grabbed = Signal(object)  # the grip was pressed: this row
+    dragged = Signal(object, int)  # the grip moves: this row, and where the pointer is, up and down, on the screen
+    dropped = Signal(object)  # the grip was let go: this row
 
     def __init__(self, key, entry, clock):
         super().__init__()
@@ -295,6 +373,10 @@ class StepRow(QWidget):
         self.remove.setFixedWidth(STEP_REMOVE_WIDTH)
         self.remove.setToolTip("Remove this step")
         self.remove.clicked.connect(lambda: self.removed.emit(self))
+        self.handle = DragHandle()  # the last box of the row
+        self.handle.grabbed.connect(lambda: self.grabbed.emit(self))
+        self.handle.dragged.connect(lambda y: self.dragged.emit(self, y))
+        self.handle.dropped.connect(lambda: self.dropped.emit(self))
 
         for edit in (self.key, self.time):
             edit.textChanged.connect(lambda *_: self.changed.emit())
@@ -306,7 +388,7 @@ class StepRow(QWidget):
         box.setContentsMargins(0, 0, 0, 0)
         box.setSpacing(STEP_GAP)
 
-        for widget in (self.key, self.entry, self.time, self.remove):
+        for widget in (self.key, self.entry, self.time, self.remove, self.handle):
             box.addWidget(widget)
 
         box.addStretch(1)
@@ -315,11 +397,13 @@ class StepRow(QWidget):
         """(key, entry, time): the key and the time as typed, the entry as an index of SHORTCUTS or None."""
         return self.key.text(), ENTRY_CHOICES[self.entry.currentIndex()], self.time.text()
 
-    def set_inputs_enabled(self, enabled, removable):
+    def set_inputs_enabled(self, enabled, several):
+        """`several`: there is more than one step, so one can be removed and one can be moved."""
         for widget in (self.key, self.entry, self.time):
             widget.setEnabled(enabled)
 
-        self.remove.setEnabled(enabled and removable)
+        self.remove.setEnabled(enabled and several)
+        self.handle.setEnabled(enabled and several)
 
 
 class Window(QWidget):
@@ -632,6 +716,9 @@ class Window(QWidget):
 
         step_row.changed.connect(self.changed)
         step_row.removed.connect(self.remove_step)
+        step_row.grabbed.connect(lambda row: row.setStyleSheet(DRAGGED_STYLE))
+        step_row.dragged.connect(self.move_step)
+        step_row.dropped.connect(lambda row: row.setStyleSheet(""))
         self.step_rows.append(step_row)
         self.steps_layout.addWidget(step_row)
 
@@ -649,6 +736,24 @@ class Window(QWidget):
         step_row.deleteLater()
         self.refresh_steps()
         self.changed()
+
+    def move_step(self, step_row, y):
+        """The grip of `step_row` is held with the pointer at `y` on the screen: the row goes where the pointer is, between the rows it has passed."""
+        if step_row not in self.step_rows:
+            return
+
+        others = [other for other in self.step_rows if other is not step_row]
+        place = sum(1 for other in others if other.mapToGlobal(other.rect().center()).y() < y)
+
+        if place == self.step_rows.index(step_row):
+            return
+
+        self.step_rows.remove(step_row)
+        self.step_rows.insert(place, step_row)
+        self.steps_layout.removeWidget(step_row)
+        self.steps_layout.insertWidget(place, step_row)
+        self.steps_layout.activate()  # the rows take their new places now: the next move is measured from them
+        self.changed()  # the order is what the spots say ("step 1 uses it") and what is kept
 
     def refresh_steps(self, resize=True, enabled=None):
         """Allow only what the length of the list and the run allow.
@@ -1116,8 +1221,7 @@ def main():
 
     app.setApplicationName(APP_TITLE)
 
-    if not WINDOWS:
-        app.setStyle("Fusion")  # the same look on every desktop; Windows has its own
+    apply_theme(app)
 
     try:
         window = Window(make_sounds(input_mode()))

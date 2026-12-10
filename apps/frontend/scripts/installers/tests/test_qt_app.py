@@ -726,6 +726,218 @@ class WindowTest(unittest.TestCase):
 
         self.assertTrue(window.keys_button.isEnabled())
 
+    # ----- moving a step by its grip
+
+    def grip_to(self, window, step_row, y, release=True):
+        """Hold the grip of `step_row`, move the pointer to `y` on the screen in a few steps, and (by default) let go: with the mouse, as a person does."""
+        from PySide6.QtCore import QPoint, Qt
+        from PySide6.QtTest import QTest
+
+        handle = step_row.handle
+        x = handle.mapToGlobal(handle.rect().center()).x()
+        start = handle.mapToGlobal(handle.rect().center()).y()
+
+        def at(screen_y):  # in the pixels of the grip as it is now: the row moves under the pointer
+            return handle.mapFromGlobal(QPoint(x, screen_y))
+
+        QTest.mousePress(handle, Qt.LeftButton, Qt.NoModifier, handle.rect().center())
+        self.pump(0.05)
+
+        for number in range(1, 7):
+            QTest.mouseMove(handle, at(start + (y - start) * number // 6))
+            self.pump(0.02)
+
+        if release:
+            QTest.mouseRelease(handle, Qt.LeftButton, Qt.NoModifier, at(y))
+            self.pump(0.05)
+
+    def keys_of(self, window):
+        return [step_row.key.text() for step_row in window.step_rows]
+
+    def listed_keys(self, window):
+        """The keys in the order the rows are on the screen, top to bottom."""
+        return [step_row.key.text() for step_row in sorted(window.step_rows, key=lambda row: row.mapToGlobal(row.rect().topLeft()).y())]
+
+    def test_each_row_ends_with_a_grip_and_the_x_comes_before_it(self):
+        window = self.window
+
+        window.tabs.setCurrentIndex(1)
+        self.pump(0.3)
+
+        row = window.step_rows[0]
+        left = [row.mapFromGlobal(widget.mapToGlobal(widget.rect().topLeft())).x() for widget in (row.key, row.entry, row.time, row.remove, row.handle)]
+
+        self.assertEqual(left, sorted(left))
+        self.assertEqual(len(set(left)), 5)
+        self.assertEqual(row.handle.text(), "\u2261")
+        self.assertIn("drag", row.handle.toolTip().lower())
+
+    def test_a_step_dragged_down_by_its_grip_goes_below_the_rows_it_passes(self):
+        window = self.window
+
+        window.tabs.setCurrentIndex(1)
+        window.set_rows([("a", None, "00:00"), ("b", None, "00:00"), ("c", None, "00:00")])
+        self.pump(0.4)
+
+        last = window.step_rows[2]
+
+        self.grip_to(window, window.step_rows[0], last.mapToGlobal(last.rect().center()).y() + 5)
+
+        self.assertEqual(self.keys_of(window), ["b", "c", "a"])
+        self.assertEqual(self.listed_keys(window), ["b", "c", "a"])  # and the screen shows it, not only the list
+
+    def test_a_step_dragged_up_by_its_grip_goes_above_the_rows_it_passes(self):
+        window = self.window
+
+        window.tabs.setCurrentIndex(1)
+        window.set_rows([("a", None, "00:00"), ("b", None, "00:00"), ("c", None, "00:00")])
+        self.pump(0.4)
+
+        first = window.step_rows[0]
+
+        self.grip_to(window, window.step_rows[2], first.mapToGlobal(first.rect().center()).y() - 5)
+
+        self.assertEqual(self.keys_of(window), ["c", "a", "b"])
+        self.assertEqual(self.listed_keys(window), ["c", "a", "b"])
+
+    def test_a_step_dragged_only_as_far_as_the_middle_of_the_next_one_stays_where_it_is(self):
+        window = self.window
+
+        window.tabs.setCurrentIndex(1)
+        window.set_rows([("a", None, "00:00"), ("b", None, "00:00")])
+        self.pump(0.4)
+
+        second = window.step_rows[1]
+
+        self.grip_to(window, window.step_rows[0], second.mapToGlobal(second.rect().center()).y() - 4)
+
+        self.assertEqual(self.keys_of(window), ["a", "b"])
+
+    def test_a_step_moved_keeps_what_was_typed_in_it(self):
+        window = self.window
+
+        window.tabs.setCurrentIndex(1)
+        window.set_rows([("a", 1, "01:30"), ("space", None, "00:00"), ("2", 2, "00:07")])
+        self.pump(0.4)
+
+        last = window.step_rows[2]
+
+        self.grip_to(window, window.step_rows[0], last.mapToGlobal(last.rect().center()).y() + 5)
+
+        self.assertEqual([step_row.values() for step_row in window.step_rows], [("space", None, "00:00"), ("2", 2, "00:07"), ("a", 1, "01:30")])
+
+    def test_the_keys_run_the_steps_in_the_order_they_are_listed_after_a_move(self):
+        window = self.window
+
+        window.tabs.setCurrentIndex(1)
+        window.set_rows([("a", None, "00:10"), ("b", None, "00:20"), ("c", None, "00:30")])
+        self.pump(0.4)
+
+        first = window.step_rows[0]
+
+        self.grip_to(window, window.step_rows[2], first.mapToGlobal(first.rect().center()).y() - 5)  # c to the top
+
+        self.assertEqual([(step.code, step.seconds) for step in window.current_steps()],
+                         [(self.module.parse_key("c"), 30), (self.module.parse_key("a"), 10), (self.module.parse_key("b"), 20)])
+
+    def test_the_order_is_kept_for_the_next_window(self):
+        window = self.window
+
+        window.tabs.setCurrentIndex(1)
+        window.set_rows([("a", None, "00:00"), ("b", None, "00:00"), ("c", None, "00:00")])
+        self.pump(0.4)
+
+        last = window.step_rows[2]
+
+        self.grip_to(window, window.step_rows[0], last.mapToGlobal(last.rect().center()).y() + 5)
+        window.save_state()
+
+        self.assertEqual(self.keys_of(self.make_window()), ["b", "c", "a"])
+
+    def test_the_warning_of_a_spot_names_the_step_by_its_place_after_a_move(self):
+        window = self.window
+
+        window.tabs.setCurrentIndex(1)
+        window.set_rows([("a", 1, "00:10"), ("b", None, "00:10")])
+        self.pump(0.4)
+
+        self.assertEqual(window.spot_warnings[1].text(), "\u26a0 step 1 uses it")
+
+        last = window.step_rows[1]
+
+        self.grip_to(window, window.step_rows[0], last.mapToGlobal(last.rect().center()).y() + 5)
+
+        self.assertEqual(window.spot_warnings[1].text(), "\u26a0 step 2 uses it")
+
+    def test_the_row_being_moved_is_marked_until_the_grip_is_let_go(self):
+        window = self.window
+
+        window.tabs.setCurrentIndex(1)
+        window.set_rows([("a", None, "00:00"), ("b", None, "00:00")])
+        self.pump(0.4)
+
+        row = window.step_rows[0]
+        last = window.step_rows[1]
+
+        self.grip_to(window, row, last.mapToGlobal(last.rect().center()).y() + 5, release=False)
+
+        self.assertNotEqual(row.styleSheet(), "")
+
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+
+        QTest.mouseRelease(row.handle, Qt.LeftButton, Qt.NoModifier, row.handle.rect().center())
+        self.pump(0.05)
+
+        self.assertEqual(row.styleSheet(), "")
+
+    def test_the_grip_is_off_with_one_step_and_while_the_keys_run(self):
+        window = self.window
+
+        window.set_rows([("a", None, "00:00")])
+
+        self.assertFalse(window.step_rows[0].handle.isEnabled())
+
+        window.set_rows([("a", None, "00:00"), ("b", None, "00:00")])
+
+        self.assertTrue(all(step_row.handle.isEnabled() for step_row in window.step_rows))
+
+        window.set_inputs_enabled(False)
+
+        self.assertFalse(any(step_row.handle.isEnabled() for step_row in window.step_rows))
+
+        window.set_inputs_enabled(True)
+
+    def test_a_disabled_grip_moves_nothing(self):
+        window = self.window
+
+        window.tabs.setCurrentIndex(1)
+        window.set_rows([("a", None, "00:00"), ("b", None, "00:00")])
+        self.pump(0.4)
+        window.set_inputs_enabled(False)
+
+        last = window.step_rows[1]
+
+        self.grip_to(window, window.step_rows[0], last.mapToGlobal(last.rect().center()).y() + 5)
+
+        self.assertEqual(self.keys_of(window), ["a", "b"])
+
+        window.set_inputs_enabled(True)
+
+    def test_the_theme_is_fusion_and_dark_on_every_system(self):
+        app = self.app
+        style, palette = app.style().objectName(), app.palette()
+
+        self.addCleanup(app.setStyle, style)
+        self.addCleanup(app.setPalette, palette)
+
+        self.module.apply_theme(app)
+
+        self.assertEqual(app.style().objectName(), "fusion")
+        self.assertLess(app.palette().color(self.module.QPalette.Window).lightness(), 70)
+        self.assertGreater(app.palette().color(self.module.QPalette.WindowText).lightness(), 180)
+        self.assertLess(app.palette().color(self.module.QPalette.Base).lightness(), app.palette().color(self.module.QPalette.WindowText).lightness())
+
     def test_the_columns_of_the_list_have_no_titles_over_them_and_the_tooltips_say_what_each_is(self):
         from PySide6.QtWidgets import QLabel
 
