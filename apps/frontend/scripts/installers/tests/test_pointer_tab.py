@@ -131,10 +131,10 @@ class PointerTabTest(MacWindowCase):
 
         self.assertEqual({button for button in self.tab.findChildren(QToolButton) if button.text() == "↻"}, {self.tab.reset_button})
 
-    def test_a_row_has_its_number_action_position_times_x_and_grip_in_that_order_on_one_line_and_apart(self):
+    def test_a_row_has_its_number_action_position_times_and_x_in_that_order_on_one_line_and_apart(self):
         window = self.window
         row = self.tab.step_rows[0]
-        boxes = [row.number, row.entry, row.where, row.cell, row.remove, row.handle]
+        boxes = [row.number, row.entry, row.where, row.cell, row.remove]
         lefts = [box.mapTo(window, box.rect().topLeft()).x() for box in boxes]
         rights = [left + box.width() for left, box in zip(lefts, boxes)]
         middles = [self.top_of(window, box) + box.height() // 2 for box in boxes]
@@ -142,8 +142,37 @@ class PointerTabTest(MacWindowCase):
         self.assertEqual(lefts, sorted(lefts))
         self.assertTrue(all(later - earlier >= 3 for earlier, later in zip(rights, lefts[1:])), (lefts, rights))
         self.assertLessEqual(max(middles) - min(middles), 2)
-        self.assertEqual(row.remove.text(), "x")
-        self.assertEqual(row.handle.text(), "≡")  # the grip is the last box, as on the Keyboard tab
+        self.assertEqual(row.remove.text(), "x")  # the last box of the row
+
+    def test_the_steps_are_not_moved_so_the_rows_have_no_grip_and_the_keyboard_tab_still_has_it(self):
+        from qt_app import DragHandle
+
+        self.rows((A, None, "0"), (B, None, "0"), (C, None, "0"))
+
+        self.assertEqual(self.tab.findChildren(DragHandle), [])  # no grip, no icon of a menu, anywhere in the tab
+        self.assertTrue(all(row.handle is None and not row.movable for row in self.tab.step_rows))
+        self.assertTrue(all(isinstance(row.handle, DragHandle) and row.movable for row in self.window.keyboard.step_rows))  # (the Keyboard tab is as it was)
+
+    def test_the_clicks_made_begin_where_the_title_times_does_and_so_do_all_the_rows_whatever_the_number(self):
+        window = self.window
+        self.rows((A, None, "100"), (B, None, "100"), (C, None, "100"))
+
+        for row, made in zip(self.tab.step_rows, (0, 37, 100)):
+            row.set_made(made)
+
+        title = self.tab.step_headings[3]
+        title_left = title.mapTo(window, title.rect().topLeft()).x()
+        image = window.grab().toImage()
+        ratio = image.devicePixelRatio()
+
+        for row in self.tab.step_rows:
+            self.assertEqual(row.made.alignment() & qt_app.Qt.AlignHorizontal_Mask, qt_app.Qt.AlignLeft)
+
+            top_left = row.made.mapTo(window, row.made.rect().topLeft())
+            columns = [x for x in range(int(top_left.x() * ratio), int((top_left.x() + row.made.width()) * ratio))
+                       if any(image.pixelColor(x, y).red() < 200 for y in range(int(top_left.y() * ratio), int((top_left.y() + row.made.height()) * ratio)))]
+
+            self.assertLessEqual(abs(columns[0] / ratio - title_left), 2, row.made.text())  # the first mark of its text is where the title begins, give or take a pixel of the glyph
 
     def test_a_row_is_no_wider_than_the_tab_and_the_longest_position_fits_its_box(self):
         row = self.tab.step_rows[0]
@@ -212,19 +241,6 @@ class PointerTabTest(MacWindowCase):
 
         self.assertEqual(len(self.tab.step_rows), 1)
         self.assertFalse(self.tab.step_rows[0].remove.isEnabled())
-        self.assertFalse(self.tab.step_rows[0].handle.isEnabled())
-
-    def test_the_grip_moves_a_step_and_the_numbers_follow(self):
-        self.rows((A, None, "0"), (B, None, "0"), (C, None, "0"))
-
-        last = self.tab.step_rows[2]
-        top = self.tab.step_rows[0].mapToGlobal(self.tab.step_rows[0].rect().topLeft()).y()
-
-        self.tab.move_step(last, top - 5)  # the pointer is over the first one, higher than its middle
-        self.pump(0.2)
-
-        self.assertEqual([row.position for row in self.tab.step_rows], [C, A, B])
-        self.assertEqual([row.number.text() for row in self.tab.step_rows], ["1", "2", "3"])
 
     def test_no_more_steps_than_the_limit(self):
         for _ in range(qt_app.MAX_STEPS + 3):
@@ -372,7 +388,7 @@ class PointerTabTest(MacWindowCase):
 
     # ----- the run
 
-    def test_the_run_clicks_the_position_of_the_step_again_and_again_a_delay_apart_and_presses_no_key(self):
+    def test_the_run_clicks_the_position_of_the_step_again_and_again_with_the_right_arrow_between(self):
         self.rows((A, None, "0"), (B, None, "0"))
         self.start()
 
@@ -380,16 +396,18 @@ class PointerTabTest(MacWindowCase):
 
         self.stop()
 
-        self.assertEqual(self.pressed, [])
+        self.assertTrue(self.pressed)  # the right arrow, and no other key
+        self.assertEqual(set(self.pressed), {KEY_CODES["right"]})
         self.assertEqual({click[:2] for click in self.clicked}, {A})  # only the first step, which has no time to end
         self.assertTrue(all(click[2:] == (1, 0) for click in self.clicked))  # one click, with no modifier key
 
         gaps = [later - earlier for earlier, later in zip(self.click_times, self.click_times[1:])]
 
-        self.assertTrue(all(0.1 < gap < 0.6 for gap in gaps), gaps)  # about the delay of 0.2 s
+        self.assertTrue(all(0.3 < gap < 0.8 for gap in gaps), gaps)  # two delays of 0.2 s apart: the arrow is between
 
-    def test_the_delay_of_the_app_is_the_one_of_the_keys_1_2_to_1_4_seconds(self):
-        self.assertEqual(self.tab.press_delays, "1.2, 1.4")
+    def test_the_delays_of_the_app_are_1_3_1_6_and_1_9_seconds_for_everything_here_and_the_keyboard_tab_keeps_its_own(self):
+        self.assertEqual(self.tab.press_delays, "1.3, 1.6, 1.9")
+        self.assertEqual(self.window.keyboard.press_delays, "1.2, 1.4")
 
     def test_the_app_hides_while_it_runs_and_comes_back_and_the_system_is_told_it_is_busy(self):
         self.rows((A, None, "0"), (B, None, "0"))
@@ -414,6 +432,23 @@ class PointerTabTest(MacWindowCase):
 
         self.stop()
 
+    def test_the_right_arrow_is_pressed_after_each_click_of_the_position_a_delay_later_and_the_next_click_a_delay_after_it(self):
+        self.rows((A, None, "0"), (B, None, "0"))
+        self.start()
+
+        self.assertTrue(self.wait_for(lambda: len(self.clicked) >= 3 and len(self.pressed) >= 2, 8))
+        self.stop()
+
+        events = sorted([(time_, "click") for time_ in self.click_times] + [(time_, "key") for time_ in self.press_times])
+        kinds = [kind for _time, kind in events]
+
+        self.assertEqual(kinds[:4], ["click", "key", "click", "key"])  # strictly one after the other: click, arrow, click, arrow...
+        self.assertEqual(set(self.pressed), {KEY_CODES["right"]})
+
+        gaps = [later[0] - earlier[0] for earlier, later in zip(events, events[1:])]
+
+        self.assertTrue(all(gap >= 0.15 for gap in gaps), gaps)  # each counted from the one before: never closer than a delay (0.2 s here)
+
     def test_the_action_is_clicked_first_a_second_after_start_and_the_position_is_counted_only_after_it(self):
         self.tab.shortcut_positions[:] = [DONE, RETRY, PRACTICE]
         self.rows((A, 2, "0"), (B, None, "0"))
@@ -426,11 +461,12 @@ class PointerTabTest(MacWindowCase):
         self.stop()
 
         self.assertEqual([click[:2] for click in self.clicked[:3]], [PRACTICE, A, A])  # Practice first, and only then the position, again and again
-        self.assertAlmostEqual(self.click_times[0] - started, 1.0, delta=0.4)  # a second after Start (the one the app waits to step aside)
+        self.assertGreater(self.click_times[0] - started, 0.95)  # a second after Start (the one the app waits to step aside: the delay of 0.2 s is part of it)
+        self.assertLess(self.click_times[0] - started, 1.2)  # and not that second and the delay
         self.assertGreaterEqual(self.click_times[1] - self.click_times[0], 0.15)  # the delay of the position is counted from the action: nothing is counted before it
         self.assertGreaterEqual(self.click_times[2] - self.click_times[1], 0.15)
 
-    def test_when_the_clicks_are_made_done_is_clicked_a_second_later_and_then_the_next_step_waits_its_second_for_its_action(self):
+    def test_when_the_clicks_are_made_and_the_arrow_pressed_done_is_clicked_a_delay_later_and_then_the_next_step_waits_a_delay_for_its_action(self):
         self.tab.shortcut_positions[:] = [DONE, RETRY, PRACTICE]
         self.rows((A, None, "1"), (B, 1, "0"))
         self.start()
@@ -442,13 +478,17 @@ class PointerTabTest(MacWindowCase):
         retry = [time_ for click, time_ in zip(self.clicked, self.click_times) if click[:2] == RETRY]
         positions_of_a = [time_ for click, time_ in zip(self.clicked, self.click_times) if click[:2] == A]
 
+        last_arrow = max(time_ for time_ in self.press_times if time_ < done[0])
+
         self.assertEqual(len(done), 1)
-        self.assertGreaterEqual(done[0] - positions_of_a[-1], 0.95)  # nothing is clicked for a second before Done
-        self.assertGreaterEqual(retry[0] - done[0], 0.95)  # and a second to the action of the next step
+        self.assertGreaterEqual(last_arrow - positions_of_a[-1], 0.15)  # the arrow of the last click, a delay after it
+        self.assertGreaterEqual(done[0] - last_arrow, 0.15)  # and Done a delay after the arrow, with nothing between
+        self.assertGreaterEqual(retry[0] - done[0], 0.15)  # and a delay to the action of the next step
         self.assertEqual([click[:2] for click in self.clicked if click[:2] in (A, B)][-1], A)  # (the position of the next step is only counted after Retry)
 
-    def test_the_tooltip_of_the_times_says_that_done_comes_a_second_after_the_last_here_and_not_on_the_keyboard_tab(self):
-        self.assertIn("1 s later Done runs", self.tab.step_rows[0].times.toolTip())
+    def test_the_tooltips_say_the_delays_here_and_the_keyboard_tab_says_none(self):
+        self.assertIn("1.3, 1.6 or 1.9 s later, picked at random, Done runs", self.tab.step_rows[0].times.toolTip())
+        self.assertIn("1.3, 1.6 or 1.9 s after this step begins", self.tab.step_rows[0].entry.toolTip())
         self.assertNotIn("later", self.window.keyboard.step_rows[0].time.toolTip())
 
     def test_after_the_last_step_it_is_the_first_again(self):
@@ -544,7 +584,7 @@ class PointerTabTest(MacWindowCase):
         self.assertTrue(self.tab.button.isEnabled())
 
         for row in self.tab.step_rows:
-            self.assertFalse(any(widget.isEnabled() for widget in (row.entry, row.where, row.times, row.remove, row.handle)))
+            self.assertFalse(any(widget.isEnabled() for widget in (row.entry, row.where, row.times, row.remove)))
 
         self.assertFalse(any(widget.isEnabled() for widget in (self.tab.add_button, self.tab.count_check, *self.tab.spot_chips, *self.tab.shortcut_boxes)))
         self.assertTrue(self.tab.reset_button.isEnabled())  # it works while the run goes on
@@ -569,7 +609,7 @@ class PointerTabTest(MacWindowCase):
         self.assertTrue(window.start_button.isEnabled())
 
         for row in self.tab.step_rows:
-            self.assertTrue(all(widget.isEnabled() for widget in (row.entry, row.where, row.times, row.remove, row.handle)))
+            self.assertTrue(all(widget.isEnabled() for widget in (row.entry, row.where, row.times, row.remove)))
 
     def test_the_keyboard_tab_cannot_be_cancelled_by_this_one_nor_the_other_way_round(self):
         window = self.window
@@ -621,7 +661,7 @@ class PointerTabTest(MacWindowCase):
 
         row = self.tab.step_rows[0]
 
-        for widget in (row.entry, row.where, row.times, row.remove, row.handle):
+        for widget in (row.entry, row.where, row.times, row.remove):
             self.assertEqual(self.orange_pixels(self.window, widget), 0)
 
         self.assertEqual(self.marked(), [1])  # also while the list cannot be edited
@@ -706,17 +746,12 @@ class PointerTabTest(MacWindowCase):
         self.assertEqual(self.marked(), [1])
         self.assertEqual(self.tab.current_step, 0)
 
-    def test_moving_or_taking_out_a_step_starts_everything_over_from_the_first(self):
+    def test_taking_out_a_step_starts_everything_over_from_the_first(self):
         self.rows((A, None, "0"), (B, None, "0"), (C, None, "0"))
         self.tab.current_step = 2
         self.tab.apply_marks()
 
         self.tab.remove_step(self.tab.step_rows[1])
-
-        self.assertEqual(self.tab.current_step, 0)
-
-        self.tab.current_step = 1
-        self.tab.move_step(self.tab.step_rows[1], self.tab.step_rows[0].mapToGlobal(self.tab.step_rows[0].rect().topLeft()).y() - 5)
 
         self.assertEqual(self.tab.current_step, 0)
         self.assertEqual(self.marked(), [1])
@@ -848,7 +883,7 @@ class PointerTabTest(MacWindowCase):
 
         self.stop()
 
-    def test_moving_or_taking_out_a_step_puts_the_counts_back_to_zero(self):
+    def test_taking_out_a_step_puts_the_counts_back_to_zero(self):
         self.rows((A, None, "5"), (B, None, "5"), (C, None, "5"))
 
         for row in self.tab.step_rows:

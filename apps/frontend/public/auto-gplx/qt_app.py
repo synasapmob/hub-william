@@ -24,9 +24,9 @@ from click_timing import (
     ALWAYS, DEFAULT_FIRST_CLICKS, DEFAULT_TEXT, FIRST_CLICKS_GAP, HINT_TEXT, TIMER, next_deadline, parse_first_clicks,
     parse_interval, save_title, wait_until,
 )
-from engine import InputUnavailable, KeysEngine, PointerEngine
+from engine import START_DELAY, InputUnavailable, KeysEngine, PointerEngine
 from key_sequence import (
-    DONE_DELAY, DEFAULT_PRESS_DELAYS, DEFAULT_POINTER_ROWS, DEFAULT_ROWS, DEFAULT_THEN, DEFAULT_THEN_DELAYS, DEFAULT_TIMER, ENTRY_CHOICES, ENTRY_DELAY, MAX_STEPS,
+    POINTER_DELAYS, DEFAULT_PRESS_DELAYS, DEFAULT_POINTER_ROWS, DEFAULT_ROWS, DEFAULT_THEN, DEFAULT_THEN_DELAYS, DEFAULT_TIMER, ENTRY_CHOICES, ENTRY_DELAY, MAX_STEPS,
     SAY_EVERY, DEFAULT_BINDINGS, MODIFIER_LABELS, MODIFIERS, SHORTCUT_ABOUT, SHORTCUT_KEY_NAMES, SHORTCUT_ROLES, SHORTCUTS, Binding, KeyCycle, Phases,
     PointerCycle, PointerPhases, PointerStep, SpokenCount, Step, binding_error, bindings_from_state, missing_spots, parse_clock, parse_delays, parse_key, pointer_rows_from_state,
     parse_times, position_text, rows_from_state, spot_users, state_from_bindings, state_from_pointer_rows, state_from_rows, warning_text,
@@ -51,7 +51,7 @@ BLOCK_GAP = 26  # the least space between the form of a tab and its buttons; a t
 ICON_SIZE = 56
 STEP_KEY_WIDTH, STEP_ENTRY_WIDTH, STEP_TIME_WIDTH, STEP_REMOVE_WIDTH, STEP_HANDLE_WIDTH, STEP_GAP = 84, 104, 84, 28, 28, 8
 ADD_WIDTH = 72  # the + Add button, at the right end of the heading of the steps
-POINTER_NUMBER_WIDTH, POINTER_ENTRY_WIDTH, POINTER_WHERE_WIDTH, POINTER_BUTTON_WIDTH, POINTER_GAP = 44, 80, 124, 24, 3  # a row of the Pointer tab
+POINTER_NUMBER_WIDTH, POINTER_ENTRY_WIDTH, POINTER_WHERE_WIDTH, POINTER_GAP = 44, 84, 128, 6  # a row of the Pointer tab (no grip: its steps are not moved)
 POINTER_DONE_WIDTH, POINTER_TIMES_WIDTH, POINTER_TIMES_GAP = 34, 38, 2  # its Times: the clicks made so far (a label) and how many to make (a field)
 POINTER_CELL_WIDTH = POINTER_DONE_WIDTH + POINTER_TIMES_GAP + POINTER_TIMES_WIDTH
 PROGRESS_MS = 200  # how often the Pointer tab looks at how many clicks the step under way has made, while it runs
@@ -81,6 +81,13 @@ BOX_STYLE = "QLabel { background: palette(base); border: 1px solid palette(mid);
 RECORDING_STYLE = "QPushButton { color: #2f81f7; }"  # the box of a shortcut while it waits for the keys
 ACTIVE_KEY_STYLE = "QLineEdit, QLineEdit:disabled { color: #ea6a00; }"  # the key of the step under way: orange, also while the list cannot be edited
 ACTIVE_NUMBER_STYLE = "QLabel { color: #ea6a00; }"  # the number of the step under way, on the Pointer tab
+
+
+def delays_in_words(text):
+    """The delays of a list as the person reads them: "1.3, 1.6 or 1.9 s"."""
+    delays = [f"{delay:g}" for delay in parse_delays(text)]
+
+    return (", ".join(delays[:-1]) + " or " if len(delays) > 1 else "") + delays[-1] + " s"
 
 
 def caption(text, width=None):
@@ -555,7 +562,7 @@ class RowBase(QWidget):
     dragged = Signal(object, int)  # the grip moves: this row, and where the pointer is, up and down, on the screen
     dropped = Signal(object)  # the grip was let go: this row
 
-    def __init__(self, entry, entry_width):
+    def __init__(self, entry, entry_width, movable=True):
         super().__init__()
 
         self.entry = QComboBox()
@@ -566,10 +573,15 @@ class RowBase(QWidget):
         self.remove.setFixedWidth(STEP_REMOVE_WIDTH)
         self.remove.setToolTip("Remove this step")
         self.remove.clicked.connect(lambda: self.removed.emit(self))
-        self.handle = DragHandle()  # the last box of the row
-        self.handle.grabbed.connect(lambda: self.grabbed.emit(self))
-        self.handle.dragged.connect(lambda y: self.dragged.emit(self, y))
-        self.handle.dropped.connect(lambda: self.dropped.emit(self))
+        self.handle = None  # the last box of a row that can be moved
+        self.movable = movable
+
+        if movable:
+            self.handle = DragHandle()
+            self.handle.grabbed.connect(lambda: self.grabbed.emit(self))
+            self.handle.dragged.connect(lambda y: self.dragged.emit(self, y))
+            self.handle.dropped.connect(lambda: self.dropped.emit(self))
+
         self.entry.currentIndexChanged.connect(lambda *_: self.changed.emit())
 
     def line(self, widgets, gap):
@@ -603,7 +615,9 @@ class RowBase(QWidget):
             widget.setEnabled(enabled)
 
         self.remove.setEnabled(enabled and several)
-        self.handle.setEnabled(enabled and several)
+
+        if self.handle is not None:
+            self.handle.setEnabled(enabled and several)
 
 
 class StepRow(RowBase):
@@ -641,12 +655,12 @@ class StepRow(RowBase):
 
 class PointerRow(RowBase):
     """One row of the list of steps of the Pointer tab: its number, what it does when it begins, where it clicks, how many times (the clicks made so far, in
-    silver, and the number to make, which is typed), the x and the grip."""
+    silver, and the number to make, which is typed) and the x. It has no grip: the steps of this tab are not moved."""
 
     position_pressed = Signal(object)  # the box of where was pressed: this row
 
     def __init__(self, position, entry, times, names=None):
-        super().__init__(entry, POINTER_ENTRY_WIDTH)
+        super().__init__(entry, POINTER_ENTRY_WIDTH, movable=False)
 
         self.position = position
         self.number = QLabel("1")
@@ -658,12 +672,10 @@ class PointerRow(RowBase):
         self.number.setFixedWidth(POINTER_NUMBER_WIDTH)
         self.number.setMinimumHeight(self.entry.sizeHint().height())
         self.where.setFixedWidth(POINTER_WHERE_WIDTH)
-        self.remove.setFixedWidth(POINTER_BUTTON_WIDTH)  # the boxes and the two buttons are as wide as the tab, and no more
-        self.handle.setFixedWidth(POINTER_BUTTON_WIDTH)
         self.where.setToolTip("Where this step clicks: press to change it")
         self.where.clicked.connect(lambda: self.position_pressed.emit(self))
         self.made.setStyleSheet(PROGRESS_STYLE)
-        self.made.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        self.made.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)  # as the title over it: both begin where the box does
         self.made.setFixedWidth(POINTER_DONE_WIDTH)
         self.times.textChanged.connect(lambda *_: self.changed.emit())
         self.set_made(0)
@@ -676,7 +688,7 @@ class PointerRow(RowBase):
         inside.addWidget(self.made)
         inside.addWidget(self.times)
         self.set_names(names or SHORTCUT_NAMES)
-        self.line((self.number, self.entry, self.where, self.cell, self.remove, self.handle), POINTER_GAP)
+        self.line((self.number, self.entry, self.where, self.cell, self.remove), POINTER_GAP)
 
     def inputs(self):
         return (self.entry, self.where, self.times)
@@ -684,10 +696,15 @@ class PointerRow(RowBase):
     def set_names(self, names):
         super().set_names(names)
 
+        wait = delays_in_words(POINTER_DELAYS)
+
+        self.entry.setToolTip(
+            f"What it does ({wait} after this step begins, picked at random: {', '.join(f'{SHORTCUT_ROLES[index]}: {names[index]}' for index in ENTRY_CHOICES if index is not None)})"
+        )
         self.made.setToolTip("How many times this step has clicked its position so far")
         self.times.setToolTip(
-            f"How many times this step clicks its position. After the last, {DONE_DELAY:g} s later {SHORTCUT_ROLES[0]} runs ({names[0]}) and the next step begins; "
-            f"0 keeps it until you press {names[0]}"
+            f"How many times this step clicks its position. After the last, {wait} later, picked at random, {SHORTCUT_ROLES[0]} runs ({names[0]}) and the next step "
+            f"begins; 0 keeps it until you press {names[0]}"
         )
 
     def set_made(self, made):
@@ -1361,6 +1378,7 @@ class PointerTab(StepsTab):
     def __init__(self, owner):
         super().__init__(owner)
 
+        self.press_delays = POINTER_DELAYS  # every wait of this tab is one of these, at random: before an action, between the clicks and before Done
         self.phases = None  # what fires by itself, while the run goes on: it knows how many clicks the step under way has made
         self.progress_timer = QTimer(self)
 
@@ -1416,7 +1434,7 @@ class PointerTab(StepsTab):
         return PointerCycle(steps, parse_delays(self.press_delays), self.current_step)
 
     def make_phases(self, steps, cycle):
-        self.phases = PointerPhases(cycle)
+        self.phases = PointerPhases(cycle, waited=START_DELAY)  # (the second the app waits to step aside is part of the wait before the first action)
 
         return self.phases
 

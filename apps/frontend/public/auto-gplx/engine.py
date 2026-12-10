@@ -133,8 +133,8 @@ class KeysEngine:
 class PointerEngine(KeysEngine):
     """The round of the Pointer tab: a click at the position of the step where the keys were pressed, and everything one thing at a time.
 
-    `phases` is a `PointerPhases`, which says what is to be clicked and when: the action of the step, then its position again and again, as many times as
-    the step asks, and then Done. Nothing is counted while something else is waited for, and what follows a click is counted from the end of the click.
+    `phases` is a `PointerPhases`, which says what is to be done and when: the action of the step, then its position and the right arrow again and again, as
+    many times as the step asks, and then Done. Nothing is counted while something else is waited for, and what follows a click is counted from the end of the click.
     The shortcuts pressed by hand work as on the Keyboard tab.
     """
 
@@ -176,6 +176,11 @@ class PointerEngine(KeysEngine):
     def fire(self, what, by_hand, cancel):
         """Do what the phases say. False when the run was cancelled while it waited."""
         system, cycle = self.system, self.cycle
+
+        if what == PointerPhases.ARROW:
+            system.press_key(KEY_NAMES[cycle.then_code])  # the right arrow, to the app in front, as on the Keyboard tab
+
+            return True
 
         if what == PointerPhases.POSITION:
             if not self.click_spot(cycle.steps[cycle.index].code, cancel):

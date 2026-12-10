@@ -397,6 +397,12 @@ class PointerCycleTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             keys.PointerCycle([], [1.2])
 
+    def test_delay_is_one_of_the_list_at_random_each_time(self):
+        cycle = keys.PointerCycle([keys.PointerStep((1, 2), None, 0)], [1.3, 1.6, 1.9], 0, random.Random(3))
+        seen = [cycle.delay() for _ in range(200)]
+
+        self.assertEqual(set(seen), {1.3, 1.6, 1.9})
+
 
 class ParseTimesTest(unittest.TestCase):
     def test_a_whole_number_of_clicks_is_taken_and_empty_or_zero_is_no_limit(self):
@@ -466,12 +472,13 @@ class PointerRowsTest(unittest.TestCase):
 
 
 class PointerPhasesTest(unittest.TestCase):
-    ACTION, POSITION, DONE = keys.PointerPhases.ACTION, keys.PointerPhases.POSITION, keys.PointerPhases.DONE
+    ACTION, POSITION, ARROW, DONE = keys.PointerPhases.ACTION, keys.PointerPhases.POSITION, keys.PointerPhases.ARROW, keys.PointerPhases.DONE
 
-    def phases(self, steps, delay=1.3, index=0):
+    def phases(self, steps, delay=1.0, index=0, waited=100.0):
+        """A cycle whose only delay is `delay`, and its phases. `waited` is much by default, so the first step has its action at once."""
         cycle = keys.PointerCycle(steps, [delay], index)
 
-        return cycle, keys.PointerPhases(cycle)
+        return cycle, keys.PointerPhases(cycle, waited=waited)
 
     def click_through(self, phases, what, now):
         """What is said is what is due at `now`, and it is done and over then."""
@@ -479,21 +486,29 @@ class PointerPhasesTest(unittest.TestCase):
 
         phases.completed(what, now)
 
-    def test_a_step_with_an_action_has_it_clicked_after_the_second_of_a_step_and_nothing_else_before(self):
-        cycle, phases = self.phases([keys.PointerStep((1, 2), 1, 0), keys.PointerStep((3, 4), None, 0)])
+    def test_a_step_with_an_action_has_it_done_a_delay_after_it_begins_and_nothing_else_before(self):
+        cycle, phases = self.phases([keys.PointerStep((1, 2), 1, 0), keys.PointerStep((3, 4), None, 0)], delay=1.5)
 
         phases.first = False  # (a step that is not the first of a run)
 
         self.assertIsNone(phases.due(10.0))  # the step begins now
-        self.assertIsNone(phases.due(10.9))
-        self.assertEqual(phases.due(11.0), self.ACTION)
+        self.assertIsNone(phases.due(11.4))
+        self.assertEqual(phases.due(11.5), self.ACTION)
 
-    def test_the_first_step_of_a_run_has_its_action_at_once_because_it_waited_a_second_to_be_let_in(self):
-        cycle, phases = self.phases([keys.PointerStep((1, 2), 1, 0)])
+    def test_the_wait_before_the_action_of_the_first_step_is_counted_from_start_and_the_second_the_app_waited_is_part_of_it(self):
+        cycle, phases = self.phases([keys.PointerStep((1, 2), 1, 0)], delay=1.6, waited=1.0)
+
+        self.assertIsNone(phases.due(5.0))  # the engine begins here, a second after Start: 0.6 of the 1.6 is left
+        self.assertIsNone(phases.due(5.55))
+        self.assertEqual(phases.due(5.61), self.ACTION)
+
+    def test_a_delay_the_app_has_already_waited_leaves_the_first_action_at_once(self):
+        cycle, phases = self.phases([keys.PointerStep((1, 2), 1, 0)], delay=1.3, waited=1.0)
+        cycle.step_delays = [0.5]  # shorter than the second it waited
 
         self.assertEqual(phases.due(5.0), self.ACTION)
 
-    def test_the_position_is_counted_from_the_end_of_the_action_and_not_before(self):
+    def test_the_position_is_counted_from_the_end_of_the_action_and_the_arrow_from_the_end_of_the_click_and_so_on_one_by_one(self):
         cycle, phases = self.phases([keys.PointerStep((1, 2), 2, 0)], delay=1.3)
 
         self.assertEqual(phases.due(5.0), self.ACTION)
@@ -507,7 +522,12 @@ class PointerPhasesTest(unittest.TestCase):
         phases.completed(self.POSITION, 6.95)
 
         self.assertIsNone(phases.due(8.2))
-        self.assertEqual(phases.due(8.25), self.POSITION)  # and each click counts the next from itself
+        self.assertEqual(phases.due(8.25), self.ARROW)  # the right arrow, a delay after the click
+
+        phases.completed(self.ARROW, 8.3)
+
+        self.assertIsNone(phases.due(9.5))
+        self.assertEqual(phases.due(9.61), self.POSITION)  # and the next click a delay after the arrow (8.3 + 1.3)
 
     def test_a_step_with_no_action_counts_the_position_from_its_beginning(self):
         cycle, phases = self.phases([keys.PointerStep((1, 2), None, 0)], delay=1.3)
@@ -516,34 +536,39 @@ class PointerPhasesTest(unittest.TestCase):
         self.assertIsNone(phases.due(6.2))
         self.assertEqual(phases.due(6.3), self.POSITION)
 
-    def test_when_the_clicks_asked_for_are_made_done_comes_a_second_after_the_last_and_not_before(self):
-        cycle, phases = self.phases([keys.PointerStep((1, 2), None, 3)], delay=1.3)
+    def test_when_the_clicks_asked_for_are_made_the_arrow_of_the_last_comes_and_then_done_each_a_delay_after_the_one_before(self):
+        cycle, phases = self.phases([keys.PointerStep((1, 2), None, 3)])
 
         self.assertIsNone(phases.due(0.0))  # begins at 0
-        self.click_through(phases, self.POSITION, 1.3)
-        self.click_through(phases, self.POSITION, 2.6)
 
-        self.assertIsNone(phases.due(3.8))  # two of three
-        self.click_through(phases, self.POSITION, 3.91)  # the third, the last (a hundredth late, as a look is)
+        for now, what in ((1.0, self.POSITION), (2.0, self.ARROW), (3.0, self.POSITION), (4.0, self.ARROW), (5.0, self.POSITION)):
+            self.assertIsNone(phases.due(now - 0.1))
+            self.click_through(phases, what, now)
 
-        self.assertIsNone(phases.due(4.9))  # no click of the position now, and Done not yet
-        self.assertEqual(phases.due(4.92), self.DONE)
-        self.assertEqual(phases.due(9.0), self.DONE)  # and it is said until it is told it was done
+        self.assertIsNone(phases.due(5.9))
+        self.click_through(phases, self.ARROW, 6.0)  # the arrow of the third click is pressed too
 
-    def test_a_step_of_one_click_is_the_action_the_click_and_done(self):
-        cycle, phases = self.phases([keys.PointerStep((1, 2), 1, 1)], delay=1.3)
+        self.assertIsNone(phases.due(6.9))  # and Done is a delay after it, and not before
+        self.assertEqual(phases.due(7.0), self.DONE)
+        self.assertEqual(phases.due(9.0), self.DONE)  # said until it is told it was done
+
+    def test_a_step_of_one_click_is_the_action_the_click_the_arrow_and_done_each_a_delay_after_the_one_before(self):
+        cycle, phases = self.phases([keys.PointerStep((1, 2), 1, 1)])
 
         phases.first = False
 
         self.assertIsNone(phases.due(0.0))
+        self.assertIsNone(phases.due(0.9))
         self.click_through(phases, self.ACTION, 1.0)
-        self.assertIsNone(phases.due(2.2))
-        self.click_through(phases, self.POSITION, 2.3)
-        self.assertIsNone(phases.due(3.2))
-        self.assertEqual(phases.due(3.3), self.DONE)
+        self.assertIsNone(phases.due(1.9))
+        self.click_through(phases, self.POSITION, 2.0)
+        self.assertIsNone(phases.due(2.9))
+        self.click_through(phases, self.ARROW, 3.0)
+        self.assertIsNone(phases.due(3.9))
+        self.assertEqual(phases.due(4.0), self.DONE)
 
-    def test_the_action_is_not_a_click_of_the_count(self):
-        cycle, phases = self.phases([keys.PointerStep((1, 2), 1, 2)], delay=1.0)
+    def test_the_action_and_the_arrow_are_not_clicks_of_the_count(self):
+        cycle, phases = self.phases([keys.PointerStep((1, 2), 1, 2)])
 
         self.click_through(phases, self.ACTION, 0.0)
 
@@ -554,60 +579,71 @@ class PointerPhasesTest(unittest.TestCase):
         self.assertEqual(phases.progress, (0, 1))
         self.assertIsNone(phases.due(1.5))
 
-        self.click_through(phases, self.POSITION, 2.0)
+        self.click_through(phases, self.ARROW, 2.0)
+
+        self.assertEqual(phases.progress, (0, 1))  # (the arrow is not a click of the position)
+
+        self.click_through(phases, self.POSITION, 3.0)
 
         self.assertEqual(phases.progress, (0, 2))
-        self.assertEqual(phases.due(3.0), self.DONE)
+
+        self.click_through(phases, self.ARROW, 4.0)
+
+        self.assertEqual(phases.due(5.0), self.DONE)
 
     def test_the_progress_is_the_step_and_the_clicks_it_has_made_and_it_stays_after_done_until_the_next_step_begins(self):
-        cycle, phases = self.phases([keys.PointerStep((1, 2), None, 2), keys.PointerStep((3, 4), None, 5)], delay=1.0)
+        cycle, phases = self.phases([keys.PointerStep((1, 2), None, 2), keys.PointerStep((3, 4), None, 5)])
 
         self.assertEqual(phases.progress, (0, 0))
 
         phases.due(0.0)
         self.click_through(phases, self.POSITION, 1.0)
-        self.click_through(phases, self.POSITION, 2.0)
+        self.click_through(phases, self.ARROW, 2.0)
+        self.click_through(phases, self.POSITION, 3.0)
+        self.click_through(phases, self.ARROW, 4.0)
 
         self.assertEqual(phases.progress, (0, 2))
+        self.assertEqual(phases.due(5.0), self.DONE)
+
+        cycle.advance()  # what clicking Done does
+        phases.completed(self.DONE, 5.0)
+
+        self.assertEqual(phases.progress, (0, 2))  # the step that is over keeps what it made...
+
+        phases.due(5.1)  # ...until the next one begins
+
+        self.assertEqual(phases.progress, (1, 0))
+
+    def test_a_number_of_zero_never_ends_the_step_by_itself(self):
+        cycle, phases = self.phases([keys.PointerStep((1, 2), None, 0)])
+
+        phases.due(0.0)
+
+        for now in range(1, 400, 2):
+            self.click_through(phases, self.POSITION, float(now))
+            self.click_through(phases, self.ARROW, float(now + 1))
+
+        self.assertEqual(phases.progress, (0, 200))
+
+    def test_done_by_hand_or_by_the_count_begins_the_next_step_with_a_delay_before_its_action(self):
+        cycle, phases = self.phases([keys.PointerStep((1, 2), None, 1), keys.PointerStep((3, 4), 1, 0)])
+
+        phases.first = False
+        phases.due(0.0)
+        self.click_through(phases, self.POSITION, 1.0)
+        self.click_through(phases, self.ARROW, 2.0)
+
         self.assertEqual(phases.due(3.0), self.DONE)
 
         cycle.advance()  # what clicking Done does
         phases.completed(self.DONE, 3.0)
 
-        self.assertEqual(phases.progress, (0, 2))  # the step that is over keeps what it made...
-
-        phases.due(3.1)  # ...until the next one begins
-
-        self.assertEqual(phases.progress, (1, 0))
-
-    def test_a_number_of_zero_never_ends_the_step_by_itself(self):
-        cycle, phases = self.phases([keys.PointerStep((1, 2), None, 0)], delay=1.0)
-
-        phases.due(0.0)
-
-        for now in range(1, 200):
-            self.click_through(phases, self.POSITION, float(now))
-
-        self.assertEqual(phases.progress, (0, 199))
-
-    def test_done_by_hand_or_by_the_count_begins_the_next_step_with_a_second_before_its_action(self):
-        cycle, phases = self.phases([keys.PointerStep((1, 2), None, 1), keys.PointerStep((3, 4), 1, 0)], delay=1.3)
-
-        phases.first = False
-        phases.due(0.0)
-        self.click_through(phases, self.POSITION, 1.3)
-
-        self.assertEqual(phases.due(2.3), self.DONE)
-
-        cycle.advance()  # what clicking Done does
-        phases.completed(self.DONE, 2.3)
-
-        self.assertIsNone(phases.due(2.5))  # the next step begins here
-        self.assertIsNone(phases.due(3.4))
-        self.assertEqual(phases.due(3.5), self.ACTION)  # a second after the begin that was seen at 2.5
+        self.assertIsNone(phases.due(3.5))  # the next step begins here
+        self.assertIsNone(phases.due(4.4))
+        self.assertEqual(phases.due(4.5), self.ACTION)  # a delay after the begin that was seen at 3.5
 
     def test_restart_begins_the_step_again_with_its_clicks_counted_from_zero(self):
-        cycle, phases = self.phases([keys.PointerStep((1, 2), None, 2)], delay=1.0)
+        cycle, phases = self.phases([keys.PointerStep((1, 2), None, 2)])
 
         phases.first = False
         phases.due(0.0)
@@ -623,11 +659,45 @@ class PointerPhasesTest(unittest.TestCase):
         self.assertEqual(phases.progress, (0, 0))
 
         self.click_through(phases, self.POSITION, 101.0)
+        self.click_through(phases, self.ARROW, 102.0)
+        self.click_through(phases, self.POSITION, 103.0)  # the second of two: the one made before the restart is not counted
+        self.click_through(phases, self.ARROW, 104.0)
 
-        self.assertIsNone(phases.due(101.9))  # the second of two: one is not enough, though one was made before the restart
-        self.click_through(phases, self.POSITION, 102.0)
+        self.assertEqual(phases.due(105.0), self.DONE)
 
-        self.assertEqual(phases.due(103.0), self.DONE)
+    def test_every_wait_is_one_of_the_delays_picked_again_each_time_before_the_action_between_the_clicks_and_the_arrows_and_before_done(self):
+        cycle = keys.PointerCycle([keys.PointerStep((1, 2), 1, 5)], [1.0, 2.0, 3.0], 0, random.Random(7))
+        phases = keys.PointerPhases(cycle)
+
+        phases.first = False
+
+        now, last, seen = 0.0, 0.0, []
+
+        while len(seen) < 12:
+            now = round(now + 0.01, 2)
+            what = phases.due(now)
+
+            if what:
+                seen.append((what, round(now - last, 2)))
+                phases.completed(what, now)
+
+                last = now
+
+        self.assertEqual([what for what, _wait in seen], [self.ACTION] + [self.POSITION, self.ARROW] * 5 + [self.DONE])  # in that order, and one at a time
+
+        for what, wait in seen:
+            self.assertTrue(any(0 <= wait - delay <= 0.011 for delay in (1.0, 2.0, 3.0)), (what, wait))  # each of the three is waited, to the poll
+
+        self.assertGreaterEqual(len({round(wait) for _what, wait in seen}), 2, seen)  # and it is picked again each time, not once
+
+    def test_the_default_delays_of_the_tab_are_1_3_1_6_and_1_9_seconds_and_the_keys_keep_theirs(self):
+        self.assertEqual(keys.parse_delays(keys.POINTER_DELAYS), [1.3, 1.6, 1.9])
+        self.assertEqual(keys.parse_delays(keys.DEFAULT_PRESS_DELAYS), [1.2, 1.4])
+
+    def test_the_other_key_of_the_cycle_is_the_right_arrow(self):
+        cycle = keys.PointerCycle([keys.PointerStep((1, 2), None, 0)], [1.0])
+
+        self.assertEqual(cycle.then_code, keys.KEY_CODES["right"])
 
 
 class SpokenCountTest(unittest.TestCase):

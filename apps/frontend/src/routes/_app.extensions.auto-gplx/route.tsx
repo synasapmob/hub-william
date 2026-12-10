@@ -157,13 +157,15 @@ export default function ExtensionsAutoGplxRoute() {
               Times reads like 0 / 100: the clicks made so far, in silver and
               counting up by itself, and the number you set (0 keeps the step
               until you press Done). It all goes one click at a time, and
-              nothing is counted while another click waits: a step waits a
-              second and clicks its action, then clicks its position again and
-              again, each after a short random delay counted from the click
-              before. When it has made its clicks it waits a second and clicks
-              Done, and the next step begins; after the last it is the first
-              again. Its Actions, shortcuts and positions are its own, not the
-              Keyboard tab&apos;s. Count says how many times it has clicked. The
+              nothing is counted while another click waits. Every wait is one of
+              1.3, 1.6 or 1.9 seconds, picked at random each time: a step waits
+              and clicks its action, waits and clicks its position, waits and
+              presses the right arrow, and so on again and again. When it has
+              made its clicks and pressed the arrow of the last, it waits and
+              clicks Done, and the next step begins; after the last it is the
+              first again. Its Actions, shortcuts and positions are its own, not
+              the Keyboard tab&apos;s, and its steps cannot be moved, only added
+              and taken out. Count says how many times it has clicked. The
               number of the step under way is in orange, and the arrow beside
               Step starts over from the first step with every count at 0. Only
               one tab runs at a time, and Esc stops it.

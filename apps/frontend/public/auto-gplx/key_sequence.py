@@ -6,6 +6,7 @@ import re
 
 from app_state import as_position
 
+POINTER_DELAYS = "1.3, 1.6, 1.9"  # on the Pointer tab, every wait (before the action, between the clicks of the position, before Done): one of these, at random; not shown, not kept
 DEFAULT_PRESS_DELAYS = "1.2, 1.4"  # how long the key of a step waits (seconds, one picked at random): not shown, not kept, not changed
 DEFAULT_THEN, DEFAULT_THEN_DELAYS = "arrow-right", "1.2, 1.4"  # the other key of every step, and how long it waits: the same, and not shown either
 DEFAULT_TIMER = "00:00"  # the step stays until Opt+/ is pressed by hand
@@ -328,11 +329,11 @@ class PointerCycle(KeyCycle):
     """The round the Pointer tab runs: the position of the step is clicked, over and over, each time after one of the delays, chosen at random.
 
     The code of a step here is where it clicks, (x, y). It moves on and starts again exactly as the round of the keys does, and every click
-    counts (there is no other key).
+    counts. After each click the right arrow is pressed (`then_code`, as on the Keyboard tab), a delay later.
     """
 
     def __init__(self, steps, delays, index=0, rng=random):
-        super().__init__(steps, delays, None, delays, index, rng)
+        super().__init__(steps, delays, KEY_CODES["right"], delays, index, rng)
 
     def upcoming(self):
         """The position whose turn it is, and how long it waits before it is clicked: ((x, y), seconds)."""
@@ -341,6 +342,11 @@ class PointerCycle(KeyCycle):
     def pressed(self):
         """The position that was upcoming has been clicked. Always True: every click is counted."""
         return True
+
+    def delay(self):
+        """One of the delays, at random: what is waited before the action of a step, between the clicks of its position and before Done. All three are the
+        same list, and each wait is picked again."""
+        return pick_delay(self.step_delays, self.rng)
 
 
 class SpokenCount:
@@ -455,25 +461,25 @@ class Phases:
         return fired
 
 
-DONE_DELAY = 1.0  # seconds on the Pointer tab between the time of a step being up and Done being clicked
-
-
 class PointerPhases:
     """What fires by itself on the Pointer tab, one thing after the other and never two at once: nothing is counted while something else is waited for.
 
-    A step begins; if it has an action, ENTRY_DELAY later (none at all for the first step of a run, which has waited a second to be let in) the action is
-    clicked. Only then does the first of the clicks of its position begin to be counted: one of the delays of the cycle after the action, and the same after
-    each click of the position. When it has made as many clicks as the step asks for (`times`; 0 asks for no number, and the step is never left by itself),
-    DONE_DELAY after the last of them Done is clicked and the next step begins. The cycle (`PointerCycle`) says where the run is and gives the delays; `due` is
-    asked all the while and `completed` is told when what it said has been done, since what comes next is counted from the end of it. `progress` is
-    (the index of the step, the clicks of its position made so far): the window reads it to show how far the step is.
+    Every wait is one of the delays of the cycle (`POINTER_DELAYS`: 1.3, 1.6 or 1.9 s), picked at random each time. A step begins; if it has an action, a
+    delay later the action is clicked (for the first step of a run the delay is counted from the moment Start was pressed, and `waited` is how much of it has
+    passed already, while the app stepped aside). Only then does the first of the clicks of its position begin to be counted: a delay after the action. Each
+    click of the position is followed, a delay later, by the right arrow, and the next click of the position a delay after that. When it has made as many
+    clicks as the step asks for (`times`; 0 asks for no number, and the step is never left by itself), and the right arrow that follows the last of them has
+    been pressed, a delay later Done is clicked and the next step begins. The cycle (`PointerCycle`) says where the run is and gives the delays; `due` is asked
+    all the while and `completed` is told when what it said has been done, since what comes next is counted from the end of it. `progress` is (the index of
+    the step, the clicks of its position made so far): the window reads it to show how far the step is.
     """
 
-    ACTION, POSITION, DONE = "action", "position", "done"
+    ACTION, POSITION, ARROW, DONE = "action", "position", "arrow", "done"
 
-    def __init__(self, cycle):
+    def __init__(self, cycle, waited=0.0):
         self.cycle = cycle
-        self.first = True  # the first step of a run has already waited its second, while the app stepped aside
+        self.waited = waited  # of the wait before the action of the first step, what has passed before the engine began
+        self.first = True  # the first step of a run
         self.progress = (cycle.index, 0)  # one value, written at once, so the window never reads half of it from another thread
         self.restart()
 
@@ -485,18 +491,22 @@ class PointerPhases:
         self.clicks = 0
 
     def due(self, now):
-        """What is to be done now (ACTION, POSITION or DONE), or None. The same is said until `completed` is told it has been done."""
+        """What is to be done now (ACTION, POSITION, ARROW or DONE), or None. The same is said until `completed` is told it has been done."""
         cycle = self.cycle
         step = cycle.steps[cycle.index]
 
         if cycle.generation != self.generation:
             self.generation = cycle.generation
-            wait = 0 if self.first else ENTRY_DELAY
+            wait = cycle.delay()
+
+            if self.first:
+                wait = max(0.0, wait - self.waited)
+
             self.first = False
             self.clicks = 0
             self.progress = (cycle.index, 0)
             self.done_at = None
-            self.upcoming = (self.ACTION, now + wait) if step.entry is not None else (self.POSITION, now + cycle.upcoming()[1])
+            self.upcoming = (self.ACTION, now + wait) if step.entry is not None else (self.POSITION, now + cycle.delay())
 
         if self.upcoming is not None and now >= self.upcoming[1]:
             return self.upcoming[0]
@@ -516,14 +526,17 @@ class PointerPhases:
         if what == self.POSITION:
             self.clicks += 1
             self.progress = (self.cycle.index, self.clicks)
+            self.upcoming = (self.ARROW, now + self.cycle.delay())  # the right arrow comes after every click, the last too
 
-            if 0 < self.cycle.steps[self.cycle.index].times <= self.clicks:  # the last click of the step: Done is what is left
-                self.upcoming = None
-                self.done_at = now + DONE_DELAY
+            return
 
-                return
+        if what == self.ARROW and 0 < self.cycle.steps[self.cycle.index].times <= self.clicks:  # the arrow of the last click: Done is what is left
+            self.upcoming = None
+            self.done_at = now + self.cycle.delay()
 
-        self.upcoming = (self.POSITION, now + self.cycle.upcoming()[1])
+            return
+
+        self.upcoming = (self.POSITION, now + self.cycle.delay())  # after the action or after the right arrow
 
 
 DEFAULT_ROWS = (("1", None, DEFAULT_TIMER), ("2", None, DEFAULT_TIMER))  # what the list is on a first run: (key, entry, time), as the fields hold them

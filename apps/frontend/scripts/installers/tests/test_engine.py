@@ -505,17 +505,18 @@ class StepsTest(unittest.TestCase):
 
 
 P1, P2, P3 = (11, 12), (21, 22), (31, 32)  # where the steps of a Pointer list click
+R = "right"  # the key the Pointer tab presses after each click of the position
 
 
-def run_pointer(stop_at, rows, delays=(0.3,), count=False, say_every=(1,), start=0, positions=(A, B, C), start_delay=1.0, phases_out=None, **options):
+def run_pointer(stop_at, rows, delays=(0.3,), count=False, say_every=(1,), start=0, positions=(A, B, C), start_delay=1.0, phases_out=None, rng=None, **options):
     """Run the loop of the Pointer tab until `stop_at` seconds from pressing Start, over `rows` of (position, entry, times). The engine begins after
     `start_delay`, as the app does (the second that it waits to step aside). Returns what the system saw, and the index of the step. `phases_out`: a list
     that is given the phases of the run, to look at what they say of the step at the end."""
     refresh = threading.Event()
     system = FakeSystem(stop_at, refresh=refresh, **options)
     steps = [keys.PointerStep(position, entry, times) for position, entry, times in rows]
-    cycle = keys.PointerCycle(steps, list(delays), start)
-    phases = keys.PointerPhases(cycle)
+    cycle = keys.PointerCycle(steps, list(delays), start, rng=rng or random)
+    phases = keys.PointerPhases(cycle, waited=start_delay)
     the_engine = engine.PointerEngine(system, cycle, list(positions), phases, keys.SpokenCount(say_every), refresh, lambda: count, start_delay)
 
     the_engine.run(threading.Event())
@@ -531,96 +532,130 @@ def clicks(log):
     return of(log, "click")
 
 
+def moves(log):
+    """[(time, what)] of everything the run did to the screen and the keyboard, in order: where it clicked, or "right" for the arrow."""
+    return [(time, what) for time, kind, what in log if kind in ("click", "key")]
+
+
 class PointerLoopTest(unittest.TestCase):
-    def assertTimes(self, actual, expected, delta=0.09):  # each click comes up to a poll (0.01 s) late and what follows it is counted from there
+    def assertTimes(self, actual, expected, delta=0.09):  # each thing comes up to a poll (0.01 s) late and what follows it is counted from there
         self.assertEqual(len(actual), len(expected), actual)
 
         for found, wanted in zip(actual, expected):
             self.assertAlmostEqual(found, wanted, delta=delta, msg=(actual, expected))
 
-    # ----- one step: the action, then the position again and again
+    # ----- one step: the action, then the position and the right arrow again and again, one by one
 
-    def test_the_action_is_clicked_a_second_after_start_and_the_position_is_counted_from_it_and_not_before(self):
+    def test_the_action_is_first_then_the_position_then_the_right_arrow_and_so_on_each_counted_from_the_end_of_the_one_before(self):
         log, _index = run_pointer(2.3, [(P1, 2, 0)])
 
-        found = clicks(log)
+        found = moves(log)
 
-        self.assertEqual([spot for _time, spot in found], [C, P1, P1, P1, P1])  # Practice first, then the position, again and again
-        self.assertTimes([time for time, _spot in found], [1.0, 1.3, 1.6, 1.9, 2.2])  # the delay of the position is counted from the action, not from the start
+        self.assertEqual([what for _time, what in found], [C, P1, R, P1, R])
+        self.assertTimes([time for time, _what in found], [1.0, 1.3, 1.6, 1.9, 2.2])  # the delay of the position is counted from the action, the arrow's from the click
+
+    def test_the_wait_before_the_first_action_is_counted_from_start_and_the_second_the_app_waits_is_part_of_it(self):
+        log, _index = run_pointer(3.5, [(P1, 1, 0)], delays=(1.6,))
+
+        self.assertTimes([time for time, _what in moves(log)], [1.6, 3.2], delta=0.1)  # the action 1.6 s after Start (not 1.0 + 1.6), the position a delay after it
 
     def test_a_long_delay_is_waited_in_full_after_the_action(self):
-        log, _index = run_pointer(4.0, [(P1, 1, 0)], delays=(1.2,))
+        log, _index = run_pointer(5.5, [(P1, 1, 0)], delays=(1.2,))
 
-        self.assertTimes([time for time, _spot in clicks(log)], [1.0, 2.2, 3.4])  # a second to the action, then 1.2 s to the first click of the position
+        self.assertEqual([what for _time, what in moves(log)], [B, P1, R, P1])
+        self.assertTimes([time for time, _what in moves(log)], [1.2, 2.4, 3.6, 4.8])  # 1.2 s after Start, then 1.2 s after each
 
     def test_a_step_with_no_action_counts_the_position_from_its_beginning(self):
         log, _index = run_pointer(2.0, [(P1, None, 0)])
 
-        self.assertTimes([time for time, _spot in clicks(log)], [1.3, 1.6, 1.9])
-        self.assertEqual(of(log, "key"), [])  # no key is pressed on this tab
+        self.assertEqual([what for _time, what in moves(log)], [P1, R, P1])
+        self.assertTimes([time for time, _what in moves(log)], [1.3, 1.6, 1.9])
 
     def test_the_delay_is_one_of_the_list_each_time_and_not_added_to_the_next(self):
         log, _index = run_pointer(4.0, [(P1, None, 0)], delays=(0.5,))
 
-        self.assertTimes([time for time, _spot in clicks(log)], [1.5, 2.0, 2.5, 3.0, 3.5])
+        self.assertTimes([time for time, _what in moves(log)], [1.5, 2.0, 2.5, 3.0, 3.5])
 
-    def test_every_click_is_apart_from_the_one_before_by_a_delay_never_less(self):
+    def test_the_right_arrow_follows_every_click_of_the_position_and_the_click_every_arrow_strictly_one_after_the_other(self):
+        log, _index = run_pointer(6.0, [(P1, None, 0)])
+
+        found = [what for _time, what in moves(log)]
+
+        self.assertGreater(len(found), 10)
+        self.assertEqual(found, [P1, R] * (len(found) // 2) + ([P1] if len(found) % 2 else []))
+
+    def test_every_wait_is_one_of_the_delays_picked_again_each_time_and_nothing_is_closer_to_what_came_before(self):
+        log, _index = run_pointer(60.0, [(P1, 2, 3), (P2, 1, 2), (P3, None, 2)], delays=(0.3, 0.6), positions=(A, B, C), rng=random.Random(4))
+
+        found = moves(log)
+        gaps = [later[0] - earlier[0] for earlier, later in zip(found, found[1:])]
+
+        self.assertGreater(len(found), 40)
+
+        for gap in gaps:
+            self.assertTrue(any(-1e-9 <= gap - delay <= 0.03 for delay in (0.3, 0.6)), gap)  # the action, the clicks, the arrows and Done: all of them, one of the two
+
+        self.assertEqual({round(gap, 1) for gap in gaps}, {0.3, 0.6})  # and both were picked
+
+    def test_every_click_and_key_is_apart_from_the_one_before_by_a_delay_never_less(self):
         log, _index = run_pointer(40.0, [(P1, 2, 4), (P2, 1, 3), (P3, None, 5)], delays=(0.7, 0.9), positions=(A, B, C))
 
-        times = [time for time, _spot in clicks(log)]
+        times = [time for time, _what in moves(log)]
         gaps = [later - earlier for earlier, later in zip(times, times[1:])]
 
         self.assertGreater(len(times), 20)
-        self.assertGreaterEqual(min(gaps), 0.65, gaps)  # (a poll of 0.01 s apart in the count): nothing was counted while another click waited
+        self.assertGreaterEqual(min(gaps), 0.65, gaps)  # (a poll of 0.01 s apart in the count): nothing was counted while another thing waited
 
     # ----- the end of a step: its clicks are made
 
-    def test_when_the_clicks_asked_for_are_made_done_is_clicked_a_second_after_the_last_and_the_next_step_begins(self):
+    def test_when_the_clicks_asked_for_are_made_the_arrow_of_the_last_is_pressed_and_done_is_clicked_a_delay_after_it_and_the_next_step_begins(self):
         log, index = run_pointer(5.0, [(P1, None, 3), (P2, None, 0)])
 
-        found = clicks(log)
-        done = [time for time, spot in found if spot == A]
+        found = moves(log)
+        done = [time for time, what in found if what == A]
+        last_arrow = [time for time, what in found if what == R][2]
 
-        self.assertEqual([spot for _time, spot in found if spot == P1], [P1] * 3)  # as many as it was asked, and no more
+        self.assertEqual([what for _time, what in found if what in (P1, R)][:6], [P1, R, P1, R, P1, R])  # three clicks, each with its arrow, the last too
+        self.assertEqual(len([1 for _time, what in found if what == P1]), 3)  # as many as it was asked, and no more
         self.assertEqual(len(done), 1)
-        self.assertAlmostEqual(done[0], 2.9, delta=0.06)  # the last of the three is at 1.9, and Done is a second after it
-        self.assertTrue(all(time < done[0] for time, spot in found if spot == P1), found)  # no click of the position after it
+        self.assertAlmostEqual(done[0], 3.1, delta=0.06)  # the last arrow is at 2.8, and Done a delay after it
+        self.assertAlmostEqual(done[0] - last_arrow, 0.3, delta=0.04)
         self.assertEqual(index, 1)
-        self.assertEqual([(round(time, 1), number) for time, number in of(log, "number")], [(2.9, 2)])
+        self.assertEqual([(round(time, 1), number) for time, number in of(log, "number")], [(3.1, 2)])
 
-    def test_a_step_of_one_click_is_the_action_one_click_and_done(self):
+    def test_a_step_of_one_click_is_the_action_the_click_the_arrow_and_done(self):
         log, _index = run_pointer(4.0, [(P1, 1, 1), (P2, None, 0)])
 
-        self.assertEqual([spot for _time, spot in clicks(log)][:3], [B, P1, A])
-        self.assertTimes([time for time, _spot in clicks(log)][:3], [1.0, 1.3, 2.3])
+        self.assertEqual([what for _time, what in moves(log)][:4], [B, P1, R, A])
+        self.assertTimes([time for time, _what in moves(log)][:4], [1.0, 1.3, 1.6, 1.9])
 
-    def test_the_action_and_done_are_not_clicks_of_the_count_of_the_step(self):
+    def test_the_action_and_the_arrow_and_done_are_not_clicks_of_the_count_of_the_step(self):
         log, _index = run_pointer(4.0, [(P1, 1, 2), (P2, None, 0)])
 
-        self.assertEqual([spot for _time, spot in clicks(log) if spot == P1], [P1, P1])  # it was asked two, and the action and Done are two more clicks, not counted
+        self.assertEqual([what for _time, what in clicks(log) if what == P1], [P1, P1])  # it was asked two: the action and Done are other clicks, not counted
 
-    def test_the_next_step_waits_its_second_for_its_action_and_then_counts_its_position_from_the_action(self):
+    def test_the_next_step_waits_a_delay_for_its_action_and_then_counts_its_position_from_the_action(self):
         log, _index = run_pointer(7.0, [(P1, None, 2), (P2, 1, 0)])
 
-        found = [(time, spot) for time, spot in clicks(log) if time > 2.7]  # (Done of the first step is at 2.6)
-        times = [time for time, _spot in found][:4]
+        found = [(time, what) for time, what in moves(log) if time > 2.6]  # (Done of the first step is at 2.5)
+        times = [time for time, _what in found][:4]
 
-        self.assertEqual([spot for _time, spot in found][:4], [B, P2, P2, P2])  # Retry, then its position
-        self.assertAlmostEqual(times[0], 3.6, delta=0.06)  # Done at 2.6, and a second to Retry
-        self.assertTrue(all(0.3 <= later - earlier <= 0.33 for earlier, later in zip(times, times[1:])), times)  # the position is counted from Retry, and then from each click
+        self.assertEqual([what for _time, what in found][:4], [B, P2, R, P2])  # Retry, then its position and the arrow
+        self.assertAlmostEqual(times[0], 2.8, delta=0.06)  # Done at 2.5, and a delay to Retry
+        self.assertTrue(all(0.3 <= later - earlier <= 0.33 for earlier, later in zip(times, times[1:])), times)  # each counted from the one before
 
-    def test_after_the_last_step_it_is_the_first_again_forever_with_its_action_a_second_after_done(self):
-        log, _index = run_pointer(9.0, [(P1, 2, 2), (P2, None, 2)], positions=(A, B, C))
+    def test_after_the_last_step_it_is_the_first_again_forever_with_its_action_a_delay_after_done(self):
+        log, index = run_pointer(12.0, [(P1, 2, 2), (P2, None, 2)], positions=(A, B, C))
 
         numbers = [number for _time, number in of(log, "number")]
 
         self.assertGreaterEqual(len(numbers), 3)
-        self.assertEqual(numbers, [2, 1, 2, 1][: len(numbers)])  # and so on, forever
+        self.assertEqual(numbers, [2 if place % 2 == 0 else 1 for place in range(len(numbers))])  # and so on, forever
 
         dones = [time for time, spot in clicks(log) if spot == A]
         practices = [time for time, spot in clicks(log) if spot == C]
 
-        self.assertAlmostEqual(practices[1] - dones[1], 1.0, delta=0.06)  # the first step came back with Done, and its action a second after it
+        self.assertAlmostEqual(practices[1] - dones[1], 0.3, delta=0.06)  # the first step came back with Done, and its action a delay after it
 
     def test_a_step_with_zero_clicks_stays_until_done_is_pressed_by_hand_which_is_clicked_at_once(self):
         log, index = run_pointer(5.0, [(P1, None, 0), (P2, 1, 0)], held=[(0, 2.0, 2.05)])
@@ -628,16 +663,16 @@ class PointerLoopTest(unittest.TestCase):
         done = [time for time, spot in clicks(log) if spot == A]
 
         self.assertEqual(len(done), 1)
-        self.assertAlmostEqual(done[0], 2.0, delta=0.05)  # by hand: no second to wait
+        self.assertAlmostEqual(done[0], 2.0, delta=0.05)  # by hand: no delay to wait
         self.assertEqual(index, 1)
-        self.assertEqual([spot for time, spot in clicks(log) if time < 2.0], [P1] * 3)  # at 1.3, 1.6 and 1.9
-        self.assertAlmostEqual([time for time, spot in clicks(log) if spot == B][0], 3.0, delta=0.05)  # and the next step waits its second as ever
+        self.assertEqual([spot for time, spot in clicks(log) if time < 2.0], [P1] * 2)  # at 1.3 and 1.9, with the arrow between
+        self.assertAlmostEqual([time for time, spot in clicks(log) if spot == B][0], 2.3, delta=0.06)  # and the next step waits its delay as ever
 
     def test_done_by_hand_in_the_middle_of_a_step_begins_the_next_with_its_clicks_counted_from_zero(self):
         phases_out = []
         log, index = run_pointer(3.4, [(P1, None, 5), (P2, None, 2)], held=[(0, 2.0, 2.05)], phases_out=phases_out)
 
-        self.assertEqual(len([1 for _time, spot in clicks(log) if spot == P2]), 2)  # two of the second step (at 2.3 and 2.6), whatever the first had made
+        self.assertEqual(len([1 for _time, spot in clicks(log) if spot == P2]), 2)  # two of the second step (at 2.3 and 2.9), whatever the first had made
         self.assertEqual(phases_out[0].progress, (1, 2))
 
     # ----- the progress the window shows
@@ -645,13 +680,13 @@ class PointerLoopTest(unittest.TestCase):
     def test_the_progress_of_the_step_is_how_many_clicks_it_has_made_and_it_stays_when_done_is_clicked(self):
         phases_out = []
 
-        run_pointer(2.5, [(P1, None, 0)], phases_out=phases_out)  # 1.3, 1.6, 1.9, 2.2
+        run_pointer(2.5, [(P1, None, 0)], phases_out=phases_out)  # the clicks are at 1.3 and 1.9, with the arrow between
 
-        self.assertEqual(phases_out[0].progress, (0, 4))
+        self.assertEqual(phases_out[0].progress, (0, 2))
 
         phases_out = []
 
-        run_pointer(2.8, [(P1, None, 2), (P2, None, 0)], phases_out=phases_out)  # Done is at 2.6: the second step has made none yet (its first is at 2.9)
+        run_pointer(2.7, [(P1, None, 2), (P2, None, 0)], phases_out=phases_out)  # Done is at 2.5: the second step has made none yet (its first is at 2.8)
 
         self.assertEqual(phases_out[0].progress, (1, 0))
 
@@ -664,14 +699,14 @@ class PointerLoopTest(unittest.TestCase):
         self.assertEqual(index, 0)
         self.assertEqual(of(log, "number"), [])
 
-    def test_the_automatic_action_and_done_ring_a_click_and_the_clicks_of_the_position_do_not(self):
+    def test_the_automatic_action_and_done_ring_a_click_and_the_clicks_and_arrows_do_not(self):
         log, _index = run_pointer(5.5, [(P1, 1, 2), (P2, None, 0)])
 
         pings = [time for time, kind, _what in log if kind == "ping"]
 
         self.assertEqual(len(pings), 2)  # the action, and Done
         self.assertAlmostEqual(pings[0], 1.0, delta=0.05)
-        self.assertAlmostEqual(pings[1], 2.6, delta=0.06)
+        self.assertAlmostEqual(pings[1], 2.5, delta=0.06)
 
     def test_an_action_pressed_by_hand_as_it_fires_is_not_clicked_twice(self):
         log, _index = run_pointer(2.0, [(P1, 1, 0)], held=[(1, 1.005, 1.05)])
@@ -681,7 +716,8 @@ class PointerLoopTest(unittest.TestCase):
     def test_a_click_waits_for_the_modifier_to_come_up_so_it_is_no_modified_click_and_what_follows_is_counted_from_it(self):
         log, _index = run_pointer(3.0, [(P1, None, 0)], modifier=[(1.2, 1.5)])
 
-        self.assertTimes([time for time, _spot in clicks(log)][:2], [1.5, 1.8])  # the click was due at 1.3, waits until the modifier is up at 1.5, and the next is 0.3 s after it
+        self.assertEqual([what for _time, what in moves(log)][:2], [P1, R])
+        self.assertTimes([time for time, _what in moves(log)][:2], [1.5, 1.8])  # the click was due at 1.3, waits until the modifier is up at 1.5, and the arrow is 0.3 s after it
 
     def test_but_not_for_longer_than_the_limit(self):
         log, _index = run_pointer(3.0, [(P1, None, 0)], modifier=[(0.0, 50.0)])
@@ -699,12 +735,12 @@ class PointerLoopTest(unittest.TestCase):
     def test_cancelled_during_the_start_delay_nothing_is_clicked(self):
         log, _index = run_pointer(0.5, [(P1, 1, 0)])
 
-        self.assertEqual(clicks(log), [])
+        self.assertEqual(moves(log), [])
 
-    def test_every_click_of_the_position_is_counted_and_the_count_said_but_not_the_action_or_done(self):
-        log, _index = run_pointer(2.1, [(P1, 1, 0)], count=True)
+    def test_every_click_of_the_position_is_counted_and_the_count_said_but_not_the_action_or_the_arrow_or_done(self):
+        log, _index = run_pointer(3.0, [(P1, 1, 0)], count=True)
 
-        self.assertEqual([what for _time, what in of(log, "say")], ["one", "two", "three"])
+        self.assertEqual([what for _time, what in of(log, "say")], ["one", "two", "three"])  # the clicks at 1.3, 1.9 and 2.5
 
     def test_nothing_is_said_when_the_count_is_off(self):
         log, _index = run_pointer(2.5, [(P1, None, 0)])
@@ -712,24 +748,24 @@ class PointerLoopTest(unittest.TestCase):
         self.assertEqual(of(log, "say"), [])
 
     def test_the_count_starts_again_with_each_step(self):
-        log, _index = run_pointer(4.0, [(P1, None, 2), (P2, None, 0)], count=True, positions=(None, None, None))
+        log, _index = run_pointer(5.0, [(P1, None, 2), (P2, None, 0)], count=True, positions=(None, None, None))
 
         self.assertEqual([what for _time, what in of(log, "say")], ["one", "two", "one", "two", "three", "four"])  # two clicks of the first step, then four of the second
 
-    def test_a_run_begins_at_the_step_it_is_given_with_no_second_more_than_the_start_asks(self):
+    def test_a_run_begins_at_the_step_it_is_given_with_no_delay_more_than_the_start_asks(self):
         log, _index = run_pointer(2.5, [(P1, None, 0), (P2, None, 0), (P3, 2, 0)], start=2)
 
         self.assertEqual([spot for _time, spot in clicks(log)][:2], [C, P3])
-        self.assertAlmostEqual(clicks(log)[0][0], 1.0, delta=0.05)  # the second it waited to step aside was the second of its action
+        self.assertAlmostEqual(clicks(log)[0][0], 1.0, delta=0.05)  # the second it waited to step aside was the wait of its action (the delay is shorter than a second)
 
-    def test_refresh_goes_back_to_the_first_step_counts_its_second_again_and_its_clicks_from_zero(self):
+    def test_refresh_goes_back_to_the_first_step_counts_its_delay_again_and_its_clicks_from_zero(self):
         phases_out = []
         log, index = run_pointer(5.0, [(P1, 1, 0), (P2, None, 0)], start=1, refresh_at=2.0, phases_out=phases_out)
 
         self.assertEqual(index, 0)
         self.assertAlmostEqual(of(log, "number")[0][0], 2.0, delta=0.05)
         self.assertEqual(of(log, "number")[0][1], 1)
-        self.assertAlmostEqual([time for time, spot in clicks(log) if spot == B][0], 3.0, delta=0.06)  # a second after the refresh, as for any step that begins
+        self.assertAlmostEqual([time for time, spot in clicks(log) if spot == B][0], 2.3, delta=0.06)  # a delay after the refresh, as for any step that begins
         self.assertEqual(phases_out[0].progress[0], 0)
 
 
