@@ -107,31 +107,29 @@ class ParseEntryTest(unittest.TestCase):
         for text in ("", "  ", "none", "None", "NONE", "-"):
             self.assertIsNone(keys.parse_entry(text), repr(text))
 
-    def test_the_three_entries_go_by_their_shortcuts_with_opt_or_alt_or_option(self):
-        for text in ("Opt+/", "opt+/", "Alt+/", " Option+/ "):
-            self.assertEqual(keys.parse_entry(text), 0, text)
-
+    def test_the_two_entries_go_by_their_shortcuts_with_opt_or_alt_or_option(self):
         for text in ("Opt+.", "opt+.", "Alt+.", "alt+.", "Option+.", " Opt+. "):
             self.assertEqual(keys.parse_entry(text), 1, text)
 
         for text in ("Opt+,", "Alt+,", "option+,"):
             self.assertEqual(keys.parse_entry(text), 2, text)
 
-    def test_anything_else_is_refused_with_what_to_use(self):
-        for text in ("x", "1", "Opt", "Opt+x", "Ctrl+."):
+    def test_anything_else_is_refused_with_what_to_use_and_so_is_opt_slash_since_a_step_does_not_start_with_it(self):
+        for text in ("x", "1", "Opt", "Opt+x", "Ctrl+.", "Opt+/", "alt+/"):
             with self.assertRaises(ValueError, msg=text) as raised:
                 keys.parse_entry(text)
 
             self.assertIn("none", str(raised.exception))
 
-    def test_the_choices_are_none_and_each_of_the_three_shortcuts(self):
-        self.assertEqual(keys.ENTRY_CHOICES, (None, 0, 1, 2))
-        self.assertEqual(sorted(index for index in keys.ENTRY_CHOICES if index is not None), list(range(len(keys.SHORTCUTS))))
+    def test_the_choices_are_none_and_the_two_shortcuts_that_click_and_not_the_one_that_moves_on(self):
+        self.assertEqual(keys.ENTRY_CHOICES, (None, 1, 2))
+        self.assertNotIn(keys.ADVANCE, keys.ENTRY_CHOICES)  # it fires when the time is up, whatever the step
+        self.assertEqual(sorted(index for index in keys.ENTRY_CHOICES if index is not None), [1, 2])
 
-    def test_the_entry_that_goes_on_to_the_next_step_is_the_one_that_moves_on(self):
+    def test_the_shortcut_that_moves_on_is_the_first_and_the_only_one_that_does(self):
         self.assertTrue(keys.SHORTCUTS[0][2])
         self.assertEqual(keys.ADVANCE, 0)
-        self.assertEqual(keys.parse_entry("Opt+/"), keys.ADVANCE)
+        self.assertEqual([moves for _name, _code, moves in keys.SHORTCUTS], [True, False, False])
 
 
 class ParseStepTest(unittest.TestCase):
@@ -539,7 +537,7 @@ class PhasesTest(unittest.TestCase):
     def test_which_shortcut_is_which(self):
         names = [name for name, _code, _next in keys.SHORTCUTS]
 
-        self.assertEqual([names[index] for index in keys.ENTRY_CHOICES if index is not None], ["Opt+/", "Opt+.", "Opt+,"])
+        self.assertEqual([names[index] for index in keys.ENTRY_CHOICES if index is not None], ["Opt+.", "Opt+,"])
         self.assertEqual(names[keys.ADVANCE], "Opt+/")
 
     def test_the_entry_waits_a_second_and_opt_slash_comes_when_the_time_is_up(self):
@@ -594,22 +592,6 @@ class PhasesTest(unittest.TestCase):
 
     def test_a_step_that_has_an_entry_fires_it_even_when_no_time_is_set(self):
         self.assertEqual(self.play([0, 0, 0, 0], until=60.0, start=2, step=1.0), [(1.0, 1)])  # the entry is what the person asked for
-
-    def test_an_entry_of_opt_slash_goes_on_to_the_next_step_a_second_after_the_step_begins(self):
-        fired = self.play([0, 0, 0], until=4.0, start=0, step=1.0, entries=(0, None, None))
-
-        self.assertEqual(fired, [(1.0, 0)])  # once, and the step it went on to has nothing to fire
-
-    def test_an_entry_of_opt_slash_does_not_go_on_twice_when_the_time_is_up_at_the_same_moment(self):
-        phases = keys.Phases(steps_of([1, 5], entries=(0, None)))
-
-        self.assertEqual(phases.due(0, 0, 0.0), [])
-        self.assertEqual(phases.due(0, 0, 1.0), [keys.ADVANCE])  # not [0, 0]
-
-    def test_a_list_of_steps_that_are_only_clicks_goes_down_the_list_one_a_second(self):
-        fired = self.play([0, 0, 0], until=6.0, start=0, step=1.0, entries=(0, 0, 0))
-
-        self.assertEqual(fired, [(1.0, 0), (2.0, 0), (3.0, 0), (4.0, 0), (5.0, 0), (6.0, 0)])
 
     def test_a_step_with_no_entry_fires_none(self):
         fired = self.play([4, 4], until=9.0, start=0, step=1.0, entries=(None, None))
@@ -779,6 +761,16 @@ class StateRowsTest(unittest.TestCase):
 
         self.assertEqual(len(keys.rows_from_state({"steps": saved})), keys.MAX_STEPS)
 
+    def test_a_saved_step_that_started_with_opt_slash_keeps_its_key_and_its_time_and_starts_with_nothing(self):
+        saved = {"steps": [{"key": "a", "entry": 0, "time": "00:30"}, {"key": "b", "entry": 1, "time": "00:10"}, {"key": "c", "entry": 2, "time": "00:20"}]}
+
+        self.assertEqual(keys.rows_from_state(saved), [("a", None, "00:30"), ("b", 1, "00:10"), ("c", 2, "00:20")])
+
+    def test_a_saved_step_with_an_entry_that_is_not_a_choice_is_still_left_out(self):
+        saved = {"steps": [{"key": "a", "entry": 3, "time": "00:30"}, {"key": "b", "entry": True, "time": "00:10"}, {"key": "c", "entry": "1", "time": "00:20"}]}
+
+        self.assertEqual(keys.rows_from_state(saved), list(keys.DEFAULT_ROWS))  # none is good: the first-run list
+
     def test_a_file_of_the_first_version_becomes_four_rows_with_the_entries_the_numbers_had(self):
         rows = keys.rows_from_state({"phase_timers": ["00:10", "00:05", "00:00", "00:20"], "press": "2"})
 
@@ -882,7 +874,7 @@ class BindingsTest(unittest.TestCase):
 
 
 class SpotsTest(unittest.TestCase):
-    ROWS = [("1", 1, "00:10"), ("2", 0, "00:20"), ("3", 1, "00:05"), ("4", None, "00:00")]
+    ROWS = [("1", 1, "00:10"), ("2", 2, "00:20"), ("3", 1, "00:05"), ("4", None, "00:00")]
 
     def test_each_shortcut_has_a_role_and_a_sentence(self):
         self.assertEqual(keys.SHORTCUT_ROLES, ("next step", "do wrong", "do all"))
@@ -903,17 +895,17 @@ class SpotsTest(unittest.TestCase):
         self.assertEqual(keys.step_list([1, 3]), "steps 1 and 3")
         self.assertEqual(keys.step_list([1, 2, 4]), "steps 1, 2 and 4")
 
-    def test_opt_slash_is_used_at_the_end_of_every_step_and_by_the_steps_that_start_with_it(self):
-        self.assertEqual(keys.spot_users(self.ROWS, 0), "the end of every step, step 2 (on start)")
+    def test_opt_slash_is_used_at_the_end_of_every_step_and_by_no_step_that_starts_with_it(self):
+        self.assertEqual(keys.spot_users(self.ROWS, 0), "the end of every step")
         self.assertEqual(keys.spot_users([("1", None, "00:05")], 0), "the end of every step")
 
     def test_the_other_shortcuts_are_used_by_the_steps_that_start_with_them(self):
         self.assertEqual(keys.spot_users(self.ROWS, 1), "steps 1 and 3 (on start)")
-        self.assertEqual(keys.spot_users(self.ROWS, 2), "no step")
+        self.assertEqual(keys.spot_users(self.ROWS, 2), "step 2 (on start)")
 
     def test_a_shortcut_a_step_starts_with_and_that_has_no_spot_is_missing(self):
-        self.assertEqual(keys.missing_spots(self.ROWS, [(1, 1), None, None]), [(1, [1, 3])])
-        self.assertEqual(keys.missing_spots(self.ROWS, [None, None, None]), [(0, [2]), (1, [1, 3])])
+        self.assertEqual(keys.missing_spots(self.ROWS, [(1, 1), None, (3, 3)]), [(1, [1, 3])])
+        self.assertEqual(keys.missing_spots(self.ROWS, [None, None, None]), [(1, [1, 3]), (2, [2])])
 
     def test_nothing_is_missing_when_the_spots_are_set_or_no_step_starts_with_them(self):
         self.assertEqual(keys.missing_spots(self.ROWS, [(1, 1), (2, 2), (3, 3)]), [])

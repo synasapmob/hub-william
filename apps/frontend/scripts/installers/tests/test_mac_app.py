@@ -30,7 +30,7 @@ class MacWindowTest(MacWindowCase):
         self.assertEqual(qt_app.input_mode(), "mac")
         self.assertEqual(self.window.mode, "mac")
         self.assertEqual(qt_app.SHORTCUT_NAMES, ["Opt+/", "Opt+.", "Opt+,"])
-        self.assertEqual([self.window.step_rows[0].entry.itemText(index) for index in range(4)], ["none", "next step", "do wrong", "do all"])
+        self.assertEqual([self.window.step_rows[0].entry.itemText(index) for index in range(self.window.step_rows[0].entry.count())], ["none", "do wrong", "do all"])
         self.assertIsInstance(self.window.system, mac_system.MacSystem)
 
     def test_the_sounds_of_a_mac_are_those_of_mac_system(self):

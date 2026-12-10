@@ -450,13 +450,15 @@ class StepsTest(unittest.TestCase):
         # step 3 at 6: its entry (Alt+. = B) a second later and Opt+/ at 9
         self.assertEqual(whole(log, "click"), [(1, C), (3, A), (6, A), (7, B), (9, A)])
 
-    def test_a_step_that_starts_with_opt_slash_clicks_its_spot_and_goes_on_a_second_after_it_begins(self):
-        rows = [("1", "Alt+/", "00:00"), ("2", "none", "00:00"), ("3", "none", "00:00")]
-        log, index = run_steps(3.0, rows)
+    def test_a_step_cannot_start_with_opt_slash_since_that_is_what_ends_every_step(self):
+        with self.assertRaises(ValueError):
+            keys.parse_step("1", "Alt+/", "00:00")
 
-        self.assertEqual(whole(log, "click"), [(1, A)])  # once
-        self.assertEqual([what for _t, what in of(log, "number")], [2])  # and the second step is where it stays
-        self.assertEqual(index, 1)
+    def test_the_list_goes_on_by_itself_only_when_a_time_is_up_with_opt_slash_clicking_its_spot_then(self):
+        log, index = run_steps(3.5, [("1", "none", "00:02"), ("2", "none", "00:00"), ("3", "none", "00:00")])
+
+        self.assertEqual(whole(log, "click"), [(2, A)])  # once, at the end of the first step
+        self.assertEqual(index, 1)  # and the second step (the index of it) is where it stays: no time
         self.assertEqual(len(of(log, "ping")), 1)  # told by a click sound, as every command that fires by itself
 
     def test_an_entry_fires_even_when_the_step_has_no_time(self):

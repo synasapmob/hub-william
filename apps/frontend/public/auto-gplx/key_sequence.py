@@ -14,7 +14,7 @@ MAX_DELAY = 3600
 MAX_DELAYS = 20
 MAX_STEPS = 20
 KEY_HELP = "use a letter, a number, an arrow (arrow-right), space, return or tab"
-ENTRY_HELP = "use none, Opt+/, Opt+. or Opt+,"
+ENTRY_HELP = "use none, Opt+. or Opt+,"
 DELAYS_HELP = f"use seconds like 1.2, 1.5, 1.7 (each from {MIN_DELAY:g} to {MAX_DELAY}, at most {MAX_DELAYS})"
 
 KEY_CODES = {  # macOS virtual key codes (kVK_*): the letters and the number row of an ANSI keyboard, the arrows and three more
@@ -196,7 +196,8 @@ def parse_key(text):
 
 
 def parse_entry(text):
-    """The shortcut that fires when a step begins, as an index of SHORTCUTS: None for none, 0 for Opt+/, 1 for Opt+. and 2 for Opt+, (Alt for Opt)."""
+    """The shortcut that fires when a step begins, as an index of SHORTCUTS: None for none, 1 for Opt+. and 2 for Opt+, (Alt for Opt). Opt+/ is no
+    choice: it is what fires when the time of a step is up, so a step does not start with it."""
     name = text.strip().lower().replace("alt+", "opt+").replace("option+", "opt+")
 
     if name in ("", "none", "-"):
@@ -360,7 +361,7 @@ class SpokenCount:
         return self.count
 
 
-ENTRY_CHOICES = (None, 0, 1, 2)  # what a step may fire when it begins: nothing, or one of the three shortcuts (indexes of SHORTCUTS)
+ENTRY_CHOICES = (None, 1, 2)  # what a step may fire when it begins: nothing, or one of the two shortcuts that click (indexes of SHORTCUTS), not the one that moves on
 ENTRY_DELAY = 1.0  # seconds a step waits before its entry fires, so that the click does not come too fast after the last one
 ADVANCE = 0  # the shortcut that fires when the time of a step is up: Opt+/, which goes on to the next step
 
@@ -371,8 +372,8 @@ class Phases:
     A phase begins when the step is not the one the last look saw (`generation` tells), however it came to change: by its time,
     by Opt+/ pressed by hand, or by Refresh. ENTRY_DELAY after it began, the entry of its step fires, if it has one. When the time
     of the step is up, counted from the moment the phase began, Opt+/ fires, which goes on to the next step and so begins the next
-    phase. A time of 0 means the step is never left by itself. A phase that is left before its entry fired never fires it. An entry
-    of Opt+/ goes on to the next step at once (a step that is only a click), so that phase has no time to be up.
+    phase: that is the only way the list moves on by itself, and no step starts with it. A time of 0 means the step is never left by
+    itself. A phase that is left before its entry fired never fires it.
     """
 
     def __init__(self, steps):
@@ -403,9 +404,6 @@ class Phases:
 
             fired.append(step.entry)
 
-            if step.entry == ADVANCE:
-                self.deadline = None  # it goes on to the next step by this, and must not do it twice
-
         if self.deadline is not None and now >= self.deadline:
             self.deadline = None  # until the step changes, and a new phase begins
 
@@ -424,6 +422,9 @@ def valid_row(item):
         return None
 
     key, entry, clock = item.get("key"), item.get("entry"), item.get("time")
+
+    if entry == ADVANCE and type(entry) is int:
+        entry = None  # a step of an earlier version could start with Opt+/, which is what ends every step now: it keeps its key and its time
 
     if not isinstance(key, str) or not isinstance(clock, str) or type(entry) not in (int, type(None)) or entry not in ENTRY_CHOICES:
         return None

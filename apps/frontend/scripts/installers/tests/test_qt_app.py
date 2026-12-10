@@ -108,10 +108,10 @@ class WindowTest(MacWindowCase):
     def test_the_popover_says_who_uses_the_spot(self):
         window = self.window
 
-        window.set_rows([("1", 1, "00:10"), ("2", 0, "00:10"), ("3", 1, "00:10")])
+        window.set_rows([("1", 1, "00:10"), ("2", 2, "00:10"), ("3", 1, "00:10")])
         window.open_spot(0)
 
-        self.assertEqual(window.spot_popover.users.text(), "Used by: the end of every step, step 2 (on start)")
+        self.assertEqual(window.spot_popover.users.text(), "Used by: the end of every step")  # no step starts with it
 
         window.open_spot(1)
 
@@ -902,12 +902,11 @@ class WindowTest(MacWindowCase):
 
         self.assertEqual(window.spot_chips[0].toolTip(), "Opt+J: Clicks its spot, then goes on to the next step (press to change where)")
         self.assertIn("Opt+J", window.shortcut_boxes[0].toolTip() + window.step_rows[0].time.toolTip())  # the tooltip of the time: what runs when it is up
-        self.assertIn("next step: Opt+J", window.step_rows[0].entry.toolTip())
-        self.assertIn("(Opt+J)", window.step_rows[0].time.toolTip())
+        self.assertIn("(Opt+J)", window.step_rows[0].time.toolTip())  # what runs when the time is up: it is not an entry of a step
 
         window.add_step()  # a step made after it knows them too
 
-        self.assertIn("next step: Opt+J", window.step_rows[-1].entry.toolTip())
+        self.assertIn("(Opt+J)", window.step_rows[-1].time.toolTip())
 
         window.open_spot(0)
 
@@ -1109,10 +1108,10 @@ class WindowTest(MacWindowCase):
             self.assertEqual(self.module.key_of_event(event(0x25, 0)), "k")
             self.assertIsNone(self.module.key_of_event(event(0x39, 0)))  # space
 
-    def test_each_row_offers_none_and_the_three_entries(self):
+    def test_each_row_offers_none_and_the_two_entries_that_click_and_not_next_step(self):
         row = self.window.step_rows[0]
 
-        self.assertEqual([row.entry.itemText(index) for index in range(row.entry.count())], ["none", "next step", "do wrong", "do all"])  # by what each does, not by its keys
+        self.assertEqual([row.entry.itemText(index) for index in range(row.entry.count())], ["none", "do wrong", "do all"])  # by what each does, not by its keys, and not "next step": that is what the time ends with
 
     def test_what_is_typed_and_saved_is_there_in_the_next_window(self):
         window = self.window
@@ -1148,6 +1147,15 @@ class WindowTest(MacWindowCase):
         self.assertEqual(again.time_field.text(), "250")  # not the default of the mode
         self.assertEqual(again.position, (5, 6))
         self.assertTrue(again.click_check.isChecked())
+
+    def test_a_step_a_file_has_starting_with_next_step_keeps_its_key_and_time_and_starts_with_none(self):
+        with open(self.state_file, "w") as file:
+            json.dump({"version": 1, "keys": {"steps": [{"key": "a", "entry": 0, "time": "01:30"}, {"key": "b", "entry": 1, "time": "00:10"}]}}, file)
+
+        window = self.make_window()
+
+        self.assertEqual([step_row.values() for step_row in window.step_rows], [("a", None, "01:30"), ("b", 1, "00:10")])
+        self.assertEqual(window.step_rows[0].entry.currentText(), "none")
 
     def test_a_file_of_the_first_version_comes_back_as_four_steps(self):
         with open(self.state_file, "w") as file:
