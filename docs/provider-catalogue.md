@@ -18,14 +18,14 @@ entitlements.
 4. Release the API and frontend together. Users rerun the OpenCode or OMP installer
    to update their local Hub configuration and discover the current models.
 
-`scripts/provider-catalogue.py` validates the source and rewrites its consumers.
+`scripts/provider-catalogue/provider-catalogue.py` validates the source and rewrites its consumers.
 `--check` reports stale artifacts without writing. Do not edit generated sections.
 
 | Consumer                | Generated artifact                                                                  |
 | ----------------------- | ----------------------------------------------------------------------------------- |
 | Frontend metadata/types | `apps/frontend/src/services/provider-catalogue/provider-catalogue.generated.ts`     |
 | Rust provider enum      | `apps/api/src/utils/provider_catalogue/generated.rs` (`AgentProvider`, call models) |
-| Standalone installers   | marked blocks in `apps/frontend/public/{opencode,omp,gateway}.py`                   |
+| Standalone installers   | marked blocks in `contributors/default/tools/{opencode,omp,gateway}/*.py`           |
 | Tool documentation      | marked tables in `contributors/default/tools/{opencode,omp,gateway}/*.md`           |
 
 The Rust API reads the JSON directly (`include_str!`), so the JSON sits beside the
@@ -78,7 +78,7 @@ Dropping only a client mapping also drops that client's managed entry.
 
 The Rust API deserializes only the fields it needs (`id`, `label`, `usage_metrics`,
 `chat_capabilities`, `discovery`, `gateway.owned_by`, `models`, `call_profiles`).
-The validator in `scripts/provider-catalogue.py` rejects unknown fields, duplicate
+The validator in `scripts/provider-catalogue/provider-catalogue.py` rejects unknown fields, duplicate
 ids, dangling references, preferred models that are not current chat models, and
 call profiles whose dependencies are missing or have the wrong capability.
 

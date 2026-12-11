@@ -66,7 +66,7 @@ pnpm typecheck
 pnpm test
 pnpm build
 node --test .github/scripts/contribution-policy.test.mjs
-python3 -m unittest discover -s tests -p 'test_*.py' # in apps/frontend/scripts/installers
+python3 scripts/served/served_run_tests.py
 ```
 
 Preserve regression coverage for supported behavior and state any verification

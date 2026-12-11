@@ -71,6 +71,15 @@ export function collectionIdForPath(path: string): string | null {
 
   const owner = segments[1];
   const id = segments[3];
+  const name = segments[segments.length - 1];
+  // What sits in a tool folder for the repository, not for the catalogue: what Python leaves behind, the tests of a script (*_test.py), and the installers of the
+  // default tools, which the site serves at its root (scripts/served/served-site-files.json) and which are not published here.
+  if (
+    segments.includes("__pycache__") ||
+    /_test\.py$/.test(name) ||
+    (owner === "default" && /\.(py|sh)$/.test(name))
+  )
+    return null;
   if (
     (owner === "default" &&
       (id === "installer" ||
