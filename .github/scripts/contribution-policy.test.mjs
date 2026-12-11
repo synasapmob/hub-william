@@ -140,6 +140,7 @@ for (const filename of [
   "contributors/default/tools/omp/omp.md",
   "contributors/bob/tools/my-tool/README.md",
   "contributors/alice/libraries/AGENTS.md",
+  "contributors/alice/extensions/my-extension/my-extension.md",
   "contributors/alice/tools/my-tool/install.sh",
   "contributors/alice/tools/MyTool/README.md",
   "contributors/alice/tools/my-tool/.hidden.md",

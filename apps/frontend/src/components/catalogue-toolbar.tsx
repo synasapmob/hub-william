@@ -1,27 +1,31 @@
+import { Fragment } from "react";
 import { GitPullRequest, Search, X } from "lucide-react";
 
+import CatalogueMenu, {
+  type CatalogueMenuProps,
+} from "@/components/catalogue-menu";
 import Flex from "@/components/ui/flex";
 import { Input } from "@/components/ui/input";
 import { GITHUB_REPOSITORY_URL } from "@/services/catalog/catalog-service";
 
-import ToolsCatalogMenu from "./tools-catalog-menu";
-
-interface ToolsCatalogToolbarProps {
-  contributor: string | null;
-  documentCount: number;
-  collectionCount: number;
+interface CatalogueToolbarProps extends CatalogueMenuProps {
+  placeholder: string;
+  /** What the page counts, such as 12 documents and 4 collections. */
+  counts: readonly { value: number; label: string }[];
   searchQuery: string;
   onSearchQueryChange: (query: string) => void;
 }
 
-/** Search and catalogue-wide actions, without duplicating collection nodes. */
-export default function ToolsCatalogToolbar({
+/** Search and catalogue-wide actions, without duplicating collection nodes. The Tools page and the Extensions page both use it. */
+export default function CatalogueToolbar({
+  base,
   contributor,
-  documentCount,
-  collectionCount,
+  contributors,
+  placeholder,
+  counts,
   searchQuery,
   onSearchQueryChange,
-}: ToolsCatalogToolbarProps) {
+}: CatalogueToolbarProps) {
   return (
     <header className="border-b border-slate-200/80 bg-card/95 px-5 py-4 backdrop-blur-md">
       <Flex className="w-full flex-col items-stretch gap-4 lg:flex-row lg:items-start lg:justify-between">
@@ -36,11 +40,7 @@ export default function ToolsCatalogToolbar({
               type="search"
               value={searchQuery}
               aria-label="Search the catalogue"
-              placeholder={
-                contributor
-                  ? `Search @${contributor}'s tools...`
-                  : "Search tools and installers..."
-              }
+              placeholder={placeholder}
               onChange={(event) => onSearchQueryChange(event.target.value)}
               className="h-10 w-full rounded-xl bg-slate-50 pr-8 pl-9 text-sm cancelbut"
             />
@@ -58,15 +58,21 @@ export default function ToolsCatalogToolbar({
           </div>
 
           <p className="font-mono text-xs text-muted-foreground">
-            <strong className="text-zinc-800">{documentCount}</strong> documents
-            {" · "}
-            <strong className="text-zinc-800">{collectionCount}</strong>{" "}
-            collections
+            {counts.map(({ value, label }, index) => (
+              <Fragment key={label}>
+                {index > 0 ? " · " : null}
+                <strong className="text-zinc-800">{value}</strong> {label}
+              </Fragment>
+            ))}
           </p>
         </div>
 
         <Flex className="items-center gap-2 flex-wrap">
-          <ToolsCatalogMenu contributor={contributor} />
+          <CatalogueMenu
+            base={base}
+            contributor={contributor}
+            contributors={contributors}
+          />
 
           <a
             href={GITHUB_REPOSITORY_URL}

@@ -193,6 +193,22 @@ describe("JobsBoard", () => {
     await screen.findByRole("link", { name: "Senior Rust Developer" });
   });
 
+  it("starts the breadcrumb at Extensions, with one arrow between it and the page", async () => {
+    renderBoard();
+
+    const crumbs = screen.getByRole("navigation", { name: "breadcrumb" });
+
+    expect(crumbs.querySelector("ol")?.firstElementChild).toHaveAttribute(
+      "data-slot",
+      "breadcrumb-item",
+    );
+    expect(
+      crumbs.querySelectorAll('[data-slot="breadcrumb-separator"]'),
+    ).toHaveLength(1);
+
+    await screen.findByRole("link", { name: "Senior Rust Developer" });
+  });
+
   it("opens a popover as wide as its tags and not wider", async () => {
     const user = userEvent.setup();
     renderBoard();

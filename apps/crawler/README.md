@@ -2,7 +2,7 @@
 
 The hourly job of the Jobs extension: it reads the job sources a server can read and sends them to the API. Design, sources, endpoints and local development are in [docs/architecture/extensions.md](../../docs/architecture/extensions.md).
 
-- `crawl.py` runs the job crawler tool (`contributors/synasapmob/tools/job-crawler`) once per source in headless Chrome, and posts each source's run to `POST /internal/jobs/ingest`. Standard library only, Python 3.9 or newer. It gives the tool the eight role groups of the Tools page (`CRAWL_ROLES`), so a career page that lists every department sends only the jobs of those roles; Jobfound, Indeed and Startup.jobs keep their own searches.
+- `crawl.py` runs the job crawler tool (`contributors/default/tools/job-crawler`) once per source in headless Chrome, and posts each source's run to `POST /internal/jobs/ingest`. Standard library only, Python 3.9 or newer. It gives the tool the eight role groups of the Tools page (`CRAWL_ROLES`), so a career page that lists every department sends only the jobs of those roles; Jobfound, Indeed and Startup.jobs keep their own searches.
 - `Dockerfile` builds the image from the repository root: Python 3.12, Google Chrome for Linux x86 (Playwright 1.65.2) and the two files. Build it with `--platform linux/amd64` on an ARM machine.
 - `tests/` has the tests, which use a fake tool and a fake API: `python3 -m unittest discover -s apps/crawler/tests`.
 

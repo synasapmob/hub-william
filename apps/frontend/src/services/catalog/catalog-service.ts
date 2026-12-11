@@ -4,6 +4,7 @@ import {
   compareCollectionIds,
   listedCatalogPaths,
 } from "./catalog-collections";
+import { markdownSummary, markdownTitle } from "./catalog-markdown";
 import type {
   CatalogArchive,
   CatalogCollection,
@@ -19,7 +20,7 @@ const PUBLISHED_SITE_ORIGIN = "https://hub-william.site";
 const sources = import.meta.glob(
   [
     "../../../../../contributors/*/tools/**/*",
-    "!../../../../../contributors/default/tools/**/*.{py,sh}",
+    "!../../../../../contributors/default/tools/{gateway,omp,opencode,download-reel}/**/*.{py,sh}",
     "!../../../../../contributors/*/tools/**/*_test.py",
     "!../../../../../contributors/*/tools/**/__pycache__/**",
   ],
@@ -37,20 +38,6 @@ function siteAssetUrl(path: string, requestedOrigin?: string) {
       ? PUBLISHED_SITE_ORIGIN
       : window.location.origin);
   return `${origin}${import.meta.env.BASE_URL}${path.replace(/^\/+/, "")}`;
-}
-
-function summaryFromSource(source: string) {
-  return (
-    source
-      .replace(/^---\n[\s\S]*?\n---\n/, "")
-      .replace(/^#\s+.+\n/, "")
-      .split(/\n\s*\n/)
-      .map((block) => block.trim())
-      .find(
-        (block) => block && !/^(#{1,6}\s|\||```|[-*]\s|\d+\.\s|`)/.test(block),
-      )
-      ?.replace(/\s+/g, " ") ?? "Tool documentation."
-  );
 }
 
 /** A script documents itself in its leading comment: first line the title, first paragraph the description. */
@@ -87,8 +74,8 @@ const toolFiles: CatalogCollectionFile[] = Object.entries(sources)
     const name = normalized.split("/").at(-1) ?? normalized;
     const { title = name, description } = name.endsWith(".md")
       ? {
-          title: /^#\s+(.+)$/m.exec(source)?.[1],
-          description: summaryFromSource(source),
+          title: markdownTitle(source),
+          description: markdownSummary(source, "Tool documentation."),
         }
       : scriptComment(source);
     return {
@@ -268,7 +255,7 @@ class CatalogService {
    */
   jobCrawlerScriptUrl(origin?: string) {
     return siteAssetUrl(
-      "catalog/contributors/synasapmob/tools/job-crawler/job-crawler.py",
+      "catalog/contributors/default/tools/job-crawler/job-crawler.py",
       origin,
     );
   }

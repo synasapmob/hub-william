@@ -14,7 +14,7 @@ RUN apt-get update \
     && useradd --create-home crawler
 
 WORKDIR /app
-COPY contributors/synasapmob/tools/job-crawler/job-crawler.py ./job-crawler.py
+COPY contributors/default/tools/job-crawler/job-crawler.py ./job-crawler.py
 COPY apps/crawler/crawl.py ./crawl.py
 
 USER crawler

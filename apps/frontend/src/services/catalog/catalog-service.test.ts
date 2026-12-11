@@ -15,6 +15,7 @@ describe("supported tool catalogue", () => {
       "download-reel",
       "edge-tts",
       "vosk",
+      "job-crawler",
     ]);
     for (const retired of [
       "documents",
@@ -135,11 +136,11 @@ describe("supported tool catalogue", () => {
 });
 
 describe("contributed skills", () => {
-  it("shows a contributor's skills, link script, memory and job crawler as plain tool cards", () => {
+  it("shows a contributor's skills, link script and memory as plain tool cards", () => {
     expect(catalogService.contributors()).toContain("synasapmob");
     expect(
       catalogService.collections("synasapmob").map((tool) => tool.id),
-    ).toEqual(["skills", "link-skills", "memory", "job-crawler"]);
+    ).toEqual(["skills", "link-skills", "memory"]);
     expect(catalogService.findCollection("skills")).toBeNull();
   });
 
@@ -242,7 +243,7 @@ describe("contributed skills", () => {
 describe("job crawler URL", () => {
   it("serves the crawler from the published catalogue", () => {
     expect(catalogService.jobCrawlerScriptUrl("https://hub.example")).toBe(
-      "https://hub.example/catalog/contributors/synasapmob/tools/job-crawler/job-crawler.py",
+      "https://hub.example/catalog/contributors/default/tools/job-crawler/job-crawler.py",
     );
   });
 

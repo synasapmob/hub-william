@@ -1,12 +1,12 @@
 import { useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "react-router";
 
+import CatalogueToolbar from "@/components/catalogue-toolbar";
 import { catalogService } from "@/services/catalog/catalog-service";
 import type { CatalogCollection } from "@/services/catalog/catalog-types";
 
 import ToolsCatalogCollectionCard from "./tools-catalog-collection-card";
 import ToolsCatalogCollectionDetail from "./tools-catalog-collection-detail";
-import ToolsCatalogToolbar from "./tools-catalog-toolbar";
 
 function subscribeToNothing() {
   return () => {};
@@ -59,10 +59,25 @@ export default function ToolsCatalog({
         Tools
       </h2>
 
-      <ToolsCatalogToolbar
+      <CatalogueToolbar
+        base="/tools"
         contributor={contributor}
-        documentCount={catalogService.documentCount(contributor)}
-        collectionCount={collections.length}
+        contributors={catalogService.contributors().map((name) => ({
+          name,
+          count: catalogService.documentCount(name),
+        }))}
+        placeholder={
+          contributor
+            ? `Search @${contributor}'s tools...`
+            : "Search tools and installers..."
+        }
+        counts={[
+          {
+            value: catalogService.documentCount(contributor),
+            label: "documents",
+          },
+          { value: collections.length, label: "collections" },
+        ]}
         searchQuery={searchQuery}
         onSearchQueryChange={setSearchQuery}
       />

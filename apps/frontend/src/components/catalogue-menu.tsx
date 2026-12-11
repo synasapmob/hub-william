@@ -11,7 +11,6 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { catalogService } from "@/services/catalog/catalog-service";
 
 const menuItem = tv({
   base: "flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden",
@@ -23,13 +22,24 @@ const menuItem = tv({
   },
 });
 
-interface ToolsCatalogMenuProps {
+export interface CatalogueContributor {
+  /** Their GitHub login. */
+  name: string;
+  /** How many entries of this catalogue are theirs. */
+  count: number;
+}
+
+export interface CatalogueMenuProps {
+  /** The address of the shared catalogue; a contributor's is `${base}/<login>`. */
+  base: string;
   /** Whose catalogue is open, or null for the shared one. */
   contributor: string | null;
+  contributors: readonly CatalogueContributor[];
 }
 
 /**
- * Which catalogue is being read, and how to reach another one.
+ * Which catalogue is being read, and how to reach another one. The Tools page
+ * and the Extensions page both use it.
  *
  * A popover with its own search field rather than a dropdown menu: a menu
  * treats typing as type-ahead and eats the keystrokes, and this list grows by
@@ -41,17 +51,18 @@ interface ToolsCatalogMenuProps {
  * what shows when the login is wrong, the image is blocked, or the reader is
  * offline.
  */
-export default function ToolsCatalogMenu({
+export default function CatalogueMenu({
+  base,
   contributor,
-}: ToolsCatalogMenuProps) {
-  const base = "/tools";
+  contributors,
+}: CatalogueMenuProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
 
   const term = query.trim().toLowerCase();
-  const matches = catalogService
-    .contributors()
-    .filter((name) => name.toLowerCase().includes(term));
+  const matches = contributors.filter(({ name }) =>
+    name.toLowerCase().includes(term),
+  );
 
   function close() {
     setOpen(false);
@@ -129,7 +140,7 @@ export default function ToolsCatalogMenu({
             </p>
           ) : null}
 
-          {matches.map((name) => (
+          {matches.map(({ name, count }) => (
             <Link
               key={name}
               to={`${base}/${name}`}
@@ -149,7 +160,7 @@ export default function ToolsCatalogMenu({
               <span className="flex-1 truncate">{name}</span>
 
               <span className="font-mono text-[11px] text-muted-foreground">
-                {catalogService.documentCount(name)}
+                {count}
               </span>
 
               {contributor === name ? (

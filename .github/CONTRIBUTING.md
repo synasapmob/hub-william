@@ -35,6 +35,9 @@ New tools appear automatically in the Tools contributor selector and at
 reaches the staging site; production receives it when the owner promotes `dev`
 into `main`. There is no category field to set.
 
+Extensions are not part of a community pull request. An extension has a page of
+its own in the frontend, so the owner adds it; propose one as a change below.
+
 ## Propose a change outside tool documentation
 
 Open a [change proposal](https://github.com/synasapmob/hub-william/issues/new/choose)

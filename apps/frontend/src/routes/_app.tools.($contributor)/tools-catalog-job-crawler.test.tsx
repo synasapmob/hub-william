@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import ToolsCatalogJobCrawler from "./tools-catalog-job-crawler";
 
-const COMMAND = `curl -fsSL ${window.location.origin}/catalog/contributors/synasapmob/tools/job-crawler/job-crawler.py | python3`;
+const COMMAND = `curl -fsSL ${window.location.origin}/catalog/contributors/default/tools/job-crawler/job-crawler.py | python3`;
 
 describe("ToolsCatalogJobCrawler", () => {
   it("shows Location, then Role, then Source, then the command", () => {
