@@ -13,7 +13,6 @@ const FRAME_SECONDS = 1 / 30;
 
 const TAB_NAMES: Record<SimTab, string> = {
   click: "Click",
-  keyboard: "Keyboard",
   pointer: "Pointer",
 };
 
@@ -138,10 +137,6 @@ export default function AutoGplxSimulator() {
             </TabsTrigger>
           ))}
         </TabsList>
-
-        <span className="ml-auto rounded-full border border-slate-700 px-2.25 py-px text-[11px] text-slate-400">
-          Simulation · loops
-        </span>
       </div>
 
       <TabsContent value={tab}>

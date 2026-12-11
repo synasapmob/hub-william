@@ -272,5 +272,8 @@ describe("installer URLs", () => {
     expect(
       catalogService.autoGplxWindowsInstallerUrl("https://hub.example"),
     ).toBe("https://hub.example/auto-gplx-windows.ps1");
+    expect(catalogService.autoGplxWindowsDownloadUrl()).toBe(
+      "https://github.com/synasapmob/hub-william/releases/download/auto-gplx-windows/auto-gplx-windows.zip",
+    );
   });
 });

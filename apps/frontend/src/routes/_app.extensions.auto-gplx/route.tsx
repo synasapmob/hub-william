@@ -16,7 +16,8 @@ import AutoGplxSimulator from "./auto-gplx-simulator";
 
 /**
  * The Auto GPLX app: what it does, a simulated tour of each of its tabs, and
- * the command that installs it on macOS and on Windows.
+ * how to install it, in a tab for macOS (a command) and one for Windows (a
+ * download).
  */
 export default function ExtensionsAutoGplxRoute() {
   const siteOrigin = useSiteOrigin();
@@ -63,13 +64,14 @@ export default function ExtensionsAutoGplxRoute() {
                 id="auto-gplx-title"
                 className="font-bold tracking-tight text-balance text-4xl/tight sm:text-5xl"
               >
-                Click, type and point on a schedule.
+                Click and point on a schedule.
               </h2>
 
               <p className="max-w-2xl text-base text-muted-foreground">
                 Auto GPLX moves the mouse to a spot you save on your screen and
-                clicks it, on a timer or non-stop, and presses keys or clicks
-                positions in the order and at the pace you set. Save a position,
+                clicks it, on a timer or non-stop, and clicks the answers you
+                choose by their number (1-, 2-...), wherever they are on the
+                screen, in the order and at the pace you set. Save a position,
                 set your steps, press Start Auto, and press Esc to stop, from
                 any app.
               </p>
@@ -78,16 +80,7 @@ export default function ExtensionsAutoGplxRoute() {
 
           <AutoGplxSimulator />
 
-          <section aria-labelledby="install-title" className="space-y-5">
-            <h2
-              id="install-title"
-              className="text-2xl font-bold tracking-tight"
-            >
-              Install
-            </h2>
-
-            <AutoGplxInstall siteOrigin={siteOrigin} />
-          </section>
+          <AutoGplxInstall siteOrigin={siteOrigin} />
         </div>
       </div>
     </section>

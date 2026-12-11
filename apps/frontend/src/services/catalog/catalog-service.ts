@@ -225,6 +225,15 @@ class CatalogService {
   }
 
   /**
+   * The file that the Download for Windows button of the Auto GPLX page gives:
+   * the zip of the GitHub release tagged `auto-gplx-windows`. It is the tag and
+   * not `latest`, so no other release of the repository can answer for it.
+   */
+  autoGplxWindowsDownloadUrl() {
+    return `${GITHUB_REPOSITORY_URL}/releases/download/auto-gplx-windows/auto-gplx-windows.zip`;
+  }
+
+  /**
    * The published script that installs, or removes, the shared skills
    */
   linkSkillsScriptUrl(script: "link.sh" | "unlink.sh", origin?: string) {

@@ -24,7 +24,7 @@ export const EXTENSIONS: readonly Extension[] = [
     href: "/extensions/auto-gplx",
     id: "auto-gplx",
     summary:
-      "An app for macOS and Windows that clicks spots you save, and presses keys or clicks positions on a schedule you set. One command installs it.",
+      "An app for macOS and Windows that clicks spots you save, and clicks the answers you choose by their number, on a schedule you set. One command installs it.",
     title: "Auto GPLX",
   },
 ];
