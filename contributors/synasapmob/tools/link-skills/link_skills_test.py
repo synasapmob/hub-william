@@ -12,10 +12,12 @@ import zipfile
 
 REPOSITORY = Path(__file__).resolve().parents[4]
 CONTRIBUTOR = REPOSITORY / "contributors" / "synasapmob"
-SKILLS = CONTRIBUTOR / "tools" / "skills"
+SKILLS = CONTRIBUTOR / "skills"
 LINK = CONTRIBUTOR / "tools" / "link-skills" / "link.sh"
 UNLINK = CONTRIBUTOR / "tools" / "link-skills" / "unlink.sh"
-SKILL_NAMES = sorted(path.parent.name for path in SKILLS.glob("*/SKILL.md"))
+# A skill sits in a category folder: skills/<category>/<skill>/SKILL.md.
+SKILL_FOLDERS = {path.parent.name: path.parent for path in SKILLS.glob("*/*/SKILL.md")}
+SKILL_NAMES = sorted(SKILL_FOLDERS)
 
 # The shared rules as they shipped before link.sh kept a record of what it installed.
 LEGACY_RULES = """# Global agent rules
@@ -83,19 +85,26 @@ class LinkSkillsTest(unittest.TestCase):
             ],
         )
 
+    def test_a_skill_name_is_used_once_because_the_install_is_flat(self):
+        names = [path.parent.name for path in SKILLS.glob("*/*/SKILL.md")]
+
+        self.assertEqual(len(names), len(set(names)))
+
     def test_installs_skills_and_rules_into_agents_home(self):
         self.link()
 
         for name in SKILL_NAMES:
             self.assertEqual(
                 (self.agents / "skills" / name / "SKILL.md").read_text(),
-                (SKILLS / name / "SKILL.md").read_text(),
+                (SKILL_FOLDERS[name] / "SKILL.md").read_text(),
             )
         self.assertEqual(
             (self.agents / "AGENTS.md").read_text(),
             (SKILLS / "rules" / "AGENTS.md").read_text(),
         )
         self.assertFalse((self.agents / "skills" / "rules").exists())
+        for category in {folder.parent.name for folder in SKILL_FOLDERS.values()}:
+            self.assertFalse((self.agents / "skills" / category).exists(), category)
 
     def test_links_only_where_an_agent_does_not_read_agents_home(self):
         for folder in (".claude", ".codex", ".dsh"):
@@ -152,7 +161,7 @@ class LinkSkillsTest(unittest.TestCase):
         self.assertEqual([path.read_text() for path in backups], ["mine"])
         self.assertEqual(
             (self.agents / "skills" / "mock-data" / "SKILL.md").read_text(),
-            (SKILLS / "mock-data" / "SKILL.md").read_text(),
+            (SKILL_FOLDERS["mock-data"] / "SKILL.md").read_text(),
         )
 
     def test_your_own_skills_and_rules_are_never_overwritten(self):
@@ -269,7 +278,7 @@ class LinkSkillsTest(unittest.TestCase):
 
     def test_without_a_path_it_fetches_the_zip_from_hub_william(self):
         site = Path(self.directory.name) / "site"
-        write_zip(site / "catalog" / "collections" / "synasapmob" / "tools" / "skills.zip")
+        write_zip(site / "catalog" / "collections" / "synasapmob" / "skills.zip")
 
         result = run(LINK, self.home, HUB_WILLIAM_ORIGIN=site.as_uri())
 
@@ -300,6 +309,20 @@ class LinkSkillsTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         for name in SKILL_NAMES:
             self.assertTrue((self.agents / "skills" / name / "SKILL.md").is_file())
+
+    def test_the_zip_of_one_skill_installs_that_skill_alone(self):
+        skill = SKILL_FOLDERS["mock-data"]
+        mine = Path(self.directory.name) / "Downloads" / "mock-data.zip"
+        mine.parent.mkdir(parents=True)
+        with zipfile.ZipFile(mine, "w") as archive:
+            for path in sorted(skill.rglob("*")):
+                if path.is_file():
+                    archive.write(path, (Path(skill.name) / path.relative_to(skill)).as_posix())
+
+        result = run(LINK, self.home, "--path=" + str(mine))
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(sorted(path.name for path in (self.agents / "skills").iterdir()), ["mock-data"])
 
     def test_a_path_can_be_given_as_a_separate_argument(self):
         result = run(LINK, self.home, "--path", str(SKILLS))

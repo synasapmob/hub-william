@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # link-skills: install the Hub William skills into ~/.agents
 #
-# Copies every skill into ~/.agents/skills, saves the shared rules as
+# Copies every skill into ~/.agents/skills (flat, one folder per skill, whatever
+# category it is filed under on the site), saves the shared rules as
 # ~/.agents/AGENTS.md, then links the agents that do not read ~/.agents themselves
 # (see the table below) to those copies. It never deletes your work: a skill that
 # already exists is moved to ~/.agents/.backups first, and so is a rules file that
@@ -23,8 +24,8 @@ set -euo pipefail
 
 ORIGIN="${HUB_WILLIAM_ORIGIN:-https://hub-william.site}"
 AGENTS_HOME="${AGENTS_HOME:-$HOME/.agents}"
-BUNDLE="catalog/collections/synasapmob/tools/skills.zip"
-BUNDLE_ROOT="contributors/synasapmob/tools/skills"
+BUNDLE="catalog/collections/synasapmob/skills.zip"
+BUNDLE_ROOT="contributors/synasapmob/skills"
 
 die() {
   echo "link-skills: $*" >&2
@@ -85,7 +86,9 @@ else
 fi
 
 # The zip unpacks to contributors/.../skills; a folder you copied may be that
-# skills folder itself.
+# skills folder itself. Skills sit one level down, in a category folder, in the
+# zip of every skill and the folder it unpacks to; a zip of one skill has the
+# skill folder at its top, so both depths are read.
 if [ -d "$source_dir/$BUNDLE_ROOT" ]; then
   source_dir="$source_dir/$BUNDLE_ROOT"
 fi
@@ -99,7 +102,7 @@ mkdir -p "$skills_home"
 
 stamp="$(date +%Y%m%d-%H%M%S)"
 installed=""
-for skill in "$source_dir"/*/; do
+for skill in "$source_dir"/*/ "$source_dir"/*/*/; do
   [ -f "${skill}SKILL.md" ] || continue
 
   name="$(basename "$skill")"

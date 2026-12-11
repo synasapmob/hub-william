@@ -201,45 +201,13 @@ describe("ToolsCatalog", () => {
       "DOWNLOAD REEL",
       "TEXT TO AUDIO",
       "AUDIO TO TEXT",
-      "SKILLS",
       "LINK SKILLS",
       "MEMORY",
     ]) {
       expect(screen.getByRole("heading", { name })).toBeVisible();
     }
-    expect(screen.getAllByRole("heading", { level: 3 })).toHaveLength(6);
-  });
-
-  it("keeps every skill in one sheet with a single download", () => {
-    renderTools("/tools/synasapmob?node=skills", "synasapmob");
-
-    expect(screen.getByRole("heading", { name: "Skills" })).toBeVisible();
-    expect(screen.getByRole("heading", { name: "Files (6)" })).toBeVisible();
-    expect(screen.getByRole("link", { name: "Download all" })).toHaveAttribute(
-      "href",
-      `${window.location.origin}/catalog/collections/synasapmob/tools/skills.zip`,
-    );
-    for (const skill of [
-      "frontend-convention",
-      "linear-task-scope",
-      "mock-data",
-      "operator-cli",
-      "scroll-world",
-    ]) {
-      expect(
-        screen.getByRole("link", {
-          name: `contributors/synasapmob/tools/skills/${skill}/SKILL.md`,
-        }),
-      ).toBeVisible();
-    }
-    expect(
-      screen.queryByRole("link", {
-        name: /scroll-world\/(LICENSE|README|references)/,
-      }),
-    ).toBeNull();
-    expect(
-      screen.getByRole("heading", { name: "How to install" }),
-    ).toBeVisible();
+    expect(screen.getAllByRole("heading", { level: 3 })).toHaveLength(5);
+    expect(screen.queryByRole("heading", { name: "SKILLS" })).toBeNull();
   });
 
   it("offers link.sh from Hub William or from your own copy", () => {

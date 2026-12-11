@@ -5,16 +5,42 @@ import { strToU8, zipSync } from "fflate";
 import type { Plugin } from "vite";
 
 import { collectionIdForPath } from "../../src/services/catalog/catalog-collections.js";
+import { skillLocation } from "../../src/services/skills/skills-paths.js";
 
 const REPOSITORY_ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
 const ARCHIVE_MTIME = new Date("1980-01-01T00:00:00Z");
 
 interface CatalogFile {
   path: string;
-  contents: string;
+  /** Text for a tool, bytes for a skill, which may hold more than text. */
+  contents: string | Uint8Array;
 }
 
-/** Publish tool sources and per-contributor archives with unchanged bytes. */
+function bytesOf(contents: string | Uint8Array) {
+  return typeof contents === "string" ? strToU8(contents) : contents;
+}
+
+/** Every file of a skills folder, but not what sits there for the repository: the tests of a script and what Python leaves behind. */
+function readSkillFiles(directory: string, files: CatalogFile[] = []) {
+  for (const name of readdirSync(directory).sort()) {
+    if (name.startsWith(".") || name === "__pycache__") continue;
+
+    const path = join(directory, name);
+
+    if (statSync(path).isDirectory()) {
+      readSkillFiles(path, files);
+    } else if (!name.endsWith("_test.py")) {
+      files.push({
+        path: relative(REPOSITORY_ROOT, path).split(sep).join("/"),
+        contents: readFileSync(path),
+      });
+    }
+  }
+
+  return files;
+}
+
+/** Publish tool and skill sources and their archives with unchanged bytes. */
 export function catalogEndpoint(): Plugin {
   return {
     name: "hub-william-catalog-endpoint",
@@ -48,6 +74,8 @@ export function catalogEndpoint(): Plugin {
           }
         }
       };
+      // The skills of an owner: every file, and the files of each skill.
+      const skillsByOwner = new Map<string, CatalogFile[]>();
       const contributorsRoot = join(REPOSITORY_ROOT, "contributors");
       for (const owner of readdirSync(contributorsRoot, {
         withFileTypes: true,
@@ -55,15 +83,17 @@ export function catalogEndpoint(): Plugin {
         if (!owner.isDirectory() || owner.name.startsWith(".")) continue;
         const directory = join(contributorsRoot, owner.name, "tools");
         if (existsSync(directory)) walk(directory);
+        const skillsDirectory = join(contributorsRoot, owner.name, "skills");
+        if (existsSync(skillsDirectory)) {
+          skillsByOwner.set(owner.name, readSkillFiles(skillsDirectory));
+        }
       }
-      const collections = [...grouped.entries()].map(([id, members]) => {
-        files.push(...members);
-
-        const entries = Object.fromEntries(
-          members.map((file) => [file.path, strToU8(file.contents)]),
-        );
+      const archive = (
+        id: string,
+        path: string,
+        entries: Record<string, Uint8Array>,
+      ) => {
         const zip = zipSync(entries, { level: 9, mtime: ARCHIVE_MTIME });
-        const path = `collections/${id}.zip`;
         this.emitFile({
           type: "asset",
           fileName: `catalog/${path}`,
@@ -74,9 +104,56 @@ export function catalogEndpoint(): Plugin {
           path,
           url: url(path),
           bytes: zip.byteLength,
-          files: members.length,
+          files: Object.keys(entries).length,
         };
+      };
+      const collections = [...grouped.entries()].map(([id, members]) => {
+        files.push(...members);
+
+        return archive(
+          id,
+          `collections/${id}.zip`,
+          Object.fromEntries(
+            members.map((file) => [file.path, bytesOf(file.contents)]),
+          ),
+        );
       });
+      for (const [owner, members] of skillsByOwner) {
+        files.push(...members);
+
+        // What Link skills unpacks: every skill and the shared rules, by repository path.
+        collections.push(
+          archive(
+            `${owner}/skills`,
+            `collections/${owner}/skills.zip`,
+            Object.fromEntries(
+              members.map((file) => [file.path, bytesOf(file.contents)]),
+            ),
+          ),
+        );
+
+        // What a reader downloads for one skill: its folder, under its own name.
+        const bySkill = new Map<string, Record<string, Uint8Array>>();
+        for (const file of members) {
+          const location = skillLocation(file.path);
+          if (!location) continue;
+
+          const entries = bySkill.get(location.skill) ?? {};
+          entries[`${location.skill}/${location.file}`] = bytesOf(
+            file.contents,
+          );
+          bySkill.set(location.skill, entries);
+        }
+        for (const [skill, entries] of bySkill) {
+          collections.push(
+            archive(
+              `${owner}/skills/${skill}`,
+              `collections/${owner}/skills/${skill}.zip`,
+              entries,
+            ),
+          );
+        }
+      }
 
       for (const file of files) {
         this.emitFile({
@@ -92,14 +169,17 @@ export function catalogEndpoint(): Plugin {
         source: `${JSON.stringify(
           {
             description:
-              "Shared and contributed tool documentation and downloads.",
+              "Shared and contributed tool and skill documentation and downloads.",
             repository: "https://github.com/synasapmob/hub-william",
             count: files.length,
             documents: files.map((file) => ({
               id: file.path.replace(/\.md$/, ""),
               path: file.path,
               url: url(file.path),
-              bytes: Buffer.byteLength(file.contents),
+              bytes:
+                typeof file.contents === "string"
+                  ? Buffer.byteLength(file.contents)
+                  : file.contents.byteLength,
             })),
             collections,
           },

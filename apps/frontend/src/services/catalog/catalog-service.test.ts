@@ -135,57 +135,13 @@ describe("supported tool catalogue", () => {
   });
 });
 
-describe("contributed skills", () => {
+describe("contributed tools", () => {
   it("shows a contributor's tools as plain tool cards", () => {
     expect(catalogService.contributors()).toContain("synasapmob");
     expect(
       catalogService.collections("synasapmob").map((tool) => tool.id),
-    ).toEqual([
-      "download-reel",
-      "edge-tts",
-      "vosk",
-      "skills",
-      "link-skills",
-      "memory",
-    ]);
-    expect(catalogService.findCollection("skills")).toBeNull();
-  });
-
-  it("keeps every skill and the shared rules in one archive", () => {
-    const skills = catalogService.findCollection("skills", "synasapmob");
-
-    expect(catalogService.collectionArchive(skills!)).toEqual({
-      name: "skills.zip",
-      url: `${window.location.origin}/catalog/collections/synasapmob/tools/skills.zip`,
-    });
-    expect(
-      catalogService
-        .collectionFiles(skills!)
-        .filter((file) => ["SKILL.md", "AGENTS.md"].includes(file.name))
-        .map((file) => file.path),
-    ).toEqual([
-      "contributors/synasapmob/tools/skills/frontend-convention/SKILL.md",
-      "contributors/synasapmob/tools/skills/linear-task-scope/SKILL.md",
-      "contributors/synasapmob/tools/skills/mock-data/SKILL.md",
-      "contributors/synasapmob/tools/skills/operator-cli/SKILL.md",
-      "contributors/synasapmob/tools/skills/rules/AGENTS.md",
-      "contributors/synasapmob/tools/skills/scroll-world/SKILL.md",
-    ]);
-  });
-
-  it("lists a skill by its SKILL.md and not by the files it bundles", () => {
-    const skills = catalogService.findCollection("skills", "synasapmob");
-
-    expect(
-      catalogService.collectionFiles(skills!).map((file) => file.path),
-    ).toEqual([
-      "contributors/synasapmob/tools/skills/frontend-convention/SKILL.md",
-      "contributors/synasapmob/tools/skills/linear-task-scope/SKILL.md",
-      "contributors/synasapmob/tools/skills/mock-data/SKILL.md",
-      "contributors/synasapmob/tools/skills/operator-cli/SKILL.md",
-      "contributors/synasapmob/tools/skills/rules/AGENTS.md",
-      "contributors/synasapmob/tools/skills/scroll-world/SKILL.md",
-    ]);
+    ).toEqual(["download-reel", "edge-tts", "vosk", "link-skills", "memory"]);
+    expect(catalogService.findCollection("skills", "synasapmob")).toBeNull();
   });
 
   it("keeps the files outside any skill folder listed", () => {
@@ -205,16 +161,6 @@ describe("contributed skills", () => {
       "contributors/a/tools/other/other.md",
       "contributors/a/tools/other/helper.sh",
     ]);
-  });
-
-  it("describes a skill from its text rather than its front matter", () => {
-    const skills = catalogService.findCollection("skills", "synasapmob");
-    const file = catalogService
-      .collectionFiles(skills!)
-      .find((entry) => entry.path.endsWith("/mock-data/SKILL.md"));
-
-    expect(file?.title).toBe("Mock data");
-    expect(file?.description).not.toMatch(/^---|name:/);
   });
 
   it("shows a tool made of two scripts and no Markdown as a card", () => {

@@ -3,7 +3,6 @@ export const TOOL_IDS = [
   "download-reel",
   "edge-tts",
   "vosk",
-  "skills",
   "link-skills",
   "memory",
   "job-crawler",
@@ -47,15 +46,10 @@ const COLLECTION_PRESENTATION: Record<string, CatalogCollectionPresentation> = {
     summary:
       "Transcribe your voice or an audio file into text in your browser with Vosk speech recognition. Nothing is uploaded.",
   },
-  skills: {
-    label: "Skills",
-    summary:
-      "Frontend conventions, operator CLI, mock-data, Linear task scope and scroll-world skills, plus the shared agent rules. Download the zip, or install it with Link skills.",
-  },
   "link-skills": {
     label: "Link skills",
     summary:
-      "Install the Skills into ~/.agents with one command, or copy them by hand.",
+      "Install the skills from the Skills page into ~/.agents with one command, or from a zip you downloaded.",
   },
   memory: {
     label: "Memory",

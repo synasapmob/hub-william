@@ -4,14 +4,12 @@ import Flex from "@/components/ui/flex";
 import type { CatalogCollectionFile } from "@/services/catalog/catalog-types";
 import { downloadText } from "@/utils/utils.download";
 
-interface ToolsCatalogCollectionFilesProps {
+interface CatalogueFilesProps {
   files: CatalogCollectionFile[];
 }
 
-/** Every source document in a collection: the path opens it in a new tab, the text beside it saves it. */
-export default function ToolsCatalogCollectionFiles({
-  files,
-}: ToolsCatalogCollectionFilesProps) {
+/** Every source document in a collection or a skill: the path opens it in a new tab, the text beside it saves it. The Tools page and the Skills page both use it. */
+export default function CatalogueFiles({ files }: CatalogueFilesProps) {
   return (
     <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200/80 bg-card">
       {files.map((file) => (

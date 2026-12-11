@@ -1,6 +1,8 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { Download, GitPullRequest } from "lucide-react";
 
+import CatalogueFiles from "@/components/catalogue-files";
+import CatalogueSection from "@/components/catalogue-section";
 import Flex from "@/components/ui/flex";
 import {
   Sheet,
@@ -15,7 +17,6 @@ import {
 } from "@/services/catalog/catalog-service";
 import type { CatalogCollection } from "@/services/catalog/catalog-types";
 
-import ToolsCatalogCollectionFiles from "./tools-catalog-collection-files";
 import ToolsCatalogDownloadReel from "./tools-catalog-download-reel";
 import ToolsCatalogEdgeTts from "./tools-catalog-edge-tts";
 import ToolsCatalogJobCrawler from "./tools-catalog-job-crawler";
@@ -23,33 +24,7 @@ import ToolsCatalogToolUsage from "./tools-catalog-tool-usage";
 import ToolsCatalogVosk from "./tools-catalog-vosk";
 
 /** Collections whose sheet shows how to install them. */
-const INSTALL_USAGE_IDS = ["gateway", "skills", "link-skills", "memory"];
-
-interface CollectionSectionProps {
-  label: string;
-  action?: ReactNode;
-  children: ReactNode;
-}
-
-function CollectionSection({
-  label,
-  action,
-  children,
-}: CollectionSectionProps) {
-  return (
-    <section className="space-y-2.5">
-      <Flex className="items-center justify-between gap-3">
-        <h3 className="font-mono text-xs font-semibold tracking-wider text-zinc-700 uppercase">
-          {label}
-        </h3>
-
-        {action}
-      </Flex>
-
-      {children}
-    </section>
-  );
-}
+const INSTALL_USAGE_IDS = ["gateway", "link-skills", "memory"];
 
 interface ToolsCatalogCollectionDetailProps {
   collection: CatalogCollection | null;
@@ -97,11 +72,11 @@ export default function ToolsCatalogCollectionDetail({
         </SheetHeader>
 
         <div className="flex-1 space-y-6 overflow-y-auto p-6">
-          <CollectionSection label="Introduction">
+          <CatalogueSection label="Introduction">
             <p className="text-zinc-600 text-sm/relaxed">{shown.summary}</p>
-          </CollectionSection>
+          </CatalogueSection>
 
-          <CollectionSection
+          <CatalogueSection
             label={`Files (${files.length})`}
             action={
               <a
@@ -114,41 +89,41 @@ export default function ToolsCatalogCollectionDetail({
               </a>
             }
           >
-            <ToolsCatalogCollectionFiles files={files} />
-          </CollectionSection>
+            <CatalogueFiles files={files} />
+          </CatalogueSection>
 
           {shown.id === "edge-tts" ? (
             <>
-              <CollectionSection label={usageSectionLabel(shown)}>
+              <CatalogueSection label={usageSectionLabel(shown)}>
                 <ToolsCatalogToolUsage collection={shown} />
-              </CollectionSection>
+              </CatalogueSection>
 
-              <CollectionSection label="TEXT TO AUDIO">
+              <CatalogueSection label="TEXT TO AUDIO">
                 <ToolsCatalogEdgeTts />
-              </CollectionSection>
+              </CatalogueSection>
             </>
           ) : shown.id === "vosk" ? (
-            <CollectionSection label="AUDIO TO TEXT">
+            <CatalogueSection label="AUDIO TO TEXT">
               <ToolsCatalogVosk />
-            </CollectionSection>
+            </CatalogueSection>
           ) : shown.id === "download-reel" ? (
             <>
-              <CollectionSection label="How to use via API">
+              <CatalogueSection label="How to use via API">
                 <ToolsCatalogToolUsage collection={shown} />
-              </CollectionSection>
+              </CatalogueSection>
 
-              <CollectionSection label="Download Reel">
+              <CatalogueSection label="Download Reel">
                 <ToolsCatalogDownloadReel />
-              </CollectionSection>
+              </CatalogueSection>
             </>
           ) : shown.id === "job-crawler" ? (
-            <CollectionSection label="Build your command">
+            <CatalogueSection label="Build your command">
               <ToolsCatalogJobCrawler />
-            </CollectionSection>
+            </CatalogueSection>
           ) : INSTALL_USAGE_IDS.includes(shown.id) ? (
-            <CollectionSection label={usageSectionLabel(shown)}>
+            <CatalogueSection label={usageSectionLabel(shown)}>
               <ToolsCatalogToolUsage collection={shown} />
-            </CollectionSection>
+            </CatalogueSection>
           ) : null}
         </div>
 
