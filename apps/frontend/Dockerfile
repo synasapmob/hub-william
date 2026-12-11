@@ -6,6 +6,7 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/frontend/package.json ./apps/frontend/package.json
 RUN pnpm install --frozen-lockfile
 COPY contributors ./contributors
+COPY scripts/served/served-site-files.json ./scripts/served/served-site-files.json
 COPY apps/frontend ./apps/frontend
 ENV VITE_API_BASE_URL=/api
 ENV VITE_BASE_PATH=/

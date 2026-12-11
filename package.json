@@ -15,8 +15,8 @@
     "typecheck": "pnpm --dir apps/frontend typecheck && pnpm --dir apps/dashboard typecheck",
     "test": "pnpm catalogue:test && pnpm --dir apps/frontend test && pnpm --dir apps/dashboard test && cargo test --manifest-path apps/api/Cargo.toml && cargo test --manifest-path apps/telegram/Cargo.toml",
     "build": "pnpm catalogue:check && pnpm --dir apps/frontend build && pnpm --dir apps/dashboard build && cargo build --manifest-path apps/api/Cargo.toml --locked && cargo build --manifest-path apps/telegram/Cargo.toml --locked",
-    "catalogue:generate": "python3 scripts/provider-catalogue.py",
-    "catalogue:check": "python3 scripts/provider-catalogue.py --check",
-    "catalogue:test": "python3 -m unittest discover -s scripts/provider-catalogue -p \"test_*.py\" -v"
+    "catalogue:generate": "python3 scripts/provider-catalogue/provider-catalogue.py",
+    "catalogue:check": "python3 scripts/provider-catalogue/provider-catalogue.py --check",
+    "catalogue:test": "python3 -m unittest discover -s scripts/provider-catalogue -p \"*_test.py\" -v"
   }
 }
