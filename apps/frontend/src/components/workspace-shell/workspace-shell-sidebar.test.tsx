@@ -12,7 +12,7 @@ import WorkspaceShellSidebar from "./workspace-shell-sidebar";
 afterEach(() => vi.restoreAllMocks());
 
 describe("Navigation sections", () => {
-  it("lists Extensions and Tools under Third-party, with Skills disabled, apart from Workspace", () => {
+  it("lists Extensions, Tools and Skills under Third-party, apart from Workspace", () => {
     vi.spyOn(organizationsService, "list").mockResolvedValue([]);
     vi.spyOn(organizationsService, "invitations").mockResolvedValue([]);
 
@@ -38,16 +38,17 @@ describe("Navigation sections", () => {
     for (const name of ["Home", "Agents", "Playground"]) {
       expect(within(workspace).getByRole("link", { name })).toBeVisible();
     }
-    for (const name of ["Extensions", "Tools"]) {
-      expect(within(thirdParty).getByRole("link", { name })).toBeVisible();
+    for (const [name, href] of [
+      ["Extensions", "/extensions"],
+      ["Tools", "/tools"],
+      ["Skills", "/skills"],
+    ]) {
+      expect(within(thirdParty).getByRole("link", { name })).toHaveAttribute(
+        "href",
+        href,
+      );
       expect(within(workspace).queryByRole("link", { name })).toBeNull();
     }
-    expect(
-      within(thirdParty).getByRole("button", { name: "Skills" }),
-    ).toBeDisabled();
-    expect(
-      within(thirdParty).queryByRole("link", { name: "Skills" }),
-    ).toBeNull();
   });
 });
 

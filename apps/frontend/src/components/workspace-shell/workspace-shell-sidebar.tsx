@@ -113,10 +113,6 @@ function NavigationSection({
         {items.map((item) => {
           const Icon = item.icon;
 
-          if (item.disabled) {
-            return <DisabledNavigationItem key={item.href} item={item} />;
-          }
-
           return (
             <NavLink
               key={item.href}

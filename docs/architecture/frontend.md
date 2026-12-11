@@ -6,15 +6,16 @@ The frontend is a React Router SPA in `apps/frontend`. It renders the Hub Willia
 
 Routes are file-based (`flatRoutes()` in `src/routes.ts`). Every page renders inside the `_app` layout.
 
-| Path                                                     | Route module                | Purpose                                                             |
-| -------------------------------------------------------- | --------------------------- | ------------------------------------------------------------------- |
-| `/`                                                      | `_app._index`               | Home, a static white paper about sharing tools and agents           |
-| `/tools`, `/tools/:contributor`                          | `_app.tools.($contributor)` | Tool catalogue, see [Tools](./tools.md)                             |
-| `/agents`                                                | `_app.agents`               | Provider and account explorer, join requests, Workspace key dialog  |
-| `/playground`                                            | `_app.playground`           | Chat and calls, see [Playground](./playground.md)                   |
-| `/organization`                                          | `_app.organization` layout  | Wraps the four pages below, see [Organizations](./organizations.md) |
-| `/organization` (index), `/agents`, `/members`, `/usage` | `_app.organization.*`       | Overview, shared agents, members, usage                             |
-| any other URL                                            | `$.tsx`                     | `<Navigate replace to="/" />`                                       |
+| Path                                                     | Route module                 | Purpose                                                             |
+| -------------------------------------------------------- | ---------------------------- | ------------------------------------------------------------------- |
+| `/`                                                      | `_app._index`                | Home, a static white paper about sharing tools and agents           |
+| `/tools`, `/tools/:contributor`                          | `_app.tools.($contributor)`  | Tool catalogue, see [Tools](./tools.md)                             |
+| `/skills`, `/skills/:contributor`                        | `_app.skills.($contributor)` | Skill catalogue, a tab per category, see [Skills](./skills.md)      |
+| `/agents`                                                | `_app.agents`                | Provider and account explorer, join requests, Workspace key dialog  |
+| `/playground`                                            | `_app.playground`            | Chat and calls, see [Playground](./playground.md)                   |
+| `/organization`                                          | `_app.organization` layout   | Wraps the four pages below, see [Organizations](./organizations.md) |
+| `/organization` (index), `/agents`, `/members`, `/usage` | `_app.organization.*`        | Overview, shared agents, members, usage                             |
+| any other URL                                            | `$.tsx`                      | `<Navigate replace to="/" />`                                       |
 
 For an unknown URL nginx serves `/__spa-fallback.html`, and the `$.tsx` splat route redirects the client to `/`.
 

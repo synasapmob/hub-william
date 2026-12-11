@@ -66,6 +66,7 @@ projects, and `pnpm-workspace.yaml` lists `apps/frontend` and `apps/dashboard`.
 | [Speech](./architecture/speech.md)                         | Browser-local speech pipeline, recordings, Vosk, text to audio.                                                     |
 | [Tools](./architecture/tools.md)                           | Tool catalogue, contribution policy, installers, reel, memory tool.                                                 |
 | [Extensions](./architecture/extensions.md)                 | The Extensions page and the Jobs extension (tables, endpoints, crawler job, Import) and the Auto GPLX Mac app page. |
+| [Skills](./architecture/skills.md)                         | The Skills page, its tab per category folder, how skills are published and installed.                               |
 | [Telegram](./architecture/telegram.md)                     | The shop adapter and its payment settlement.                                                                        |
 | [Partner API](./architecture/partner.md)                   | Keys for callers, what each may do, and the read-only product list for shops.                                       |
 | [Dashboard](./architecture/dashboard.md)                   | The sales dashboard: pages, roles, stock and the API it calls.                                                      |

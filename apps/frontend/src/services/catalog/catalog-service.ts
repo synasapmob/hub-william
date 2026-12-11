@@ -32,7 +32,7 @@ const sources = import.meta.glob(
   },
 ) as Record<string, string>;
 
-function siteAssetUrl(path: string, requestedOrigin?: string) {
+export function siteAssetUrl(path: string, requestedOrigin?: string) {
   const origin =
     requestedOrigin ??
     (typeof window === "undefined"

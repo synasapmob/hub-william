@@ -93,7 +93,7 @@ curl -fsSL \
 ```
 
 `link.sh` runs a script fetched from Hub William. To read it first, download the
-Skills zip from the Tools page and run `link.sh --path=~/Downloads/skills.zip`,
+skills zip from the Skills page and run `link.sh --path=~/Downloads/skills.zip`,
 which fetches nothing. OpenCode, OMP and Memory have their own instructions on
 the Tools page.
 

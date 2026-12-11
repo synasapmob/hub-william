@@ -12,7 +12,6 @@ import {
 } from "lucide-react";
 
 export interface NavigationItem {
-  disabled?: boolean;
   href: string;
   icon: ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
   label: string;
@@ -58,8 +57,6 @@ export const thirdPartyNavigationItems: NavigationItem[] = [
     label: "Tools",
   },
   {
-    // Listed ahead of its page: it stays disabled until /skills exists.
-    disabled: true,
     href: "/skills",
     icon: Sparkles,
     label: "Skills",

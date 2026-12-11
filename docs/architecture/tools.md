@@ -13,7 +13,6 @@ Tools are folders of text files under `contributors/<owner>/tools/<tool-id>/`. T
 | `contributors/synasapmob/tools/download-reel` | `download-reel` | DOWNLOAD REEL | `download-reel.md`; script served as `/download-reel.sh`; API relay and a page in the sheet |
 | `contributors/synasapmob/tools/edge-tts`      | `edge-tts`      | TEXT TO AUDIO | `edge-tts.md`; API endpoint `POST /tts` and a generator in the sheet                        |
 | `contributors/synasapmob/tools/vosk`          | `vosk`          | AUDIO TO TEXT | `vosk.md`; in-browser recorder and transcriber in the sheet                                 |
-| `contributors/synasapmob/tools/skills`        | `skills`        | Skills        | One folder per skill (`SKILL.md` and its references) plus `rules/AGENTS.md`                 |
 | `contributors/synasapmob/tools/link-skills`   | `link-skills`   | Link skills   | `link.sh`, `unlink.sh`                                                                      |
 | `contributors/synasapmob/tools/memory`        | `memory`        | Memory        | `memory.py`                                                                                 |
 
@@ -33,8 +32,8 @@ A tool folder is bundled into the website and published under `/catalog/`, so wh
 - **Which path is a tool file.** `collectionIdForPath` in `catalog-collections.ts` accepts `contributors/<owner>/tools/<id>/<file…>` with at least five path segments. It rejects `default/installer`, `default/mcp` and `synasapmob/installer`. The tool id is the fourth segment.
 - **Owner.** The `default` folder maps to contributor `null` (the shared catalogue). Every other folder name is a contributor and is expected to be a GitHub login.
 - **File title and description.** (`markdownTitle` and `markdownSummary` in `catalog-markdown.ts`, which the Extensions catalogue uses for its cards too.) For Markdown, the title is the first `# ` heading (the file name when there is none) and the description is the first prose paragraph after front matter and the heading, skipping headings, tables, code fences, lists and blocks starting with inline code (`Tool documentation.` when nothing qualifies). For any other file, the leading `#` comment of the script gives the title (first line) and the description (first paragraph), with `Source file.` as the fallback. Sources are never rewritten and Markdown is never rendered to HTML.
-- **Skill folders.** A folder containing `SKILL.md` is listed by that file alone. Its `LICENSE`, `README.md` and `references/` stay in the ZIP and at their published URLs but are not listed.
-- **Presentation.** `COLLECTION_PRESENTATION` maps each of the nine ids in `TOOL_IDS` to a label and summary, and `TOOL_IDS` fixes their order. An unknown id gets a derived label (the id with `-` and `_` turned into spaces, first letter capitalised), the summary `Documents collected around <label in lower case>.`, and sorts after the known ids alphabetically. The same table is keyed by id, so a contributor who reuses an id such as `memory` or `skills` inherits that id's label, summary and sheet.
+- **Skill folders.** A folder containing `SKILL.md` is listed by that file alone. Its `LICENSE`, `README.md` and `references/` stay in the ZIP and at their published URLs but are not listed. The skills themselves are not tools: they have their own page, see [skills](./skills.md).
+- **Presentation.** `COLLECTION_PRESENTATION` maps each of the eight ids in `TOOL_IDS` to a label and summary, and `TOOL_IDS` fixes their order. An unknown id gets a derived label (the id with `-` and `_` turned into spaces, first letter capitalised), the summary `Documents collected around <label in lower case>.`, and sorts after the known ids alphabetically. The same table is keyed by id, so a contributor who reuses an id such as `memory` inherits that id's label, summary and sheet.
 - **Counts.** A card shows the number of listed files. The toolbar counts `.md` files only.
 - **URLs.** Each file's URL is `<origin><BASE_URL>catalog/<repo path>`. The origin is `window.location.origin` in the browser and `https://hub-william.site` when prerendering. A collection's archive is `catalog/collections/<owner|default>/tools/<id>.zip`.
 
@@ -47,13 +46,13 @@ A tool folder is bundled into the website and published under `/catalog/`, so wh
 - Selecting a card sets `?node=<tool-id>` and opens a sheet. The parameter is read only after hydration, so the prerendered page and the first client render agree. `findCollection` lowercases the id.
 - Every sheet has an Introduction (the summary), the file list with a **Download all** link to the ZIP, and a link to the repository. Further sections depend on the tool:
 
-| Tool                              | Extra section                                                |
-| --------------------------------- | ------------------------------------------------------------ |
-| `gateway`, `opencode`, `omp`      | Install commands (and, for `gateway`, the config they write) |
-| `skills`, `link-skills`, `memory` | Install or run command                                       |
-| `download-reel`                   | Usage command and the fetch-and-preview form                 |
-| `edge-tts`                        | Usage command and the live generator                         |
-| `vosk`                            | The in-browser recorder                                      |
+| Tool                         | Extra section                                                |
+| ---------------------------- | ------------------------------------------------------------ |
+| `gateway`, `opencode`, `omp` | Install commands (and, for `gateway`, the config they write) |
+| `link-skills`, `memory`      | Install or run command                                       |
+| `download-reel`              | Usage command and the fetch-and-preview form                 |
+| `edge-tts`                   | Usage command and the live generator                         |
+| `vosk`                       | The in-browser recorder                                      |
 
 - Install commands use the site origin and `VITE_API_BASE_URL` (`apps/frontend/src/utils/utils.gateway-config.ts`).
 - Prerendering covers `/tools` and `/tools/<owner>` for every owner other than `default` that has at least one `.md` tool document (`apps/frontend/react-router.config.ts`).
@@ -145,12 +144,12 @@ OMP specifics: providers are rendered between the lines `  # hub-william: provid
 
 ## Skills and Link skills
 
-`skills` is a folder of agent skills and `rules/AGENTS.md`. The files are published as-is under `/catalog/`, and only the owner can publish scripts or HTML (see the policy above).
+The skills are not a tool: they are listed on the Skills page and described in [skills](./skills.md). `contributors/synasapmob/skills/` holds them, in category folders, and `rules/AGENTS.md`. The files are published as-is under `/catalog/`, and only the owner can publish scripts or HTML (see the policy above).
 
 `link.sh` installs them into `~/.agents` (`AGENTS_HOME` overrides; `HUB_WILLIAM_ORIGIN` overrides the site):
 
-- **Source.** Without `--path` it downloads `catalog/collections/synasapmob/tools/skills.zip` from the site. With `--path=<zip or folder>` it reads a local copy and fetches nothing.
-- **Skills.** Each folder with a `SKILL.md` is copied to `~/.agents/skills/<name>`. A skill that differs from what is already there is moved to `~/.agents/.backups/<timestamp>/<name>` first; an identical one is skipped. The installed names go into the manifest `~/.agents/.hub-william-skills`. It refuses to run when `~/.agents/skills` is a symlink.
+- **Source.** Without `--path` it downloads `catalog/collections/synasapmob/skills.zip` from the site. With `--path=<zip or folder>` it reads a local copy and fetches nothing. The zip of one skill from the Skills page works as well.
+- **Skills.** Each folder with a `SKILL.md`, at the top of the skills folder or one level down in a category folder, is copied flat to `~/.agents/skills/<name>`. A skill that differs from what is already there is moved to `~/.agents/.backups/<timestamp>/<name>` first; an identical one is skipped. The installed names go into the manifest `~/.agents/.hub-william-skills`. It refuses to run when `~/.agents/skills` is a symlink.
 - **Rules.** `rules/AGENTS.md` becomes `~/.agents/AGENTS.md`. A file already at that path is replaced only while its SHA-256 equals the recorded hash in `~/.agents/.hub-william-rules` or a built-in hash of the first shipped copy, and the old file is backed up. A file the user edited, or a symlink, is kept and the new rules are saved as `~/.agents/AGENTS.hub-william.md`.
 - **Links.** Only agents that do not read `~/.agents` themselves are linked, and only when their folder exists and nothing is at the link path: Claude Code (`~/.claude/skills/<name>`, `~/.claude/CLAUDE.md`), Codex (`~/.codex/AGENTS.md`) and agy (`~/.gemini/config/skills/<name>`, `~/.gemini/AGENTS.md`). It prints the `@` line to add to `CLAUDE.md` when that file is not the link.
 
