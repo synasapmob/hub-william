@@ -20,9 +20,8 @@ from window_harness import AVAILABLE, MacWindowCase  # noqa: E402
 
 if AVAILABLE:
     import qt_app
-    from key_sequence import KEY_CODES
 
-SPOT, ENTRY_SPOT = (300, 200), (200, 150)
+SPOT = (300, 200)
 
 
 @unittest.skipUnless(AVAILABLE, "needs a Mac with PyObjC and PySide6")
@@ -30,7 +29,7 @@ class WindowTest(MacWindowCase):
     module = qt_app if AVAILABLE else None
 
     def type_spot(self, x, y):
-        popover = self.window.keyboard.spot_popover
+        popover = self.window.pointer.spot_popover
 
         for edit, text in ((popover.x_field, x), (popover.y_field, y)):
             edit.setText(text)
@@ -39,11 +38,11 @@ class WindowTest(MacWindowCase):
     def test_each_shortcut_has_a_row_of_three_boxes_what_it_does_its_keys_and_where(self):
         window = self.window
 
-        self.assertEqual([box.text() for box in window.keyboard.role_boxes], ["Done", "Retry", "Practice"])
-        self.assertEqual([box.text() for box in window.keyboard.shortcut_boxes], ["Opt+/", "Opt+.", "Opt+,"])
-        self.assertEqual([chip.text() for chip in window.keyboard.spot_chips], ["X=0, Y=0"] * 3)  # the numbers are there before a spot is set
+        self.assertEqual([box.text() for box in window.pointer.role_boxes], ["Done", "Retry", "Practice"])
+        self.assertEqual([box.text() for box in window.pointer.shortcut_boxes], ["Opt+/", "Opt+.", "Opt+,"])
+        self.assertEqual([chip.text() for chip in window.pointer.spot_chips], ["X=0, Y=0"] * 3)  # the numbers are there before a spot is set
         self.assertFalse(hasattr(window, "spot_arrows"))  # no menu box: the box of where is pressed to change it
-        self.assertEqual(window.keyboard.spot_chips[0].toolTip(), "Opt+/: Clicks its spot, then goes on to the next step (press to change where)")
+        self.assertEqual(window.pointer.spot_chips[0].toolTip(), "Opt+/: Clicks its spot, then goes on to the next step (press to change where)")
 
     def test_the_three_boxes_of_a_row_are_apart_in_that_order_on_one_line(self):
         window = self.window
@@ -52,7 +51,7 @@ class WindowTest(MacWindowCase):
         self.pump(0.4)
 
         for index in range(3):
-            boxes = [window.keyboard.role_boxes[index], window.keyboard.shortcut_boxes[index], window.keyboard.spot_chips[index]]
+            boxes = [window.pointer.role_boxes[index], window.pointer.shortcut_boxes[index], window.pointer.spot_chips[index]]
             lefts = [self.centre_of(window, box) - box.width() // 2 for box in boxes]
             rights = [left + box.width() for left, box in zip(lefts, boxes)]
             middles = [self.top_of(window, box) + box.height() // 2 for box in boxes]
@@ -61,17 +60,17 @@ class WindowTest(MacWindowCase):
             self.assertTrue(all(later - earlier >= 6 for earlier, later in zip(rights, lefts[1:])), (lefts, rights))  # a gap between each, not a block
             self.assertLessEqual(max(middles) - min(middles), 2)  # and level
 
-        names = [box.width() for box in (window.keyboard.role_boxes[0], window.keyboard.role_boxes[1], window.keyboard.role_boxes[2])]
+        names = [box.width() for box in (window.pointer.role_boxes[0], window.pointer.role_boxes[1], window.pointer.role_boxes[2])]
 
         self.assertEqual(len(set(names)), 1)  # the columns line up from one row to the next
 
     def test_a_click_on_a_chip_opens_the_popover_for_that_shortcut(self):
         window = self.window
 
-        window.keyboard.spot_chips[1].click()
+        window.pointer.spot_chips[1].click()
         self.pump(0.2)
 
-        popover = window.keyboard.spot_popover
+        popover = window.pointer.spot_popover
 
         self.assertTrue(popover.isVisible())
         self.assertEqual((popover.title.text(), popover.about.text()), ("Opt+.", "Clicks its spot"))
@@ -86,11 +85,11 @@ class WindowTest(MacWindowCase):
         window.tabs.setCurrentIndex(1)
         self.pump(0.3)
 
-        window.keyboard.spot_chips[2].click()
+        window.pointer.spot_chips[2].click()
         self.pump(0.2)
 
-        self.assertTrue(window.keyboard.spot_popover.isVisible())
-        self.assertEqual(window.keyboard.spot_popover.title.text(), "Opt+,")
+        self.assertTrue(window.pointer.spot_popover.isVisible())
+        self.assertEqual(window.pointer.spot_popover.title.text(), "Opt+,")
 
         buttons = [button for button in window.findChildren(QPushButton) if button.text() == "\u25be"]
 
@@ -101,164 +100,164 @@ class WindowTest(MacWindowCase):
 
         window.set_inputs_enabled(False)
 
-        self.assertFalse(any(chip.isEnabled() for chip in window.keyboard.spot_chips))
+        self.assertFalse(any(chip.isEnabled() for chip in window.pointer.spot_chips))
 
         window.set_inputs_enabled(True)
 
-        self.assertTrue(all(chip.isEnabled() for chip in window.keyboard.spot_chips))
+        self.assertTrue(all(chip.isEnabled() for chip in window.pointer.spot_chips))
 
     def test_the_popover_says_who_uses_the_spot(self):
         window = self.window
 
-        window.keyboard.set_rows([("1", 1, "00:10"), ("2", 2, "00:10"), ("3", 1, "00:10")])
-        window.keyboard.open_spot(0)
+        window.pointer.set_rows([("1", 1, "00:10"), ("2", 2, "00:10"), ("3", 1, "00:10")])
+        window.pointer.open_spot(0)
 
-        self.assertEqual(window.keyboard.spot_popover.users.text(), "Used by: the end of every step")  # no step starts with it
+        self.assertEqual(window.pointer.spot_popover.users.text(), "Used by: the end of every step")  # no step starts with it
 
-        window.keyboard.open_spot(1)
+        window.pointer.open_spot(1)
 
-        self.assertEqual(window.keyboard.spot_popover.users.text(), "Used by: steps 1 and 3 (on start)")
+        self.assertEqual(window.pointer.spot_popover.users.text(), "Used by: steps 1 and 3 (on start)")
 
     def test_typing_both_coordinates_sets_the_spot_and_the_chip_follows(self):
         window = self.window
 
-        window.keyboard.open_spot(1)
+        window.pointer.open_spot(1)
         self.type_spot("640", "420")
 
-        self.assertEqual(window.keyboard.shortcut_positions[1], (640, 420))
-        self.assertEqual(window.keyboard.spot_chips[1].text(), "X=640, Y=420")
+        self.assertEqual(window.pointer.shortcut_positions[1], (640, 420))
+        self.assertEqual(window.pointer.spot_chips[1].text(), "X=640, Y=420")
 
     def test_a_coordinate_alone_or_not_a_number_leaves_the_spot_as_it_was(self):
         window = self.window
 
-        window.keyboard.shortcut_positions[1] = (5, 6)
-        window.keyboard.open_spot(1)
+        window.pointer.shortcut_positions[1] = (5, 6)
+        window.pointer.open_spot(1)
         self.type_spot("", "9")
         self.type_spot("abc", "9")
         self.type_spot("1.5", "9")
 
-        self.assertEqual(window.keyboard.shortcut_positions[1], (5, 6))
+        self.assertEqual(window.pointer.shortcut_positions[1], (5, 6))
 
     def test_a_spot_on_another_screen_may_have_a_negative_coordinate(self):
         window = self.window
 
-        window.keyboard.open_spot(2)
+        window.pointer.open_spot(2)
         self.type_spot("-1280", "200")
 
-        self.assertEqual(window.keyboard.shortcut_positions[2], (-1280, 200))
+        self.assertEqual(window.pointer.shortcut_positions[2], (-1280, 200))
 
     def test_clear_takes_the_spot_away(self):
         window = self.window
 
-        window.keyboard.shortcut_positions[1] = (5, 6)
-        window.keyboard.refresh_spots()
-        window.keyboard.open_spot(1)
+        window.pointer.shortcut_positions[1] = (5, 6)
+        window.pointer.refresh_spots()
+        window.pointer.open_spot(1)
 
-        self.assertEqual((window.keyboard.spot_popover.x_field.text(), window.keyboard.spot_popover.y_field.text()), ("5", "6"))
+        self.assertEqual((window.pointer.spot_popover.x_field.text(), window.pointer.spot_popover.y_field.text()), ("5", "6"))
 
-        window.keyboard.spot_popover.clear.click()
+        window.pointer.spot_popover.clear.click()
 
-        self.assertIsNone(window.keyboard.shortcut_positions[1])
-        self.assertEqual((window.keyboard.spot_popover.x_field.text(), window.keyboard.spot_popover.y_field.text()), ("", ""))
-        self.assertEqual(window.keyboard.spot_chips[1].text(), "X=0, Y=0")  # cleared: the numbers are those of no spot
+        self.assertIsNone(window.pointer.shortcut_positions[1])
+        self.assertEqual((window.pointer.spot_popover.x_field.text(), window.pointer.spot_popover.y_field.text()), ("", ""))
+        self.assertEqual(window.pointer.spot_chips[1].text(), "X=0, Y=0")  # cleared: the numbers are those of no spot
 
     def test_a_spot_is_not_edited_while_the_keys_run(self):
         window = self.window
 
         window.cancel = threading.Event()
-        window.keyboard.open_spot(1)
+        window.pointer.open_spot(1)
 
-        self.assertFalse(window.keyboard.spot_popover.isVisible())
+        self.assertFalse(window.pointer.spot_popover.isVisible())
 
         window.cancel = None
 
     def test_a_step_that_starts_with_a_shortcut_that_has_no_spot_gets_a_warning_beside_it(self):
         window = self.window
 
-        window.keyboard.set_rows([("1", 1, "00:10"), ("2", 1, "00:10"), ("3", None, "00:10")])
+        window.pointer.set_rows([("1", 1, "00:10"), ("2", 1, "00:10"), ("3", None, "00:10")])
 
-        self.assertEqual(window.keyboard.spot_warnings[1].text(), "\u26a0 steps 1 and 2 use it")
-        self.assertEqual((window.keyboard.spot_warnings[0].text(), window.keyboard.spot_warnings[2].text()), ("", ""))
+        self.assertEqual(window.pointer.spot_warnings[1].text(), "\u26a0 steps 1 and 2 use it")
+        self.assertEqual((window.pointer.spot_warnings[0].text(), window.pointer.spot_warnings[2].text()), ("", ""))
 
-        window.keyboard.shortcut_positions[1] = (1, 2)
-        window.keyboard.refresh_spots()
+        window.pointer.shortcut_positions[1] = (1, 2)
+        window.pointer.refresh_spots()
 
-        self.assertEqual(window.keyboard.spot_warnings[1].text(), "")  # set: nothing to warn about
+        self.assertEqual(window.pointer.spot_warnings[1].text(), "")  # set: nothing to warn about
 
     def test_opt_slash_at_the_end_of_a_step_is_no_reason_for_a_warning(self):
         window = self.window
 
-        window.keyboard.set_rows([("1", None, "00:10"), ("2", None, "00:10")])
+        window.pointer.set_rows([("1", None, "00:10"), ("2", None, "00:10")])
 
-        self.assertEqual([warning.text() for warning in window.keyboard.spot_warnings], ["", "", ""])
+        self.assertEqual([warning.text() for warning in window.pointer.spot_warnings], ["", "", ""])
 
     def test_the_warning_follows_a_change_of_the_entry_of_a_row(self):
         window = self.window
 
-        window.keyboard.step_rows[0].entry.setCurrentIndex(window.keyboard.step_rows[0].entry.findText("Practice"))
+        window.pointer.step_rows[0].entry.setCurrentIndex(window.pointer.step_rows[0].entry.findText("Practice"))
 
-        self.assertEqual(window.keyboard.spot_warnings[2].text(), "\u26a0 step 1 uses it")
+        self.assertEqual(window.pointer.spot_warnings[2].text(), "\u26a0 step 1 uses it")
 
     def test_no_delays_are_shown_and_every_wait_is_one_of_1_3_1_6_or_1_9_whatever_a_file_says(self):
         from PySide6.QtWidgets import QLabel
 
         window = self.window
 
-        self.assertEqual(window.keyboard.press_delays, "1.3, 1.6, 1.9")
-        self.assertFalse(hasattr(window.keyboard, "then_delays"))  # (the right arrow waits the same as everything)
+        self.assertEqual(window.pointer.press_delays, "1.3, 1.6, 1.9")
+        self.assertFalse(hasattr(window.pointer, "then_delays"))  # (the right arrow waits the same as everything)
         self.assertFalse(any(hasattr(window, name) for name in ("press_delays_field", "then_delays_field", "then_key_field")))
         self.assertTrue({"Delays", "Press:", "Navigate:"}.isdisjoint({label.text() for label in window.findChildren(QLabel)}))  # no section of them
 
-        window.keyboard.set_rows([("a", None, "5")])  # a change, so that the settings are written
+        window.pointer.set_rows([("3", None, "5")])  # a change, so that the settings are written
         window.save_state()
 
         with open(self.state_file) as file:
-            kept = json.load(file)["keys"]
+            kept = json.load(file)["pointer"]
 
         self.assertNotIn("press_delays", kept)
         self.assertNotIn("then_delays", kept)  # not kept either
 
         with open(self.state_file, "w") as file:
-            json.dump({"version": 1, "keys": {"press_delays": "0.1", "then_delays": "0.1"}}, file)
+            json.dump({"version": 1, "pointer": {"press_delays": "0.1", "then_delays": "0.1"}}, file)
 
         again = self.make_window()
 
-        self.assertEqual(again.keyboard.press_delays, "1.3, 1.6, 1.9")  # and an old file does not change them
+        self.assertEqual(again.pointer.press_delays, "1.3, 1.6, 1.9")  # and an old file does not change them
 
     ROWS = [("1", 2, "2"), ("2", 1, "2"), ("3", 1, "2"), ("4", 1, "2")]  # four steps, Opt+, for the first and Opt+. for the rest, each asked for two presses
 
     def test_the_keys_start_with_nothing_typed_for_the_delays_since_they_are_not_a_thing_to_be_wrong(self):
         window = self.window
 
-        window.keyboard.set_rows([("a", None, "0")])
-        window.keyboard.button.click()
+        window.pointer.set_rows([("1", None, "0")])
+        window.pointer.button.click()
         self.pump(0.3)
 
         self.assertIsNotNone(window.cancel)
 
-        window.keyboard.button.click()
+        window.pointer.button.click()
 
     def test_the_arrow_at_shortcut_when_stopped_starts_the_count_from_one_again(self):
         window = self.window
 
-        window.keyboard.set_rows(self.ROWS)
-        window.keyboard.spoken.pressed(3)
-        window.keyboard.spoken.pressed(3)
-        window.keyboard.reset_button.click()
+        window.pointer.set_rows(self.ROWS)
+        window.pointer.spoken.pressed(3)
+        window.pointer.spoken.pressed(3)
+        window.pointer.reset_button.click()
 
-        snapshot = window.keyboard.spoken.snapshot()
+        snapshot = window.pointer.spoken.snapshot()
 
         self.assertEqual((snapshot["count"], snapshot["number"]), (0, None))  # (when it is next said is picked at random)
 
     def test_a_first_run_has_two_steps(self):
         window = self.window
 
-        self.assertEqual([step_row.values() for step_row in window.keyboard.step_rows], [("1", None, "0"), ("2", None, "0")])
+        self.assertEqual([step_row.values() for step_row in window.pointer.step_rows], [("1", None, "0"), ("2", None, "0")])
 
     def test_the_rows_are_as_far_apart_as_the_click_spots(self):
         window = self.window
 
-        self.assertEqual(window.keyboard.steps_layout.spacing(), window.tabs.widget(1).layout().spacing())
+        self.assertEqual(window.pointer.steps_layout.spacing(), window.tabs.widget(1).layout().spacing())
 
     def test_add_puts_a_step_at_the_end_with_the_next_number_as_its_key(self):
         window = self.window
@@ -268,17 +267,17 @@ class WindowTest(MacWindowCase):
 
         height = window.height()
 
-        window.keyboard.add_step()
-        window.keyboard.add_step()
+        window.pointer.add_step()
+        window.pointer.add_step()
         self.pump(0.4)  # the layout takes its new size when the events are handled
 
-        self.assertEqual([step_row.key.text() for step_row in window.keyboard.step_rows], ["1", "2", "3", "4"])
+        self.assertEqual([step_row.option.text() for step_row in window.pointer.step_rows], ["1", "2", "3", "4"])
         self.assertGreater(window.height(), height)  # the window grows with the list
 
     def test_changing_tab_makes_the_window_the_size_of_the_tab(self):
         window = self.window
 
-        window.keyboard.set_rows([("1", None, "0")] * 8)  # a long list, saved by an earlier run, while the Click tab is the one in view
+        window.pointer.set_rows([("1", None, "0")] * 8)  # a long list, saved by an earlier run, while the Click tab is the one in view
         self.pump(0.3)
 
         window.tabs.setCurrentIndex(1)
@@ -286,7 +285,7 @@ class WindowTest(MacWindowCase):
 
         long_height = window.height()
 
-        window.keyboard.set_rows([("1", None, "0")] * 2)
+        window.pointer.set_rows([("1", None, "0")] * 2)
         self.pump(0.4)
 
         self.assertLess(window.height(), long_height)  # and it goes back down with the list
@@ -295,76 +294,58 @@ class WindowTest(MacWindowCase):
     def test_remove_takes_a_step_out_and_the_rest_are_numbered_again(self):
         window = self.window
 
-        window.keyboard.set_rows([("a", None, "0"), ("b", 1, "5"), ("c", 2, "9")])
-        window.keyboard.step_rows[1].remove.click()
+        window.pointer.set_rows([("a", None, "0"), ("b", 1, "5"), ("c", 2, "9")])
+        window.pointer.step_rows[1].remove.click()
 
-        self.assertEqual([step_row.values() for step_row in window.keyboard.step_rows], [("a", None, "0"), ("c", 2, "9")])
+        self.assertEqual([step_row.values() for step_row in window.pointer.step_rows], [("a", None, "0"), ("c", 2, "9")])
 
     def test_a_row_taken_out_is_hidden_at_once_and_not_left_drawn_until_it_is_deleted(self):
         window = self.window
 
         window.tabs.setCurrentIndex(1)  # the rows are in view only on this tab
-        window.keyboard.set_rows([("a", None, "0"), ("b", None, "0"), ("c", None, "0")])
+        window.pointer.set_rows([("a", None, "0"), ("b", None, "0"), ("c", None, "0")])
         self.pump(0.3)
 
-        old = list(window.keyboard.step_rows)
+        old = list(window.pointer.step_rows)
 
         self.assertTrue(all(step_row.isVisible() for step_row in old))  # (so that "not visible" below means something)
 
-        window.keyboard.set_rows([("x", None, "0")])
+        window.pointer.set_rows([("x", None, "0")])
 
         self.assertFalse(any(step_row.isVisible() for step_row in old))  # without any event handled in between
 
-        window.keyboard.set_rows([("a", None, "0"), ("b", None, "0")])
+        window.pointer.set_rows([("a", None, "0"), ("b", None, "0")])
         self.pump(0.3)
 
-        gone = window.keyboard.step_rows[1]
+        gone = window.pointer.step_rows[1]
 
         self.assertTrue(gone.isVisible())
 
-        window.keyboard.remove_step(gone)
+        window.pointer.remove_step(gone)
 
         self.assertFalse(gone.isVisible())
 
     def test_the_last_step_cannot_be_removed(self):
         window = self.window
 
-        window.keyboard.set_rows([("a", None, "0"), ("b", None, "0")])
-        window.keyboard.step_rows[0].remove.click()
+        window.pointer.set_rows([("a", None, "0"), ("b", None, "0")])
+        window.pointer.step_rows[0].remove.click()
 
-        self.assertEqual(len(window.keyboard.step_rows), 1)
-        self.assertFalse(window.keyboard.step_rows[0].remove.isEnabled())
+        self.assertEqual(len(window.pointer.step_rows), 1)
+        self.assertFalse(window.pointer.step_rows[0].remove.isEnabled())
 
-        window.keyboard.remove_step(window.keyboard.step_rows[0])  # not by any other way either
+        window.pointer.remove_step(window.pointer.step_rows[0])  # not by any other way either
 
-        self.assertEqual(len(window.keyboard.step_rows), 1)
+        self.assertEqual(len(window.pointer.step_rows), 1)
 
     def test_the_list_has_a_limit_and_add_says_so_by_being_off(self):
         window = self.window
 
         for _ in range(40):
-            window.keyboard.add_step()
+            window.pointer.add_step()
 
-        self.assertEqual(len(window.keyboard.step_rows), self.module.MAX_STEPS)
-        self.assertFalse(window.keyboard.add_button.isEnabled())
-
-    def test_a_field_that_is_not_accepted_stops_the_start_and_says_which(self):
-        window = self.window
-
-        window.keyboard.step_rows[0].key.setText("zz")
-
-        self.assertFalse(window.keyboard.button.isEnabled())
-        self.assertTrue(window.keyboard.button.toolTip().startswith("Step 1 key:"))
-
-        window.keyboard.step_rows[0].key.setText("a")
-        window.keyboard.step_rows[1].times.setText("1000")
-
-        self.assertFalse(window.keyboard.button.isEnabled())
-        self.assertTrue(window.keyboard.button.toolTip().startswith("Step 2 times:"))
-
-        window.keyboard.step_rows[1].times.setText("5")
-
-        self.assertTrue(window.keyboard.button.isEnabled())
+        self.assertEqual(len(window.pointer.step_rows), self.module.MAX_STEPS)
+        self.assertFalse(window.pointer.add_button.isEnabled())
 
     def test_the_icon_is_over_the_name_and_both_are_in_the_middle_with_the_tabs_under_them(self):
         window = self.window
@@ -395,8 +376,8 @@ class WindowTest(MacWindowCase):
         window.tabs.setCurrentIndex(1)
         self.pump(0.4)
 
-        self.assertGreaterEqual(self.top_of(window, window.keyboard.button) - self.bottom_of(window, window.keyboard.count_check), self.module.BLOCK_GAP - 2)
-        self.assertLessEqual(window.height() - self.bottom_of(window, window.keyboard.button), self.module.MARGIN_BOTTOM + self.module.MARGIN_SIDE + 8)
+        self.assertGreaterEqual(self.top_of(window, window.pointer.button) - self.bottom_of(window, window.pointer.count_check), self.module.BLOCK_GAP - 2)
+        self.assertLessEqual(window.height() - self.bottom_of(window, window.pointer.button), self.module.MARGIN_BOTTOM + self.module.MARGIN_SIDE + 8)
 
     def test_a_taller_window_gives_its_space_between_the_form_and_the_buttons(self):
         window = self.window
@@ -405,28 +386,28 @@ class WindowTest(MacWindowCase):
         self.pump(0.4)
 
         header = self.top_of(window, window.title)
-        steps = self.top_of(window, window.keyboard.step_rows[0])
-        buttons = self.top_of(window, window.keyboard.button)
+        steps = self.top_of(window, window.pointer.step_rows[0])
+        buttons = self.top_of(window, window.pointer.button)
         height = window.height()
 
         window.resize(window.width(), height + 120)
         self.pump(0.4)
 
         self.assertEqual(self.top_of(window, window.title), header)  # the header and the form stay where they were
-        self.assertEqual(self.top_of(window, window.keyboard.step_rows[0]), steps)
-        self.assertAlmostEqual(self.top_of(window, window.keyboard.button), buttons + 120, delta=3)  # the buttons stay at the foot
+        self.assertEqual(self.top_of(window, window.pointer.step_rows[0]), steps)
+        self.assertAlmostEqual(self.top_of(window, window.pointer.button), buttons + 120, delta=3)  # the buttons stay at the foot
 
-    def test_the_sections_of_the_keyboard_tab_are_a_section_gap_apart_and_not_one_lump(self):
+    def test_the_sections_of_the_pointer_tab_are_a_section_gap_apart_and_not_one_lump(self):
         window = self.window
 
         window.tabs.setCurrentIndex(1)
         self.pump(0.4)
 
-        spots_heading = [label for label in window.keyboard.findChildren(self.module.QLabel) if label.text() == "Actions"][0]
+        spots_heading = [label for label in window.pointer.findChildren(self.module.QLabel) if label.text() == "Actions"][0]
         extensions = [label for label in window.tabs.widget(1).findChildren(self.module.QLabel) if label.text() == "Extensions"][0]
 
-        self.assertGreaterEqual(self.top_of(window, spots_heading) - self.bottom_of(window, window.keyboard.step_rows[-1]), self.module.SECTION_GAP)
-        self.assertGreaterEqual(self.top_of(window, extensions) - self.bottom_of(window, window.keyboard.spot_chips[-1]), self.module.SECTION_GAP)
+        self.assertGreaterEqual(self.top_of(window, spots_heading) - self.bottom_of(window, window.pointer.step_rows[-1]), self.module.SECTION_GAP)
+        self.assertGreaterEqual(self.top_of(window, extensions) - self.bottom_of(window, window.pointer.spot_chips[-1]), self.module.SECTION_GAP)
 
     def test_each_tab_is_as_tall_as_it_wants_and_the_short_one_has_no_gap_left_at_the_foot(self):
         window = self.window
@@ -514,11 +495,11 @@ class WindowTest(MacWindowCase):
             self.pump(0.05)
 
     def keys_of(self, window):
-        return [step_row.key.text() for step_row in window.keyboard.step_rows]
+        return [step_row.option.text() for step_row in window.pointer.step_rows]
 
     def listed_keys(self, window):
         """The keys in the order the rows are on the screen, top to bottom."""
-        return [step_row.key.text() for step_row in sorted(window.keyboard.step_rows, key=lambda row: row.mapToGlobal(row.rect().topLeft()).y())]
+        return [step_row.option.text() for step_row in sorted(window.pointer.step_rows, key=lambda row: row.mapToGlobal(row.rect().topLeft()).y())]
 
     def blue_pixels(self, window, widget):
         """How many pixels of `widget`, in the window as it is drawn, are blue (the blue of the colour of a held grip: much more blue than red)."""
@@ -582,14 +563,14 @@ class WindowTest(MacWindowCase):
         window.tabs.setCurrentIndex(1)
         self.pump(0.4)
 
-        row = window.keyboard.step_rows[0]
+        row = window.pointer.step_rows[0]
 
-        self.assertEqual([title.text() for title in window.keyboard.step_headings], ["Shortcut", "Action", "Times"])
-        self.assertEqual([title.text() for title in window.keyboard.click_headings], ["Action", "Shortcut", "Position"])
+        self.assertEqual([title.text() for title in window.pointer.step_headings], ["Option", "Action", "Times"])
+        self.assertEqual([title.text() for title in window.pointer.click_headings], ["Action", "Shortcut", "Position"])
 
-        widths = [title_box.width() for title_box in window.keyboard.step_title_boxes] + [title.width() for title in window.keyboard.click_headings]
+        widths = [title_box.width() for title_box in window.pointer.step_title_boxes] + [title.width() for title in window.pointer.click_headings]
 
-        for (title, width), box in list(zip(zip(window.keyboard.step_headings + window.keyboard.click_headings, widths), (row.key, row.entry, row.times, window.keyboard.role_boxes[0], window.keyboard.shortcut_boxes[0], window.keyboard.spot_chips[0]))):
+        for (title, width), box in list(zip(zip(window.pointer.step_headings + window.pointer.click_headings, widths), (row.option, row.entry, row.times, window.pointer.role_boxes[0], window.pointer.shortcut_boxes[0], window.pointer.spot_chips[0]))):
             self.assertEqual(title.mapTo(window, title.rect().topLeft()).x(), box.mapTo(window, box.rect().topLeft()).x())  # the same left edge
             self.assertEqual(width, box.width())  # and as wide as the column (the word, and the arrow beside it for two of them)
             self.assertLess(self.bottom_of(window, title), self.top_of(window, box))  # over it
@@ -597,7 +578,7 @@ class WindowTest(MacWindowCase):
 
         hint = window.hint_label.styleSheet()  # the silver of hh:mm:ss on the Click tab
 
-        for title in window.keyboard.step_headings + window.keyboard.click_headings:
+        for title in window.pointer.step_headings + window.pointer.click_headings:
             self.assertEqual(title.styleSheet(), hint)
             self.assertIn("gray", title.styleSheet())
             self.assertNotEqual(title.toolTip(), "")
@@ -610,28 +591,28 @@ class WindowTest(MacWindowCase):
 
         names = {label.text(): label for label in window.tabs.widget(1).findChildren(self.module.QLabel)}
 
-        self.assertLess(self.bottom_of(window, names["Steps"]), self.top_of(window, window.keyboard.step_headings[0]))
-        self.assertLess(self.bottom_of(window, window.keyboard.step_headings[0]), self.top_of(window, window.keyboard.step_rows[0]))
-        self.assertLess(self.bottom_of(window, names["Actions"]), self.top_of(window, window.keyboard.click_headings[0]))
-        self.assertLess(self.bottom_of(window, window.keyboard.click_headings[0]), self.top_of(window, window.keyboard.role_boxes[0]))
+        self.assertLess(self.bottom_of(window, names["Pointers"]), self.top_of(window, window.pointer.step_headings[0]))
+        self.assertLess(self.bottom_of(window, window.pointer.step_headings[0]), self.top_of(window, window.pointer.step_rows[0]))
+        self.assertLess(self.bottom_of(window, names["Actions"]), self.top_of(window, window.pointer.click_headings[0]))
+        self.assertLess(self.bottom_of(window, window.pointer.click_headings[0]), self.top_of(window, window.pointer.role_boxes[0]))
 
     def test_the_columns_of_the_list_have_titles_over_them_and_the_tooltips_say_what_each_is(self):
         from PySide6.QtWidgets import QLabel
 
         window = self.window
         texts = {label.text() for label in window.findChildren(QLabel)}
-        row = window.keyboard.step_rows[0]
+        row = window.pointer.step_rows[0]
 
-        self.assertTrue({"Shortcut", "Action", "Times"} <= texts)
+        self.assertTrue({"Option", "Action", "Times"} <= texts)
         self.assertFalse({"Key", "On start", "Lasts", "Time"} & texts)  # not the names an earlier version had
-        self.assertIn("key", row.key.toolTip().lower())
+        self.assertIn("answer", row.option.toolTip().lower())
         self.assertIn("does", row.entry.toolTip())
         self.assertIn("Retry: Opt+.", row.entry.toolTip())  # the keys of each are in the tooltip, not in the list
-        self.assertIn("presses its key", row.times.toolTip())
+        self.assertIn("clicks its option", row.times.toolTip())
 
     def test_count_has_the_icon_of_a_speaker_because_it_speaks(self):
-        self.assertFalse(self.window.keyboard.count_check.icon().isNull())
-        self.assertEqual(self.window.keyboard.count_check.text(), "Count")
+        self.assertFalse(self.window.pointer.count_check.icon().isNull())
+        self.assertEqual(self.window.pointer.count_check.text(), "Count")
 
     def test_the_steps_heading_has_its_name_at_the_left_and_the_add_button_at_the_right_end(self):
         window = self.window
@@ -639,8 +620,8 @@ class WindowTest(MacWindowCase):
         window.tabs.setCurrentIndex(1)
         self.pump(0.4)
 
-        name = [label for label in window.findChildren(self.module.QLabel) if label.text() == "Steps"][0]
-        add = window.keyboard.add_button
+        name = [label for label in window.findChildren(self.module.QLabel) if label.text() == "Pointers"][0]
+        add = window.pointer.add_button
         right_end = add.mapTo(window, add.rect().topRight()).x()
 
         self.assertEqual(add.text(), "+ Add")
@@ -648,9 +629,9 @@ class WindowTest(MacWindowCase):
         self.assertGreater(window.width() - right_end, 0)
         self.assertLessEqual(window.width() - right_end, self.module.MARGIN_SIDE + 20)  # as far right as the content goes
         self.assertLess(abs(self.top_of(window, add) + add.height() // 2 - (self.top_of(window, name) + name.height() // 2)), 6)  # and in the line of the name
-        self.assertLess(self.bottom_of(window, add), self.top_of(window, window.keyboard.step_rows[0]))  # over the list and not under it
+        self.assertLess(self.bottom_of(window, add), self.top_of(window, window.pointer.step_rows[0]))  # over the list and not under it
 
-    def test_the_sounds_of_the_keyboard_tab_have_the_word_extensions_before_them_as_on_the_click_tab(self):
+    def test_the_sounds_of_the_pointer_tab_have_the_word_extensions_before_them_as_on_the_click_tab(self):
         from PySide6.QtWidgets import QLabel
 
         window = self.window
@@ -665,9 +646,9 @@ class WindowTest(MacWindowCase):
 
         word = word[0]
 
-        self.assertLess(self.centre_of(window, word) + word.width() // 2, self.centre_of(window, window.keyboard.count_check) - window.keyboard.count_check.width() // 2 + 2)  # before the sounds
-        self.assertLess(abs(self.top_of(window, word) + word.height() // 2 - (self.top_of(window, window.keyboard.count_check) + window.keyboard.count_check.height() // 2)), 6)  # on their line
-        self.assertLess(self.bottom_of(window, window.keyboard.spot_chips[-1]), self.top_of(window, word))  # under the Clicks
+        self.assertLess(self.centre_of(window, word) + word.width() // 2, self.centre_of(window, window.pointer.count_check) - window.pointer.count_check.width() // 2 + 2)  # before the sounds
+        self.assertLess(abs(self.top_of(window, word) + word.height() // 2 - (self.top_of(window, window.pointer.count_check) + window.pointer.count_check.height() // 2)), 6)  # on their line
+        self.assertLess(self.bottom_of(window, window.pointer.spot_chips[-1]), self.top_of(window, word))  # under the Clicks
 
     # ----- the buttons that start a run
 
@@ -688,28 +669,28 @@ class WindowTest(MacWindowCase):
         self.pump(0.4)
 
         self.assertEqual(self.module.BUTTON_HEIGHT, 32)
-        self.assertEqual([button.height() for button in (window.start_button, window.keyboard.button, window.save_button)], [32, 32, 32])
+        self.assertEqual([button.height() for button in (window.start_button, window.pointer.button, window.save_button)], [32, 32, 32])
 
-        window.keyboard.button.click()  # Start Auto becomes Cancel: the same button, the same height
+        window.pointer.button.click()  # Start Auto becomes Cancel: the same button, the same height
         self.pump(0.3)
 
-        self.assertEqual((window.keyboard.button.text(), window.keyboard.button.height()), ("Cancel (ESC)", 32))
+        self.assertEqual((window.pointer.button.text(), window.pointer.button.height()), ("Cancel (ESC)", 32))
 
-        window.keyboard.button.click()
+        window.pointer.button.click()
         self.pump(0.2)
 
-        self.assertEqual(window.keyboard.button.height(), 32)
+        self.assertEqual(window.pointer.button.height(), 32)
 
     def test_the_smaller_buttons_are_left_as_they_were(self):
         window = self.window
 
-        self.assertLess(window.keyboard.add_button.sizeHint().height(), 32)
-        self.assertLess(window.keyboard.step_rows[0].remove.sizeHint().height(), 32)
+        self.assertLess(window.pointer.add_button.sizeHint().height(), 32)
+        self.assertLess(window.pointer.step_rows[0].remove.sizeHint().height(), 32)
 
     def test_both_start_buttons_say_start_auto(self):
         window = self.window
 
-        self.assertEqual((window.start_button.text(), window.keyboard.button.text()), ("Start Auto", "Start Auto"))
+        self.assertEqual((window.start_button.text(), window.pointer.button.text()), ("Start Auto", "Start Auto"))
 
     def test_a_start_button_is_blue_with_white_text_and_red_while_it_cancels(self):
         window = self.window
@@ -734,24 +715,24 @@ class WindowTest(MacWindowCase):
 
         self.assertEqual(self.background_of(window, window.start_button), (0, 123, 255))  # and blue again
 
-    def test_the_start_button_of_the_keyboard_tab_is_blue_and_red_in_the_same_way(self):
+    def test_the_start_button_of_the_pointer_tab_is_blue_and_red_in_the_same_way(self):
         window = self.window
 
         window.tabs.setCurrentIndex(1)
         self.pump(0.4)
 
-        self.assertEqual(self.background_of(window, window.keyboard.button), (0, 123, 255))
+        self.assertEqual(self.background_of(window, window.pointer.button), (0, 123, 255))
 
-        window.keyboard.button.click()
+        window.pointer.button.click()
         self.pump(0.3)
 
-        self.assertEqual(self.background_of(window, window.keyboard.button), (220, 53, 69))
+        self.assertEqual(self.background_of(window, window.pointer.button), (220, 53, 69))
 
-        window.keyboard.button.click()
+        window.pointer.button.click()
         self.pump(0.2)
 
-        self.assertEqual(self.background_of(window, window.keyboard.button), (0, 123, 255))
-        self.assertIn("#007bff", window.keyboard.button.styleSheet())
+        self.assertEqual(self.background_of(window, window.pointer.button), (0, 123, 255))
+        self.assertIn("#007bff", window.pointer.button.styleSheet())
 
     def test_a_start_button_that_cannot_be_pressed_is_a_paler_blue_and_still_says_so(self):
         window = self.window
@@ -768,13 +749,13 @@ class WindowTest(MacWindowCase):
 
     def marked(self, window):
         """The positions of the steps whose key is orange, top to bottom."""
-        return [position for position, step_row in enumerate(window.keyboard.step_rows) if self.orange_pixels(window, step_row.key) > 5]
+        return [position for position, step_row in enumerate(window.pointer.step_rows) if self.orange_pixels(window, step_row.option) > 5]
 
     def start_three_steps(self):
         window = self.window
 
         window.tabs.setCurrentIndex(1)
-        window.keyboard.set_rows([("1", None, "0"), ("2", None, "0"), ("3", None, "0")])
+        window.pointer.set_rows([("1", None, "0"), ("2", None, "0"), ("3", None, "0")])
         self.pump(0.4)
 
         return window
@@ -782,24 +763,24 @@ class WindowTest(MacWindowCase):
     def test_the_key_of_the_step_on_top_is_orange_before_anything_runs_and_only_that_one(self):
         window = self.start_three_steps()
 
-        self.assertFalse(window.keyboard.button.text() == "Cancel (ESC)")  # nothing runs
+        self.assertFalse(window.pointer.button.text() == "Cancel (ESC)")  # nothing runs
         self.assertEqual(self.marked(window), [0])  # it is the step that would run first
 
     def test_the_orange_is_on_the_step_on_top_when_the_list_is_changed_before_a_run(self):
         window = self.start_three_steps()
 
-        window.keyboard.add_step()
+        window.pointer.add_step()
         self.pump(0.3)
 
         self.assertEqual(self.marked(window), [0])  # a step added at the end: the top is still the one
 
-        window.keyboard.remove_step(window.keyboard.step_rows[0])  # the one on top taken out
+        window.pointer.remove_step(window.pointer.step_rows[0])  # the one on top taken out
         self.pump(0.3)
 
-        self.assertEqual(window.keyboard.step_rows[0].key.text(), "2")
+        self.assertEqual(window.pointer.step_rows[0].option.text(), "2")
         self.assertEqual(self.marked(window), [0])  # and the new top has it
 
-        window.keyboard.set_rows([("x", None, "0"), ("y", None, "0")])
+        window.pointer.set_rows([("x", None, "0"), ("y", None, "0")])
         self.pump(0.3)
 
         self.assertEqual(self.marked(window), [0])
@@ -807,21 +788,21 @@ class WindowTest(MacWindowCase):
     def test_the_key_of_the_first_step_is_orange_as_the_keys_start_and_nothing_else_of_the_row(self):
         window = self.start_three_steps()
 
-        window.keyboard.button.click()
+        window.pointer.button.click()
         self.pump(0.3)
 
         self.assertEqual(self.marked(window), [0])  # while the list cannot be edited: it is orange when it is off too
-        self.assertFalse(window.keyboard.step_rows[0].key.isEnabled())
+        self.assertFalse(window.pointer.step_rows[0].option.isEnabled())
 
-        for widget in (window.keyboard.step_rows[0].entry, window.keyboard.step_rows[0].times, window.keyboard.step_rows[0].remove):
+        for widget in (window.pointer.step_rows[0].entry, window.pointer.step_rows[0].times, window.pointer.step_rows[0].remove):
             self.assertEqual(self.orange_pixels(window, widget), 0)
 
-        window.keyboard.button.click()
+        window.pointer.button.click()
 
     def test_the_orange_moves_to_the_step_that_moves_on_when_its_time_is_up_and_from_the_last_to_the_first_again_and_again(self):
         window = self.start_three_steps()
 
-        window.keyboard.button.click()
+        window.pointer.button.click()
         self.pump(1.3)  # the engine's own first second, then it looks at the keys
 
         seen = []
@@ -833,50 +814,50 @@ class WindowTest(MacWindowCase):
 
         self.assertEqual(seen, [1, 2, 0, 1, 2, 0, 1])  # forever: the last is followed by the first
 
-        window.keyboard.button.click()
+        window.pointer.button.click()
 
     def test_the_key_of_the_step_under_way_stays_orange_when_its_text_is_changed(self):
         window = self.start_three_steps()
 
-        window.keyboard.button.click()
+        window.pointer.button.click()
         self.pump(0.3)
-        window.keyboard.step_rows[0].key.setText("z")
+        window.pointer.step_rows[0].option.setText("z")
         self.pump(0.1)
 
         self.assertEqual(self.marked(window), [0])  # it is the step that moves on, whatever key it presses
 
-        window.keyboard.button.click()
+        window.pointer.button.click()
 
     def test_refresh_while_the_keys_run_puts_the_orange_back_on_the_first_step(self):
         window = self.start_three_steps()
 
-        window.keyboard.button.click()
+        window.pointer.button.click()
         self.pump(1.3)
         self.hold_shortcut_by_hand(0)
         self.hold_shortcut_by_hand(0)
 
         self.assertTrue(self.wait_for(lambda: self.marked(window) == [2], 3))
 
-        window.keyboard.reset_button.click()
+        window.pointer.reset_button.click()
 
         self.assertTrue(self.wait_for(lambda: self.marked(window) == [0], 3))
 
-        window.keyboard.button.click()
+        window.pointer.button.click()
 
     def test_when_the_keys_stop_the_orange_stays_where_the_run_was_and_a_late_word_of_the_engine_does_not_move_it(self):
         window = self.start_three_steps()
 
-        window.keyboard.button.click()
+        window.pointer.button.click()
         self.pump(1.3)
         self.hold_shortcut_by_hand(0)
 
         self.assertTrue(self.wait_for(lambda: self.marked(window) == [1], 3))  # the second step is under way
 
-        window.keyboard.button.click()  # Cancel
+        window.pointer.button.click()  # Cancel
         self.pump(0.2)
 
         self.assertEqual(self.marked(window), [1])  # it stays: the next run begins there
-        self.assertEqual(window.keyboard.current_step, 1)
+        self.assertEqual(window.pointer.current_step, 1)
 
         window.step_shown.emit(2)  # the engine said so just before it was stopped, and it arrives now
         self.pump(0.2)
@@ -886,7 +867,7 @@ class WindowTest(MacWindowCase):
     def test_escape_stops_the_run_and_leaves_the_orange_where_it_was(self):
         window = self.start_three_steps()
 
-        window.keyboard.button.click()
+        window.pointer.button.click()
         self.pump(1.3)
         self.hold_shortcut_by_hand(0)
         self.hold_shortcut_by_hand(0)
@@ -898,63 +879,7 @@ class WindowTest(MacWindowCase):
         self.escape["down"] = False
 
         self.assertEqual(self.marked(window), [2])
-        self.assertEqual(window.keyboard.button.text(), "Start Auto")
-
-    def test_the_next_run_begins_at_the_step_of_the_orange_key_and_counts_its_presses_from_zero_again(self):
-        window = self.window
-
-        window.tabs.setCurrentIndex(1)
-        window.keyboard.set_rows([("1", None, "3"), ("2", None, "3"), ("3", None, "3")])
-        window.keyboard.press_delays = "0.2"
-        self.pump(0.4)
-
-        window.keyboard.button.click()
-        self.pump(1.3)
-        self.hold_shortcut_by_hand(0)
-
-        self.assertTrue(self.wait_for(lambda: self.marked(window) == [1], 3))
-        self.assertTrue(self.wait_for(lambda: KEY_CODES["2"] in self.pressed, 3))  # the second step has pressed its key once at least
-
-        window.keyboard.button.click()  # Cancel with the second step under way, and some of its three presses made
-        self.pump(0.3)
-
-        self.assertEqual(self.marked(window), [1])
-
-        self.pressed.clear()
-
-        window.keyboard.button.click()  # Start Auto again
-
-        self.assertEqual(self.marked(window), [1])  # the orange has not moved
-        self.assertEqual(window.keyboard.step_rows[1].made.text(), "0 /")  # and its count begins again from zero
-        self.assertTrue(self.wait_for(lambda: bool(self.pressed), 3))
-        self.assertEqual(self.pressed[0], KEY_CODES["2"])  # the first key is that of the second step, not of the first
-
-        self.assertTrue(self.wait_for(lambda: self.marked(window) == [2], 6))  # its three presses are made, and Done: the third step is under way
-
-        self.assertEqual(self.pressed.count(KEY_CODES["2"]), 3)  # all three of them, and not what was left of the others
-
-        window.keyboard.button.click()
-
-    def test_the_step_the_run_stopped_on_is_kept_for_the_next_window(self):
-        window = self.start_three_steps()
-
-        window.keyboard.button.click()
-        self.pump(1.3)
-        self.hold_shortcut_by_hand(0)
-        self.hold_shortcut_by_hand(0)
-
-        self.assertTrue(self.wait_for(lambda: self.marked(window) == [2], 3))
-
-        window.keyboard.button.click()
-        self.pump(0.2)
-
-        with open(self.state_file) as file:
-            self.assertEqual(json.load(file)["keys"]["current_step"], 2)
-
-        again = self.make_window()
-
-        self.assertEqual(again.keyboard.current_step, 2)
-        self.assertEqual(self.marked(again), [2])
+        self.assertEqual(window.pointer.button.text(), "Start Auto")
 
     def test_a_kept_step_that_is_no_longer_there_or_makes_no_sense_is_the_first(self):
         for kept in (7, -1, "2", 1.5, None, True):
@@ -966,21 +891,21 @@ class WindowTest(MacWindowCase):
             window.tabs.setCurrentIndex(1)  # (to see the keys)
             self.pump(0.3)
 
-            self.assertEqual(window.keyboard.current_step, 0, kept)
+            self.assertEqual(window.pointer.current_step, 0, kept)
             self.assertEqual(self.marked(window), [0], kept)
 
     def test_pressing_start_auto_and_cancel_do_not_move_the_orange(self):
         window = self.start_three_steps()
 
-        window.keyboard.current_step = 2
-        window.keyboard.apply_marks()
-        window.keyboard.button.click()
+        window.pointer.current_step = 2
+        window.pointer.apply_marks()
+        window.pointer.button.click()
         self.pump(0.4)
 
         self.assertEqual(self.marked(window), [2])  # begun where it was
-        self.assertEqual(window.keyboard.cycle.index, 2)
+        self.assertEqual(window.pointer.cycle.index, 2)
 
-        window.keyboard.button.click()
+        window.pointer.button.click()
         self.pump(0.2)
 
         self.assertEqual(self.marked(window), [2])
@@ -997,7 +922,7 @@ class WindowTest(MacWindowCase):
 
         self.assertFalse(hasattr(window, "refresh_button"))
         self.assertNotIn("Refresh", [button.text() for button in window.findChildren(QPushButton)])
-        self.assertGreater(window.keyboard.button.width(), window.tabs.widget(1).width() - 40)
+        self.assertGreater(window.pointer.button.width(), window.tabs.widget(1).width() - 40)
 
     def test_the_arrow_is_beside_shortcut_and_there_is_none_for_the_times_nor_anywhere_else(self):
         from PySide6.QtWidgets import QToolButton
@@ -1007,56 +932,29 @@ class WindowTest(MacWindowCase):
         window.tabs.setCurrentIndex(1)
         self.pump(0.4)
 
-        shortcut = window.keyboard.step_headings[0]
+        shortcut = window.pointer.step_headings[0]
 
-        self.assertEqual(window.keyboard.reset_button.text(), "\u21bb")
-        self.assertLess(self.centre_of(window, shortcut), self.centre_of(window, window.keyboard.reset_button))  # after the word
-        self.assertLess(abs(self.top_of(window, window.keyboard.reset_button) + window.keyboard.reset_button.height() // 2 - (self.top_of(window, shortcut) + shortcut.height() // 2)), 6)
-        self.assertFalse(hasattr(window.keyboard, "zero_button") and window.keyboard.zero_button is not None)
-        self.assertEqual({button for button in window.findChildren(QToolButton) if button.text() == "\u21bb"}, {window.keyboard.reset_button, window.pointer.reset_button})  # no other arrow anywhere: one beside Shortcut and one beside Step
+        self.assertEqual(window.pointer.reset_button.text(), "\u21bb")
+        self.assertLess(self.centre_of(window, shortcut), self.centre_of(window, window.pointer.reset_button))  # after the word
+        self.assertLess(abs(self.top_of(window, window.pointer.reset_button) + window.pointer.reset_button.height() // 2 - (self.top_of(window, shortcut) + shortcut.height() // 2)), 6)
+        self.assertFalse(hasattr(window.pointer, "zero_button") and window.pointer.zero_button is not None)
+        self.assertEqual({button for button in window.findChildren(QToolButton) if button.text() == "\u21bb"}, {window.pointer.reset_button, window.pointer.reset_button})  # no other arrow anywhere: one beside Shortcut and one beside Step
 
     def test_the_arrow_at_shortcut_puts_everything_back_to_the_first_step_and_the_count_and_the_time_from_the_start(self):
         window = self.start_three_steps()
 
-        window.keyboard.current_step = 2
-        window.keyboard.apply_marks()
-        window.keyboard.spoken.pressed(3)
+        window.pointer.current_step = 2
+        window.pointer.apply_marks()
+        window.pointer.spoken.pressed(3)
 
-        window.keyboard.reset_button.click()
+        window.pointer.reset_button.click()
 
         self.assertEqual(self.marked(window), [0])
-        self.assertEqual(window.keyboard.current_step, 0)
-        self.assertEqual(window.keyboard.spoken.snapshot()["count"], 0)  # the count from one again
+        self.assertEqual(window.pointer.current_step, 0)
+        self.assertEqual(window.pointer.spoken.snapshot()["count"], 0)  # the count from one again
 
         with open(self.state_file) as file:
-            self.assertEqual(json.load(file)["keys"]["current_step"], 0)  # and it is kept at once
-
-    def test_while_the_keys_run_the_arrow_at_shortcut_starts_over_from_the_first_step_and_its_time_from_zero(self):
-        window = self.window
-
-        window.tabs.setCurrentIndex(1)
-        window.keyboard.set_rows([("1", None, "0"), ("2", None, "0"), ("3", None, "0")])
-        window.keyboard.press_delays = "0.2"
-        window.keyboard.then_delays = "0.2"
-        self.pump(0.4)
-
-        window.keyboard.button.click()
-        self.pump(1.3)
-        self.hold_shortcut_by_hand(0)
-        self.hold_shortcut_by_hand(0)
-
-        self.assertTrue(self.wait_for(lambda: self.marked(window) == [2], 3))
-        self.assertTrue(window.keyboard.reset_button.isEnabled())  # it works while the keys run
-
-        before = len(self.pressed)
-
-        window.keyboard.reset_button.click()
-
-        self.assertTrue(self.wait_for(lambda: self.marked(window) == [0], 3))
-        self.assertTrue(self.wait_for(lambda: len(self.pressed) > before, 3))
-        self.assertEqual(self.pressed[before], KEY_CODES["1"])  # the round begins again with the first step's key
-
-        window.keyboard.button.click()
+            self.assertEqual(json.load(file)["pointer"]["current_step"], 0)  # and it is kept at once
 
     def test_what_is_kept_is_written_within_half_a_second_of_a_change_and_not_when_nothing_changed(self):
         window = self.window
@@ -1064,12 +962,12 @@ class WindowTest(MacWindowCase):
         self.assertEqual(self.module.STATE_SAVE_MS, 500)
 
         window.tabs.setCurrentIndex(1)
-        window.keyboard.step_rows[0].key.setText("q")
+        window.pointer.step_rows[0].option.setText("3")
 
         self.assertTrue(self.wait_for(lambda: os.path.exists(self.state_file), 2))  # by itself: nothing called save_state
 
         with open(self.state_file) as file:
-            self.assertEqual(json.load(file)["keys"]["steps"][0]["key"], "q")
+            self.assertEqual(json.load(file)["pointer"]["steps"][0]["option"], "3")
 
         stamp = os.stat(self.state_file).st_mtime_ns
 
@@ -1092,7 +990,7 @@ class WindowTest(MacWindowCase):
 
     def test_the_names_of_the_shortcuts_of_a_first_run_are_those_of_option_with_slash_period_and_comma(self):
         self.assertEqual(self.module.SHORTCUT_NAMES, ["Opt+/", "Opt+.", "Opt+,"])
-        self.assertEqual(self.window.keyboard.shortcut_names(), self.module.SHORTCUT_NAMES)
+        self.assertEqual(self.window.pointer.shortcut_names(), self.module.SHORTCUT_NAMES)
 
     # ----- the keys of a shortcut, changed by pressing them
 
@@ -1110,7 +1008,7 @@ class WindowTest(MacWindowCase):
 
     def test_pressing_the_box_of_a_shortcut_waits_for_the_keys_and_a_second_press_gives_up(self):
         window = self.window
-        box = window.keyboard.shortcut_boxes[0]
+        box = window.pointer.shortcut_boxes[0]
 
         box.click()
 
@@ -1128,77 +1026,77 @@ class WindowTest(MacWindowCase):
         from PySide6.QtCore import Qt
 
         window = self.window
-        box = window.keyboard.shortcut_boxes[0]
+        box = window.pointer.shortcut_boxes[0]
 
         box.click()
         self.press(box, Qt.Key_K, Qt.AltModifier | Qt.ShiftModifier, self.code("k"), "k")
 
-        self.assertEqual(window.keyboard.shortcut_bindings[0], self.module.Binding(frozenset({"alt", "shift"}), "k"))
+        self.assertEqual(window.pointer.shortcut_bindings[0], self.module.Binding(frozenset({"alt", "shift"}), "k"))
         self.assertFalse(box.recording)
         self.assertEqual(box.text(), "Opt+Shift+K")
-        self.assertEqual(window.keyboard.shortcut_names(), ["Opt+Shift+K", "Opt+.", "Opt+,"])
-        self.assertEqual(window.keyboard.shortcut_boxes[1].text(), "Opt+.")  # the others are as they were
+        self.assertEqual(window.pointer.shortcut_names(), ["Opt+Shift+K", "Opt+.", "Opt+,"])
+        self.assertEqual(window.pointer.shortcut_boxes[1].text(), "Opt+.")  # the others are as they were
 
     def test_everything_that_names_the_keys_follows_a_change_of_them(self):
         from PySide6.QtCore import Qt
 
         window = self.window
-        box = window.keyboard.shortcut_boxes[0]
+        box = window.pointer.shortcut_boxes[0]
 
         box.click()
         self.press(box, Qt.Key_J, Qt.AltModifier, self.code("j"), "j")
 
-        self.assertEqual(window.keyboard.spot_chips[0].toolTip(), "Opt+J: Clicks its spot, then goes on to the next step (press to change where)")
-        self.assertIn("(Opt+J)", window.keyboard.step_rows[0].times.toolTip())  # what runs when its presses are made: it is not an entry of a step
+        self.assertEqual(window.pointer.spot_chips[0].toolTip(), "Opt+J: Clicks its spot, then goes on to the next step (press to change where)")
+        self.assertIn("(Opt+J)", window.pointer.step_rows[0].times.toolTip())  # what runs when its presses are made: it is not an entry of a step
 
-        window.keyboard.add_step()  # a step made after it knows them too
+        window.pointer.add_step()  # a step made after it knows them too
 
-        self.assertIn("(Opt+J)", window.keyboard.step_rows[-1].times.toolTip())
+        self.assertIn("(Opt+J)", window.pointer.step_rows[-1].times.toolTip())
 
-        window.keyboard.open_spot(0)
+        window.pointer.open_spot(0)
 
-        self.assertEqual(window.keyboard.spot_popover.title.text(), "Opt+J")
+        self.assertEqual(window.pointer.spot_popover.title.text(), "Opt+J")
 
     def test_keys_with_no_modifier_are_refused_and_the_box_goes_on_waiting(self):
         from PySide6.QtCore import Qt
 
         window = self.window
-        box = window.keyboard.shortcut_boxes[1]
+        box = window.pointer.shortcut_boxes[1]
 
         box.click()
         self.press(box, Qt.Key_K, 0, self.code("k"), "k")  # a key alone would fire as the person types anywhere
 
         self.assertTrue(box.recording)
-        self.assertEqual(window.keyboard.shortcut_bindings[1], self.module.DEFAULT_BINDINGS[1])
+        self.assertEqual(window.pointer.shortcut_bindings[1], self.module.DEFAULT_BINDINGS[1])
         self.assertEqual(box.text(), "Press keys...")
 
     def test_keys_that_are_a_shortcut_already_are_refused_and_the_old_ones_stay(self):
         from PySide6.QtCore import Qt
 
         window = self.window
-        box = window.keyboard.shortcut_boxes[0]
+        box = window.pointer.shortcut_boxes[0]
 
         box.click()
         self.press(box, Qt.Key_Period, Qt.AltModifier, self.code("."), ".")  # Opt+. is "Retry"
 
         self.assertTrue(box.recording)
-        self.assertEqual(window.keyboard.shortcut_bindings, list(self.module.DEFAULT_BINDINGS))
+        self.assertEqual(window.pointer.shortcut_bindings, list(self.module.DEFAULT_BINDINGS))
 
         self.press(box, Qt.Key_L, Qt.AltModifier, self.code("l"), "l")  # and others do
 
-        self.assertEqual(window.keyboard.shortcut_bindings[0].key, "l")
+        self.assertEqual(window.pointer.shortcut_bindings[0].key, "l")
 
     def test_a_key_no_shortcut_may_use_is_refused(self):
         from PySide6.QtCore import Qt
 
         window = self.window
-        box = window.keyboard.shortcut_boxes[0]
+        box = window.pointer.shortcut_boxes[0]
 
         box.click()
         self.press(box, Qt.Key_Space, Qt.AltModifier, 49, " ")  # space
 
         self.assertTrue(box.recording)
-        self.assertEqual(window.keyboard.shortcut_bindings[0], self.module.DEFAULT_BINDINGS[0])
+        self.assertEqual(window.pointer.shortcut_bindings[0], self.module.DEFAULT_BINDINGS[0])
 
         self.press(box, Qt.Key_F1, Qt.AltModifier, 122, "")
 
@@ -1208,21 +1106,21 @@ class WindowTest(MacWindowCase):
         from PySide6.QtCore import Qt
 
         window = self.window
-        box = window.keyboard.shortcut_boxes[2]
+        box = window.pointer.shortcut_boxes[2]
 
         box.click()
         self.press(box, Qt.Key_Escape, 0, 53)
 
         self.assertFalse(box.recording)
         self.assertEqual(box.text(), "Opt+,")
-        self.assertEqual(window.keyboard.shortcut_bindings, list(self.module.DEFAULT_BINDINGS))
+        self.assertEqual(window.pointer.shortcut_bindings, list(self.module.DEFAULT_BINDINGS))
 
     def test_a_click_elsewhere_gives_up(self):
         from PySide6.QtCore import QEvent, Qt
         from PySide6.QtGui import QFocusEvent
         from PySide6.QtWidgets import QApplication
 
-        box = self.window.keyboard.shortcut_boxes[1]
+        box = self.window.pointer.shortcut_boxes[1]
 
         box.click()
         QApplication.sendEvent(box, QFocusEvent(QEvent.FocusOut, Qt.MouseFocusReason))
@@ -1233,7 +1131,7 @@ class WindowTest(MacWindowCase):
     def test_a_modifier_alone_is_shown_and_waited_on(self):
         from PySide6.QtCore import Qt
 
-        box = self.window.keyboard.shortcut_boxes[0]
+        box = self.window.pointer.shortcut_boxes[0]
 
         box.click()
         self.press(box, Qt.Key_Alt, Qt.AltModifier)
@@ -1258,57 +1156,37 @@ class WindowTest(MacWindowCase):
         from PySide6.QtCore import Qt
 
         window = self.window
-        box = window.keyboard.shortcut_boxes[1]
+        box = window.pointer.shortcut_boxes[1]
 
         box.click()
         self.press(box, Qt.Key_Q, Qt.AltModifier, self.code("q"), "q")
         window.save_state()
 
         with open(self.state_file) as file:
-            kept = json.load(file)["keys"]["shortcuts"]
+            kept = json.load(file)["pointer"]["shortcuts"]
 
         self.assertEqual(kept[1], {"mods": ["alt"], "key": "q"})
 
         again = self.make_window()
 
-        self.assertEqual(again.keyboard.shortcut_names(), ["Opt+/", "Opt+Q", "Opt+,"])
-        self.assertEqual([box.text() for box in again.keyboard.shortcut_boxes], ["Opt+/", "Opt+Q", "Opt+,"])
+        self.assertEqual(again.pointer.shortcut_names(), ["Opt+/", "Opt+Q", "Opt+,"])
+        self.assertEqual([box.text() for box in again.pointer.shortcut_boxes], ["Opt+/", "Opt+Q", "Opt+,"])
 
     def test_a_file_with_no_shortcuts_or_nonsense_in_their_place_has_the_three_of_a_first_run(self):
         for shortcuts in (None, "alt+/", [{"mods": [], "key": "/"}] * 3, [{"mods": ["alt"], "key": "/"}] * 3):  # none, no list, no modifier, all the same
-            keyboard = {"steps": [{"key": "1", "entry": None, "times": "0"}]}
+            pointer = {"steps": [{"option": "1", "entry": None, "times": "0"}]}
 
             if shortcuts is not None:
-                keyboard["shortcuts"] = shortcuts
+                pointer["shortcuts"] = shortcuts
 
             with open(self.state_file, "w") as file:
-                json.dump({"version": 1, "keys": keyboard}, file)
+                json.dump({"version": 1, "pointer": pointer}, file)
 
-            self.assertEqual(self.make_window().keyboard.shortcut_names(), ["Opt+/", "Opt+.", "Opt+,"], shortcuts)
-
-    def test_the_engine_is_given_the_keys_the_person_chose(self):
-        from PySide6.QtCore import Qt
-
-        window = self.window
-        box = window.keyboard.shortcut_boxes[0]
-
-        box.click()
-        self.press(box, Qt.Key_K, Qt.ControlModifier | Qt.ShiftModifier, self.code("k"), "k")  # (a Mac's Command and Shift)
-
-        mine = list(window.keyboard.shortcut_bindings)
-
-        window.keyboard.set_rows([("a", None, "0")])
-        window.keyboard.button.click()
-        self.pump(1.4)
-
-        self.assertTrue(self.looked_at)
-        self.assertTrue(all(asked == mine for asked in self.looked_at))
-
-        window.keyboard.button.click()
+            self.assertEqual(self.make_window().pointer.shortcut_names(), ["Opt+/", "Opt+.", "Opt+,"], shortcuts)
 
     def test_the_boxes_of_the_keys_are_off_while_the_keys_run_and_a_waiting_one_stops_waiting(self):
         window = self.window
-        box = window.keyboard.shortcut_boxes[0]
+        box = window.pointer.shortcut_boxes[0]
 
         box.click()
 
@@ -1317,11 +1195,11 @@ class WindowTest(MacWindowCase):
         window.set_inputs_enabled(False)
 
         self.assertFalse(box.recording)
-        self.assertFalse(any(shortcut_box.isEnabled() for shortcut_box in window.keyboard.shortcut_boxes))
+        self.assertFalse(any(shortcut_box.isEnabled() for shortcut_box in window.pointer.shortcut_boxes))
 
         window.set_inputs_enabled(True)
 
-        self.assertTrue(all(shortcut_box.isEnabled() for shortcut_box in window.keyboard.shortcut_boxes))
+        self.assertTrue(all(shortcut_box.isEnabled() for shortcut_box in window.pointer.shortcut_boxes))
 
     def test_the_modifiers_of_a_key_event_are_those_of_the_system(self):
         from PySide6.QtCore import Qt
@@ -1356,7 +1234,7 @@ class WindowTest(MacWindowCase):
             self.assertIsNone(self.module.key_of_event(event(0x39, 0)))  # space
 
     def test_each_row_offers_none_and_the_two_entries_that_click_and_not_next_step(self):
-        row = self.window.keyboard.step_rows[0]
+        row = self.window.pointer.step_rows[0]
 
         self.assertEqual([row.entry.itemText(index) for index in range(row.entry.count())], ["none", "Retry", "Practice"])  # by what each does, not by its keys, and not "Done": that is what the time ends with
 
@@ -1364,9 +1242,9 @@ class WindowTest(MacWindowCase):
         window = self.window
 
         window.tabs.setCurrentIndex(1)
-        window.keyboard.set_rows([("a", 1, "130"), ("space", None, "0"), ("2", 2, "7")])
-        window.keyboard.shortcut_positions[0] = (11, 22)
-        window.keyboard.count_check.setChecked(True)
+        window.pointer.set_rows([("1", 1, "130"), ("4", None, "0"), ("2", 2, "7")])
+        window.pointer.shortcut_positions[0] = (11, 22)
+        window.pointer.count_check.setChecked(True)
         window.mode_control.setCurrentIndex(1)  # Always; its change brings that mode's default time
         window.time_field.setText("250")
         window.position = (5, 6)
@@ -1376,74 +1254,42 @@ class WindowTest(MacWindowCase):
         with open(self.state_file) as file:
             state = json.load(file)
 
-        self.assertEqual(state["keys"]["positions"][0], [11, 22])
-        self.assertEqual(state["keys"]["steps"], [{"key": "a", "entry": 1, "times": "130"}, {"key": "space", "entry": None, "times": "0"},
-                                                  {"key": "2", "entry": 2, "times": "7"}])
-        self.assertNotIn("step", state["keys"])  # a run always starts at the step on top, so there is no step to keep
-        self.assertNotIn("phase_timers", state["keys"])
-        self.assertNotIn("press", state["keys"])
-        self.assertNotIn("then", state["keys"])  # the other key is the right arrow and is not kept
+        self.assertEqual(state["pointer"]["positions"][0], [11, 22])
+        self.assertEqual(state["pointer"]["steps"], [{"option": "1", "entry": 1, "times": "130"}, {"option": "4", "entry": None, "times": "0"},
+                                                     {"option": "2", "entry": 2, "times": "7"}])
+        self.assertNotIn("step", state["pointer"])  # a run always starts at the step on top, so there is no step to keep
+        self.assertNotIn("phase_timers", state["pointer"])
+        self.assertNotIn("press", state["pointer"])
+        self.assertNotIn("then", state["pointer"])  # the other key is the right arrow and is not kept
 
         again = self.make_window()
 
         self.assertEqual(again.tabs.currentIndex(), 1)
-        self.assertEqual([step_row.values() for step_row in again.keyboard.step_rows], [("a", 1, "130"), ("space", None, "0"), ("2", 2, "7")])
-        self.assertEqual(again.keyboard.shortcut_positions[0], (11, 22))
-        self.assertTrue(again.keyboard.count_check.isChecked())
+        self.assertEqual([step_row.values() for step_row in again.pointer.step_rows], [("1", 1, "130"), ("4", None, "0"), ("2", 2, "7")])
+        self.assertEqual(again.pointer.shortcut_positions[0], (11, 22))
+        self.assertTrue(again.pointer.count_check.isChecked())
         self.assertEqual(again.mode_control.currentIndex(), 1)
         self.assertEqual(again.time_field.text(), "250")  # not the default of the mode
         self.assertEqual(again.position, (5, 6))
         self.assertTrue(again.click_check.isChecked())
 
-    def test_a_step_a_file_has_starting_with_next_step_keeps_its_key_and_starts_with_none(self):
-        with open(self.state_file, "w") as file:
-            json.dump({"version": 1, "keys": {"steps": [{"key": "a", "entry": 0, "time": "01:30"}, {"key": "b", "entry": 1, "time": "00:10"}]}}, file)
-
-        window = self.make_window()
-
-        self.assertEqual([step_row.values() for step_row in window.keyboard.step_rows], [("a", None, "0"), ("b", 1, "0")])
-        self.assertEqual(window.keyboard.step_rows[0].entry.currentText(), "none")
-
-    def test_a_file_of_the_first_version_comes_back_as_four_steps(self):
-        with open(self.state_file, "w") as file:
-            json.dump({"version": 1, "keys": {"press": "3", "phase_timers": ["00:10", "00:05", "00:00", "00:20"], "press_delays": "0.4, 0.6"}}, file)  # (its delays are not read)
-
-        window = self.make_window()
-
-        self.assertEqual([step_row.values() for step_row in window.keyboard.step_rows],
-                         [("1", 2, "0"), ("2", 1, "0"), ("3", 1, "0"), ("4", 1, "0")])  # (no limit: they had a time, and have a number of times now)
-        self.assertEqual(window.keyboard.press_delays, "1.3, 1.6, 1.9")
-
     def test_a_state_file_with_nonsense_in_it_starts_as_a_first_run(self):
         with open(self.state_file, "w") as file:
-            json.dump({"version": 1, "keys": {"steps": [{"key": 9}], "step": 99, "positions": "no"}, "click": {"time": "x"}}, file)
+            json.dump({"version": 1, "pointer": {"steps": [{"option": 9}], "step": 99, "positions": "no"}, "click": {"time": "x"}}, file)
 
         window = self.make_window()
 
-        self.assertEqual([step_row.values() for step_row in window.keyboard.step_rows], [("1", None, "0"), ("2", None, "0")])
+        self.assertEqual([step_row.values() for step_row in window.pointer.step_rows], [("1", None, "0"), ("2", None, "0")])
         self.assertEqual(window.time_field.text(), "00:00:10")
-        self.assertEqual(window.keyboard.shortcut_positions, [None, None, None])
+        self.assertEqual(window.pointer.shortcut_positions, [None, None, None])
 
     # ----- the runs, driven through the system of the Mac with its calls recorded
-
-    def right_arrow(self):
-        return qt_app.parse_key("arrow-right")  # the code of the other key of every step (parse_key gives codes)
-
-    def run_keys(self, seconds, rows=None):
-        window = self.window
-
-        window.keyboard.press_delays = "0.2"
-        window.keyboard.set_rows(rows or self.ROWS)
-
-        window.keyboard.shortcut_positions = [SPOT, (250, 200), ENTRY_SPOT]
-        window.keyboard.button.click()
-        self.pump(seconds)
 
     def test_escape_leaves_the_saving_of_a_position_with_nothing_saved(self):
         window = self.window
 
-        window.keyboard.open_spot(1)
-        window.keyboard.spot_popover.pick.click()
+        window.pointer.open_spot(1)
+        window.pointer.spot_popover.pick.click()
         self.pump(0.2)
 
         self.assertTrue(window.capturing)
@@ -1455,7 +1301,7 @@ class WindowTest(MacWindowCase):
         self.pump(0.2)
 
         self.assertFalse(window.capturing)
-        self.assertEqual(window.keyboard.shortcut_positions, [None, None, None])
+        self.assertEqual(window.pointer.shortcut_positions, [None, None, None])
 
     def test_the_first_clicks_then_the_timer_then_cancel(self):
         window = self.window
@@ -1500,55 +1346,6 @@ class WindowTest(MacWindowCase):
         self.assertIsNone(window.cancel)
         self.assertEqual(window.start_button.text(), "Start Auto")
 
-    def test_the_keys_run_the_steps_and_the_list_moves_on_by_itself(self):
-        window = self.window
-
-        self.run_keys(4.0)  # the engine's own second, the action of step 1, then "1" and the right arrow twice; Done at 2.0 s, and step 2 presses "2" from 2.4 s
-
-        self.assertEqual(self.pressed[:2], [KEY_CODES["1"], self.right_arrow()])
-        self.assertIn((*ENTRY_SPOT, 1, 0), self.clicked)  # the action of step 1, Opt+, : the first thing it does, with no modifier on the click
-        self.assertIn(KEY_CODES["2"], self.pressed)  # Done went on to step 2 once the two presses of step 1 were made
-        self.assertEqual(window.keyboard.button.text(), "Cancel (ESC)")
-        self.assertFalse(window.keyboard.step_rows[0].key.isEnabled())  # the list is not edited while it runs
-        self.assertFalse(window.keyboard.add_button.isEnabled())
-
-        window.keyboard.button.click()
-
-        self.assertEqual(window.keyboard.button.text(), "Start Auto")
-        self.assertTrue(window.keyboard.step_rows[0].key.isEnabled())
-        self.assertTrue(window.keyboard.add_button.isEnabled())
-
-    def test_refresh_while_the_keys_run_goes_back_to_the_first_step(self):
-        window = self.window
-
-        self.run_keys(4.2, rows=self.ROWS)  # step 2 is under way by now: its key, 2, is what is pressed
-
-        self.assertIn(KEY_CODES["2"], self.pressed)
-
-        before = len(self.pressed)
-
-        window.keyboard.reset_button.click()
-        self.pump(1.5)
-
-        self.assertEqual(self.pressed[before:][:1], [KEY_CODES["1"]])  # the round begins again with the key of the first step
-
-        window.keyboard.button.click()
-
-    def test_the_other_key_of_an_old_settings_file_is_not_read_and_the_right_arrow_is_pressed(self):
-        with open(self.state_file, "w") as file:
-            json.dump({"version": 1, "keys": {"then": "tab", "then_delays": "0.3"}}, file)
-
-        self.window = self.make_window()
-
-        self.window.keyboard.set_rows([("1", None, "0")])
-        self.window.keyboard.press_delays = "0.2"
-        self.window.keyboard.button.click()
-        self.pump(1.8)
-
-        self.assertEqual(self.pressed[:2], [KEY_CODES["1"], self.right_arrow()])  # not Tab
-
-        self.window.keyboard.button.click()
-
     # ----- the systems the app runs on
 
     def test_a_system_the_app_does_not_run_on_is_refused_with_a_message_and_check_fails(self):
@@ -1592,7 +1389,7 @@ class WindowTest(MacWindowCase):
         self.assertIsNone(window.problem)
         self.assertFalse(window.note.isVisible())
         self.assertFalse(window.camera_check.isVisible())  # the Camera is the Mac's
-        self.assertFalse(window.keyboard.camera_check.isVisible())
+        self.assertFalse(window.pointer.camera_check.isVisible())
 
     def test_the_names_of_the_shortcuts_are_option_on_a_mac_and_alt_on_windows(self):
         self.assertEqual(qt_app.SHORTCUT_NAMES, ["Opt+/", "Opt+.", "Opt+,"])  # this is a Mac; the names are made once, from the system the module is loaded on

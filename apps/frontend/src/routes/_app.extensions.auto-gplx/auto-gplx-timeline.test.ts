@@ -3,11 +3,9 @@ import { describe, expect, it } from "vitest";
 import {
   buildTimeline,
   formatElapsed,
-  keyId,
   SIM_TABS,
   STEP_DELAYS,
   type SimEvent,
-  type SimTab,
   type Timeline,
 } from "./auto-gplx-timeline";
 
@@ -25,24 +23,12 @@ function first<K extends SimEvent["k"]>(timeline: Timeline, kind: K) {
   return found;
 }
 
-/** The step tabs: the run of the Keyboard and of the Pointer tab goes by the same rules. */
-const STEP_TABS: readonly SimTab[] = ["keyboard", "pointer"];
-
 describe("formatElapsed", () => {
   it("reads minutes, seconds and tenths", () => {
     expect(formatElapsed(0)).toBe("00:00.0");
     expect(formatElapsed(5.84)).toBe("00:05.8");
     expect(formatElapsed(65.04)).toBe("01:05.0");
     expect(formatElapsed(-3)).toBe("00:00.0");
-  });
-});
-
-describe("keyId", () => {
-  it("names the key of the keyboard that a key of a step lights", () => {
-    expect(keyId("A")).toBe("a");
-    expect(keyId("a")).toBe("a");
-    expect(keyId("1")).toBe("1");
-    expect(keyId("ArrowRight")).toBe("ArrowRight");
   });
 });
 
@@ -155,8 +141,8 @@ describe("the tour of the Click tab", () => {
   });
 });
 
-describe.each(STEP_TABS)("the run of the %s tab", (tab) => {
-  const timeline = buildTimeline(tab);
+describe("the run of the Pointer tab", () => {
+  const timeline = buildTimeline("pointer");
 
   it("has steps with Times that all differ: 3, 2 and 1", () => {
     expect(timeline.steps.map((step) => step.times)).toEqual([3, 2, 1]);
@@ -183,13 +169,11 @@ describe.each(STEP_TABS)("the run of the %s tab", (tab) => {
       ["t-2", "1", true],
     ]);
 
-    // Each kind of box is taken by the mouse only once.
+    // Each kind of box is taken by the mouse only once, and an Option is left as it is: a new step has its number.
     const taken = eventsOf(timeline, "hl").map((event) => event.id);
 
-    expect(taken.filter((id) => id.startsWith("t-"))).toEqual(["t-0"]);
-    expect(taken.filter((id) => id.startsWith("key-"))).toEqual(
-      tab === "keyboard" ? ["key-2"] : [],
-    );
+    expect(taken).toEqual(["t-0"]);
+    expect(sets.filter((event) => event.id.startsWith("opt-"))).toEqual([]);
     expect(eventsOf(timeline, "dd")).toHaveLength(1);
     expect(eventsOf(timeline, "addrow")).toHaveLength(1);
   });
@@ -198,6 +182,9 @@ describe.each(STEP_TABS)("the run of the %s tab", (tab) => {
     const pops = eventsOf(timeline, "pop");
     const actions = pops.filter((event) => event.anchor.startsWith("ap-"));
 
+    // A step has no Position of its own to pick: only the Actions do.
+    expect(actions).toHaveLength(pops.length);
+
     expect(actions.map((event) => event.title)).toEqual([
       "Opt+/",
       "Opt+.",
@@ -205,8 +192,8 @@ describe.each(STEP_TABS)("the run of the %s tab", (tab) => {
     ]);
     expect(actions.map((event) => event.users)).toEqual([
       "the end of every step",
-      tab === "keyboard" ? "step 2 (on start)" : "step 1 (on start)",
-      tab === "keyboard" ? "step 1 (on start)" : "step 3 (on start)",
+      "step 1 (on start)",
+      "step 3 (on start)",
     ]);
 
     // The window fades when a spot is picked, and comes back, once for each pick.
@@ -278,74 +265,51 @@ describe.each(STEP_TABS)("the run of the %s tab", (tab) => {
   });
 });
 
-describe("the tour of the Keyboard tab", () => {
-  const timeline = buildTimeline("keyboard");
-
-  it("changes the key of the third step from 3 to a, and presses the keys that were set", () => {
-    expect(
-      eventsOf(timeline, "set").find((event) => event.id === "key-2"),
-    ).toMatchObject({ v: "a" });
-
-    const pressed = eventsOf(timeline, "key")
-      .filter((event) => event.id !== "ArrowRight" && event.id !== "Esc")
-      .map((event) => event.id);
-
-    expect(pressed).toEqual(["1", "1", "1", "2", "2", "a"]);
-  });
-
-  it("counts the presses of every shortcut, one by one", () => {
-    const counts = eventsOf(timeline, "count").filter((event) =>
-      event.id.startsWith("row-"),
-    );
-
-    expect(counts.map((event) => [event.id, event.v])).toEqual([
-      ["row-0", 1],
-      ["row-0", 2],
-      ["row-0", 3],
-      ["row-1", 1],
-      ["row-1", 2],
-      ["row-2", 1],
-    ]);
-  });
-});
-
 describe("the tour of the Pointer tab", () => {
   const timeline = buildTimeline("pointer");
 
-  it("picks each Position on the screen, one for each step", () => {
-    const steps = eventsOf(timeline, "pop").filter((event) =>
-      event.anchor.startsWith("chip-"),
-    );
+  it("gives each step its number for its Option, and clicks the answers in order", () => {
+    expect(timeline.steps.map((step) => step.option)).toEqual([1, 2, 3]);
 
-    expect(steps.map((event) => event.title)).toEqual([
-      "Step 1",
-      "Step 2",
-      "Step 3",
-    ]);
-    expect(steps.every((event) => event.users === null)).toBe(true);
-    expect(
-      eventsOf(timeline, "marker")
-        .slice(0, 3)
-        .map((event) => [event.el, event.label]),
-    ).toEqual([
-      ["pad-A", "X=320, Y=360"],
-      ["pad-B", "X=640, Y=360"],
-      ["pad-C", "X=960, Y=360"],
-    ]);
-  });
-
-  it("clicks the positions in order, and each counts its clicks", () => {
     const counts = eventsOf(timeline, "count").filter((event) =>
-      event.id.startsWith("pad-"),
+      event.id.startsWith("ans-"),
     );
 
     expect(counts.map((event) => [event.id, event.v])).toEqual([
-      ["pad-A", 1],
-      ["pad-A", 2],
-      ["pad-A", 3],
-      ["pad-B", 1],
-      ["pad-B", 2],
-      ["pad-C", 1],
+      ["ans-1", 1],
+      ["ans-1", 2],
+      ["ans-1", 3],
+      ["ans-2", 1],
+      ["ans-2", 2],
+      ["ans-3", 1],
     ]);
+  });
+
+  it("clicks each answer where it is, with the mouse warped there, and lands on it", () => {
+    const clicks = eventsOf(timeline, "hit").filter((event) =>
+      event.id.startsWith("ans-"),
+    );
+
+    expect(clicks.map((event) => event.id)).toEqual([
+      "ans-1",
+      "ans-1",
+      "ans-1",
+      "ans-2",
+      "ans-2",
+      "ans-3",
+    ]);
+    expect(
+      eventsOf(timeline, "cursor")
+        .filter((event) => event.id.startsWith("ans-"))
+        .every((event) => event.warp),
+    ).toBe(true);
+  });
+
+  it("presses the right arrow after every click of an answer", () => {
+    const arrows = eventsOf(timeline, "key").filter(
+      (event) => event.id === "ArrowRight",
+    );
+
+    expect(arrows).toHaveLength(6);
   });
 });

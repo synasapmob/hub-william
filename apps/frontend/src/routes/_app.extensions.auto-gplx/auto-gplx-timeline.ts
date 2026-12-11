@@ -1,6 +1,7 @@
 /**
  * The script of the tour of the Auto GPLX page: what happens in the window of
- * the app, on the screen and on the keyboard, and when, for each tab.
+ * the app, on the screen and on the keyboard, and when, for each tab (Click
+ * and Pointer).
  *
  * It is not a recording. It is a list of events (a mouse that goes to a box, a
  * value that changes, a key that lands) that is worked out here, once, with the
@@ -13,36 +14,30 @@
  * scene is at a second of the script.
  */
 
-/** The waits of a run, in seconds: the one list of the Keyboard and Pointer tabs. */
+/** The waits of a run, in seconds: the one list of the Pointer tab. */
 export const STEP_DELAYS = [1.3, 1.6, 1.9] as const;
 
-export type SimTab = "click" | "keyboard" | "pointer";
+export type SimTab = "click" | "pointer";
 /** What a step does when it begins: the list of its Action. */
 export type StepAction = "none" | "Retry" | "Practice";
 /** The three shortcuts that click a spot. */
 export type ActionRole = "Done" | "Retry" | "Practice";
-export type PadId = "A" | "B" | "C";
+/** The number of an answer of the question on the screen: the Option of a step. */
+export type OptionNumber = 1 | 2 | 3 | 4;
 
-export const SIM_TABS: readonly SimTab[] = ["click", "keyboard", "pointer"];
+export const SIM_TABS: readonly SimTab[] = ["click", "pointer"];
 export const ACTION_ROLES: readonly ActionRole[] = [
   "Done",
   "Retry",
   "Practice",
 ];
-export const PAD_IDS: readonly PadId[] = ["A", "B", "C"];
+export const OPTIONS: readonly OptionNumber[] = [1, 2, 3, 4];
 
 /** Where each shortcut of the Actions clicks, as its Position box says it (a screen of 1280 by 720). */
 export const ACTION_TEXT: Record<ActionRole, string> = {
   Done: "X=1120, Y=620",
   Practice: "X=160, Y=620",
   Retry: "X=640, Y=620",
-};
-
-/** Where each position of the Pointer tab clicks. */
-export const PAD_TEXT: Record<PadId, string> = {
-  A: "X=320, Y=360",
-  B: "X=640, Y=360",
-  C: "X=960, Y=360",
 };
 
 /** The spot of the Click tab, in the middle of the screen. */
@@ -63,9 +58,6 @@ const ACTION_ABOUT: Record<ActionRole, string> = {
   Practice: "Clicks its spot",
   Retry: "Clicks its spot",
 };
-
-const STEP_ABOUT =
-  "Where this step clicks, over and over, as many times as it is asked";
 
 type Phase = "action" | "press" | "arrow" | "done";
 
@@ -114,7 +106,7 @@ export type SimEvent =
   | (Base & { k: "key"; id: string })
   | (Base & { k: "count"; id: string; v: number })
   | (Base & { k: "stat"; id: "n" | "r" | "a"; v: number })
-  /** The presses or clicks a step has made so far (the silver of its Times). */
+  /** The clicks a step has made so far (the silver of its Times). */
   | (Base & { k: "made"; row: number; v: number })
   /** The step under way (the orange one). */
   | (Base & { k: "active"; row: number })
@@ -132,10 +124,8 @@ export interface Wait {
 export interface DemoStep {
   action: StepAction;
   times: number;
-  /** The key it presses (Keyboard tab). */
-  key: string | null;
-  /** The position it clicks (Pointer tab). */
-  pad: PadId | null;
+  /** The answer it clicks: the one that begins with this number and a dash. */
+  option: OptionNumber;
 }
 
 export interface Timeline {
@@ -172,8 +162,8 @@ function mulberry32(seed: number) {
 /**
  * What fires by itself in a run of steps, one thing after the other, and never
  * two at once: a port of `StepPhases` (key_sequence.py). A step begins; if it
- * has an Action, a wait and then the Action; a wait and then its key or its
- * click; a wait and then the right arrow, and again, until its Times are made;
+ * has an Action, a wait and then the Action; a wait and then its click; a wait
+ * and then the right arrow, and again, until its Times are made;
  * then a wait and Done, and the next step begins (the first again after the
  * last).
  */
@@ -282,24 +272,11 @@ class StepPhases {
 }
 
 const WAIT_LABELS = {
-  Keyboard: {
-    action: "next action",
-    arrow: "next arrow-right",
-    done: "Done",
-    press: "next key",
-  },
-  Pointer: {
-    action: "next action",
-    arrow: "next arrow-right",
-    done: "Done",
-    press: "next click",
-  },
+  action: "next action",
+  arrow: "next arrow-right",
+  done: "Done",
+  press: "next click",
 } as const;
-
-/** The key of the keyboard that a key of a step lights (letters are written in lower case). */
-export function keyId(key: string) {
-  return key.length === 1 ? key.toLowerCase() : key;
-}
 
 /** The script of the tour of one tab. */
 export function buildTimeline(tab: SimTab): Timeline {
@@ -349,9 +326,9 @@ export function buildTimeline(tab: SimTab): Timeline {
   };
 
   /**
-   * Press the Position of a step or of an Action: its popover opens, Pick on
-   * screen is pressed, the window steps aside, the spot is clicked, and the
-   * window comes back with the position.
+   * Press the Position of an Action: its popover opens, Pick on screen is
+   * pressed, the window steps aside, the spot is clicked, and the window comes
+   * back with the position.
    */
   const pickSpot = (
     t: number,
@@ -466,22 +443,14 @@ export function buildTimeline(tab: SimTab): Timeline {
     return finish(stopRun(esc + 0.3) + 3.2, []);
   }
 
-  // The Keyboard and the Pointer tabs are one loop.
-  const random = mulberry32(tab === "keyboard" ? 5 : 21);
+  const random = mulberry32(21);
   const pick = () => STEP_DELAYS[Math.floor(random() * STEP_DELAYS.length)];
-  const keyboard = tab === "keyboard";
-  const labels = keyboard ? WAIT_LABELS.Keyboard : WAIT_LABELS.Pointer;
-  const steps: DemoStep[] = keyboard
-    ? [
-        { action: "Practice", key: "1", pad: null, times: 3 },
-        { action: "Retry", key: "2", pad: null, times: 2 },
-        { action: "none", key: "a", pad: null, times: 1 },
-      ]
-    : [
-        { action: "Retry", key: null, pad: "A", times: 3 },
-        { action: "none", key: null, pad: "B", times: 2 },
-        { action: "Practice", key: null, pad: "C", times: 1 },
-      ];
+  // A new step has its number for its Option: 1, 2, then 3 with + Add.
+  const steps: DemoStep[] = [
+    { action: "Retry", option: 1, times: 3 },
+    { action: "none", option: 2, times: 2 },
+    { action: "Practice", option: 3, times: 1 },
+  ];
 
   let t = visit(0.3, "add");
 
@@ -492,11 +461,6 @@ export function buildTimeline(tab: SimTab): Timeline {
   let shownTimes = false;
 
   steps.forEach((step, i) => {
-    // A new step has its number as its key.
-    if (step.key !== null && step.key !== String(i + 1)) {
-      t = edit(t, `key-${i}`, step.key);
-    }
-
     if (step.action !== "none") {
       if (shownAction) {
         flash(t, `sel-${i}`, step.action);
@@ -505,16 +469,6 @@ export function buildTimeline(tab: SimTab): Timeline {
         t = choose(t, `sel-${i}`, "none", step.action);
         shownAction = true;
       }
-    }
-
-    if (step.pad !== null) {
-      t = pickSpot(
-        t,
-        `chip-${i}`,
-        { about: STEP_ABOUT, title: `Step ${i + 1}`, users: null },
-        `pad-${step.pad}`,
-        PAD_TEXT[step.pad],
-      );
     }
 
     if (shownTimes) {
@@ -561,7 +515,7 @@ export function buildTimeline(tab: SimTab): Timeline {
 
   events.push({ k: "btn", label: "Cancel (ESC)", red: true, t: start });
   events.push({ k: "runstart", t: start });
-  // The window steps aside, and the keys go to the app in front.
+  // The window steps aside, and the clicks go to the app in front.
   events.push({ k: "win", t: start + 0.4, v: "off" });
 
   const rolePresses: Record<ActionRole, number> = {
@@ -569,14 +523,13 @@ export function buildTimeline(tab: SimTab): Timeline {
     Practice: 0,
     Retry: 0,
   };
-  const padClicks: Record<PadId, number> = { A: 0, B: 0, C: 0 };
-  const rowPresses = steps.map(() => 0);
+  const optionClicks: Record<OptionNumber, number> = { 1: 0, 2: 0, 3: 0, 4: 0 };
   let presses = 0;
   let arrows = 0;
   let actions = 0;
 
   const phases = new StepPhases(steps, pick, 1, (from, to, what) => {
-    waits.push({ from, label: labels[what], to });
+    waits.push({ from, label: WAIT_LABELS[what], to });
   });
 
   /** The app clicks the spot of an Action. */
@@ -623,30 +576,25 @@ export function buildTimeline(tab: SimTab): Timeline {
       // An Action is only due for a step that has one.
       if (step.action !== "none") clickAction(now, step.action);
     } else if (what === "press") {
-      const row = phases.index;
+      const id = `ans-${step.option}`;
 
-      rowPresses[row] += 1;
       presses += 1;
-
-      if (keyboard && step.key !== null) {
-        events.push({ id: keyId(step.key), k: "key", t: now });
-        events.push({
-          id: `row-${row}`,
-          k: "count",
-          t: now,
-          v: rowPresses[row],
-        });
-      } else if (step.pad !== null) {
-        const id = `pad-${step.pad}`;
-
-        move(now, id, true);
-        events.push({ k: "ripple", n: 1, t: now + 0.1 });
-        events.push({ id, k: "hit", t: now + 0.1 });
-        padClicks[step.pad] += 1;
-        events.push({ id, k: "count", t: now + 0.1, v: padClicks[step.pad] });
-      }
-
-      events.push({ k: "made", row, t: now, v: phases.clicks + 1 });
+      move(now, id, true);
+      events.push({ k: "ripple", n: 1, t: now + 0.1 });
+      events.push({ id, k: "hit", t: now + 0.1 });
+      optionClicks[step.option] += 1;
+      events.push({
+        id,
+        k: "count",
+        t: now + 0.1,
+        v: optionClicks[step.option],
+      });
+      events.push({
+        k: "made",
+        row: phases.index,
+        t: now,
+        v: phases.clicks + 1,
+      });
       events.push({ id: "n", k: "stat", t: now, v: presses });
     } else if (what === "arrow") {
       arrows += 1;

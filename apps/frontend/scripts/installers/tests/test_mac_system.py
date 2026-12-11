@@ -18,6 +18,8 @@ try:
     if sys.platform != "darwin":
         raise ImportError("not a Mac")
 
+    from ApplicationServices import AXValueCreate
+    from Quartz import CGPoint, CGSize
     import mac_system
     import key_sequence as keys
     from key_sequence import KEY_CODES, SHORTCUTS
@@ -440,6 +442,48 @@ class StepTest(unittest.TestCase):
 
     def test_with_nobody_to_tell_it_is_no_error(self):
         self.assertIsNone(mac_system.MacSystem().show_step(3))
+
+
+@unittest.skipUnless(AVAILABLE, "needs a Mac with PyObjC")
+class FindOptionTest(unittest.TestCase):
+    """Where an answer is: asked of the app through Accessibility. The elements are dicts here, so no app is needed."""
+
+    @staticmethod
+    def node(value=None, title=None, description=None, middle=(0, 0), children=()):
+        return {mac_system.kAXValueAttribute: value, mac_system.kAXTitleAttribute: title, mac_system.kAXDescriptionAttribute: description,
+                mac_system.kAXChildrenAttribute: list(children), "middle": middle}
+
+    def search(self, roots, number):
+        with mock.patch.object(mac_system, "element_attribute", side_effect=lambda element, attribute: element.get(attribute)), \
+                mock.patch.object(mac_system, "element_middle", side_effect=lambda element: element["middle"]):
+            return mac_system.find_in(roots, number)
+
+    def test_the_answer_is_found_deep_in_the_tree_by_its_value_title_or_description_and_its_middle_is_given(self):
+        window = self.node(children=[
+            self.node(value="Question 7"),
+            self.node(children=[self.node(title="2-another question", middle=(5, 6)), self.node(description="1-c\u00e1i n\u00e0y n\u00e8", middle=(10, 20))]),
+            self.node(value="3-third", middle=(7, 8)),
+        ])
+
+        self.assertEqual([self.search([window], number) for number in (1, 2, 3, 4)], [(10, 20), (5, 6), (7, 8), None])
+
+    def test_a_text_with_all_the_answers_in_it_and_an_element_with_no_place_are_not_it(self):
+        block = self.node(value="1-this one\n2-another question", middle=(1, 1))
+        hidden = self.node(value="1-nowhere", middle=None)
+        shown = self.node(value="1-here", middle=(3, 4))
+
+        self.assertIsNone(self.search([block], 1))
+        self.assertEqual(self.search([block, hidden, shown], 1), (3, 4))
+
+    def test_the_middle_of_an_element_is_in_the_points_a_click_is_made_in(self):
+        place = {
+            mac_system.kAXPositionAttribute: AXValueCreate(mac_system.kAXValueCGPointType, CGPoint(100.25, 200)),
+            mac_system.kAXSizeAttribute: AXValueCreate(mac_system.kAXValueCGSizeType, CGSize(300, 40)),
+        }
+
+        with mock.patch.object(mac_system, "element_attribute", side_effect=lambda element, attribute: element.get(attribute)):
+            self.assertEqual(mac_system.element_middle(place), (250, 220))
+            self.assertIsNone(mac_system.element_middle({}))
 
 
 if __name__ == "__main__":

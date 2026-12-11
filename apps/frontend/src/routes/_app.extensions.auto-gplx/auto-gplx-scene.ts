@@ -49,7 +49,7 @@ export interface Scene {
   dropdown: { anchor: string; cur: StepAction } | null;
   /** How many rows the list of steps has (a run begins with two; + Add makes it three). */
   rows: number;
-  /** The presses or clicks each step has made so far. */
+  /** The clicks each step has made so far. */
   made: number[];
   /** The step under way. */
   active: number;
@@ -63,7 +63,7 @@ export interface Scene {
   ripples: Ripple[];
   /** The elements pressed a moment ago. */
   tapped: string[];
-  /** The elements a click or a key of the app landed on a moment ago. */
+  /** The elements a click of the app landed on a moment ago. */
   hit: string[];
   /** The keys of the keyboard that are down. */
   lit: string[];
@@ -82,12 +82,11 @@ function firstFields(tab: SimTab) {
     return fields;
   }
 
+  // A new step has its number for its Option.
   for (let row = 0; row < 3; row += 1) {
+    fields[`opt-${row}`] = String(row + 1);
     fields[`sel-${row}`] = "none";
     fields[`t-${row}`] = "0";
-
-    if (tab === "keyboard") fields[`key-${row}`] = String(row + 1);
-    else fields[`chip-${row}`] = "X=0, Y=0";
   }
 
   for (const role of ACTION_ROLES) fields[`ap-${role}`] = "X=0, Y=0";

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -34,15 +34,16 @@ describe("ExtensionsAutoGplxRoute", () => {
 
     expect(
       screen.getByRole("heading", {
-        name: "Click, type and point on a schedule.",
+        name: "Click and point on a schedule.",
       }),
     ).toBeVisible();
     expect(
       screen.getByText(/Auto GPLX moves the mouse to a spot you save/),
     ).toBeVisible();
     expect(screen.getByText(/press Esc to stop, from any app/)).toBeVisible();
-    // The page is the heading, the tour and the install: no buttons that lead down it, no guide.
+    // The page is the heading, the tour and the install: no buttons that lead down it, no guide, and the install has no heading of its own.
     expect(screen.queryByRole("link", { name: "Install" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Install" })).toBeNull();
     expect(screen.queryByText(/How to use/)).toBeNull();
     expect(screen.queryByText(/Your settings/)).toBeNull();
     expect(screen.queryByText(/OCR|Screen Recording/)).toBeNull();
@@ -54,43 +55,35 @@ describe("ExtensionsAutoGplxRoute", () => {
     expect(
       screen.getByRole("tablist", { name: "Tabs of the app" }),
     ).toBeVisible();
-    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
-      "Click",
-      "Keyboard",
-      "Pointer",
-    ]);
-    expect(screen.getByText("Simulation · loops")).toBeVisible();
+    expect(
+      within(screen.getByRole("tablist", { name: "Tabs of the app" }))
+        .getAllByRole("tab")
+        .map((tab) => tab.textContent),
+    ).toEqual(["Click", "Pointer"]);
   });
 
-  it("gives the command that installs it on each system, from the site it is served from", () => {
+  it("offers the app for both systems at once, with no tabs to choose between", () => {
     const { origin } = window.location;
 
     renderPage();
 
-    expect(screen.getByRole("heading", { name: "Install" })).toBeVisible();
-    expect(screen.getByText("macOS")).toBeVisible();
-    expect(screen.getByText("One command, in the Terminal")).toBeVisible();
     expect(
-      screen.getByText(
-        `curl -fsSL ${origin}/auto-gplx.sh | bash -s -- --url=${origin}`,
-      ),
+      screen.getByRole("heading", { name: "Download Application for desktop" }),
     ).toBeVisible();
-    expect(screen.getByText("Windows")).toBeVisible();
-    expect(screen.getByText("One command, in PowerShell")).toBeVisible();
     expect(
-      screen.getByText(
-        `& ([scriptblock]::Create((irm ${origin}/auto-gplx-windows.ps1))) -Url ${origin}`,
-      ),
-    ).toBeVisible();
-  });
-
-  it("says in one line what each command needs", () => {
-    renderPage();
-
-    expect(screen.getByText(/xcode-select --install/)).toBeVisible();
+      screen.getByRole("link", { name: "Download for Windows" }),
+    ).toHaveAttribute(
+      "href",
+      "https://github.com/synasapmob/hub-william/releases/download/auto-gplx-windows/auto-gplx-windows.zip",
+    );
+    expect(screen.getByText("Download for macOS")).toBeVisible();
     expect(
-      screen.getByText(/winget installs Python 3\.10 or newer/),
+      screen.getByText(`curl -fsSL ${origin}/auto-gplx.sh | bash`),
     ).toBeVisible();
+    // Nothing to choose, and no notes under the command or the button.
+    expect(screen.queryByRole("tablist", { name: "Systems" })).toBeNull();
+    expect(screen.queryByText(/xcode-select --install/)).toBeNull();
+    expect(screen.queryByText(/winget installs Python/)).toBeNull();
   });
 
   it("leads back to the list of extensions", () => {
