@@ -56,16 +56,22 @@ class MacWindowCase(unittest.TestCase):
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
         cls.folder = tempfile.mkdtemp()
+        cls.bank_file = os.path.join(cls.folder, "questions.json")  # a bank of its own: the file of questions of this computer, when it has one, is no part of a test
+
+        with open(cls.bank_file, "w", encoding="utf-8") as file:
+            file.write('[{"q": "Which colour is the sky?", "a": 3, "o": ["Red", "Green", "Blue"]}]')
 
     def setUp(self):
         self.state_file = os.path.join(self.folder, "state-%s.json" % self._testMethodName)
         os.environ["AUTO_GPLX_STATE"] = self.state_file
+        os.environ["AUTO_GPLX_QUESTIONS"] = self.bank_file
 
         self.allowed = True  # what macOS says of Accessibility; a test turns it off
         self.escape = {"down": False}  # whether Esc is held; a test presses it
         self.asked = []  # the times the window asked with a prompt
         self.settings_opened = []  # the times the page of System Settings for Accessibility was opened
         self.answers = {}  # {number of an answer: where it is on the screen}, for a test to fill
+        self.texts = []  # what the window in front says, for a test to fill (the Smart Pointer tab reads the question in it)
         self.pressed = []
         self.press_times = []  # when each key of `pressed` was pressed, on the same clock as `click_times`
         self.clicked = []
@@ -89,6 +95,7 @@ class MacWindowCase(unittest.TestCase):
             mock.patch.object(mac_system, "AXIsProcessTrustedWithOptions", side_effect=lambda _options: (self.asked.append(True), self.allowed)[1]),
             mock.patch.object(mac_system, "open_accessibility_settings", side_effect=lambda: self.settings_opened.append(True)),
             mock.patch.object(mac_system, "find_option", side_effect=lambda number: self.answers.get(number)),
+            mock.patch.object(mac_system, "read_texts", side_effect=lambda: list(self.texts)),
             mock.patch.object(mac_system, "press_key", side_effect=lambda code, gap=0: (self.pressed.append(code), self.press_times.append(time.monotonic()))),
             mock.patch.object(mac_system, "force_click", side_effect=lambda x, y, count=1, gap=0.02, flags=None: (self.clicked.append((x, y, count, flags)), self.click_times.append(time.monotonic()))),
             mock.patch.object(mac_system, "escape_pressed", side_effect=lambda: self.escape["down"]),

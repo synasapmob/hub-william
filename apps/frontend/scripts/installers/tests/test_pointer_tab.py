@@ -69,7 +69,7 @@ class PointerTabTest(MacWindowCase):
     def test_there_are_two_tabs_click_and_pointer_in_that_order(self):
         tabs = self.window.tabs
 
-        self.assertEqual([tabs.tabText(index) for index in range(tabs.count())], ["Click", "Pointer"])
+        self.assertEqual([tabs.tabText(index) for index in range(tabs.count())], ["Click", "Pointer", "Smart Pointer"])
         self.assertIs(tabs.widget(1), self.tab)
 
     def test_the_heading_says_pointers_with_add_at_the_other_end(self):

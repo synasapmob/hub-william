@@ -375,6 +375,7 @@ class SpokenCount:
 
 ENTRY_CHOICES = (None, 1, 2)  # what a step may fire when it begins: nothing, or one of the two shortcuts that click (indexes of SHORTCUTS), not the one that moves on
 ADVANCE = 0  # the shortcut that fires when the time of a step is up: Opt+/, which goes on to the next step
+RETRY, PRACTICE = 1, 2  # the other two of SHORTCUTS: Opt+. and Opt+,, which a step may fire when it begins
 
 
 class StepPhases:
@@ -524,6 +525,25 @@ def pointer_rows_from_state(pointer):
 def state_from_pointer_rows(rows):
     """The rows (option, entry, times) of the Pointer tab as they are kept in the settings."""
     return [{"option": option, "entry": entry, "times": times} for option, entry, times in rows]
+
+
+DEFAULT_SMART_TIMES = "10"  # how many questions the Smart Pointer tab answers before Done, on a first run
+
+
+def smart_rows_from_state(smart):
+    """The one step of the Smart Pointer tab, as a row (option, entry, times) like the rows of the Pointer tab: the first answer (the one that is clicked when
+    the bank does not know the question), Practice when it begins, and the times kept in the settings (those of a first run when they make no sense)."""
+    smart = smart if isinstance(smart, dict) else {}
+    saved = smart.get("steps")
+    item = saved[0] if isinstance(saved, list) and saved and isinstance(saved[0], dict) else {}
+    times = saved_times(item)
+
+    return [("1", PRACTICE, DEFAULT_SMART_TIMES if times is None else times)]
+
+
+def state_from_smart_rows(rows):
+    """The row of the Smart Pointer tab as it is kept in the settings: only its times are the person's."""
+    return [{"times": times} for _option, _entry, times in rows]
 
 
 SHORTCUT_ROLES = ("Done", "Retry", "Practice")  # what each of SHORTCUTS is called: on the chip of its spot, and in the list of what a step starts with
