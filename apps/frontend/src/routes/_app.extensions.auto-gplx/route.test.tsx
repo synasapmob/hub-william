@@ -94,4 +94,18 @@ describe("ExtensionsAutoGplxRoute", () => {
       "/extensions",
     );
   });
+
+  it("starts the breadcrumb at Extensions, with one arrow between it and the page", () => {
+    renderPage();
+
+    const crumbs = screen.getByRole("navigation", { name: "breadcrumb" });
+
+    expect(crumbs.querySelector("ol")?.firstElementChild).toHaveAttribute(
+      "data-slot",
+      "breadcrumb-item",
+    );
+    expect(
+      crumbs.querySelectorAll('[data-slot="breadcrumb-separator"]'),
+    ).toHaveLength(1);
+  });
 });

@@ -37,10 +37,6 @@ export default function ExtensionsAutoGplxRoute() {
           <header className="space-y-8">
             <Breadcrumb>
               <BreadcrumbList className="font-mono text-xs">
-                <BreadcrumbSeparator>
-                  <ChevronLeft />
-                </BreadcrumbSeparator>
-
                 <BreadcrumbItem>
                   <BreadcrumbLink asChild>
                     <Link to="/extensions">Extensions</Link>
