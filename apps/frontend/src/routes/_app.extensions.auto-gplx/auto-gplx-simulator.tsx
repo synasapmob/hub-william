@@ -137,10 +137,6 @@ export default function AutoGplxSimulator() {
             </TabsTrigger>
           ))}
         </TabsList>
-
-        <span className="ml-auto rounded-full border border-slate-700 px-2.25 py-px text-[11px] text-slate-400">
-          Simulation · loops
-        </span>
       </div>
 
       <TabsContent value={tab}>

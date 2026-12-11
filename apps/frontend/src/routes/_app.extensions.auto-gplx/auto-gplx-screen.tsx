@@ -165,10 +165,6 @@ export default function AutoGplxScreen({ scene, tab }: AutoGplxScreenProps) {
           </div>
         </div>
       ) : null}
-
-      <div className="absolute bottom-2 left-3 text-[11px] tracking-wider text-[#56628a] uppercase">
-        Simulated screen
-      </div>
     </div>
   );
 }

@@ -16,7 +16,8 @@ import AutoGplxSimulator from "./auto-gplx-simulator";
 
 /**
  * The Auto GPLX app: what it does, a simulated tour of each of its tabs, and
- * the command that installs it on macOS and on Windows.
+ * how to install it, in a tab for macOS (a command) and one for Windows (a
+ * download).
  */
 export default function ExtensionsAutoGplxRoute() {
   const siteOrigin = useSiteOrigin();
@@ -79,16 +80,7 @@ export default function ExtensionsAutoGplxRoute() {
 
           <AutoGplxSimulator />
 
-          <section aria-labelledby="install-title" className="space-y-5">
-            <h2
-              id="install-title"
-              className="text-2xl font-bold tracking-tight"
-            >
-              Install
-            </h2>
-
-            <AutoGplxInstall siteOrigin={siteOrigin} />
-          </section>
+          <AutoGplxInstall siteOrigin={siteOrigin} />
         </div>
       </div>
     </section>

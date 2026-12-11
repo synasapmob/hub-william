@@ -1,39 +1,7 @@
-import type { ReactNode } from "react";
-
 import CopyCommand from "@/components/copy-command";
+import { Button } from "@/components/ui/button";
+import Flex from "@/components/ui/flex";
 import { catalogService } from "@/services/catalog/catalog-service";
-
-function Card({
-  children,
-  icon,
-  name,
-  note,
-}: {
-  children: ReactNode;
-  icon: ReactNode;
-  name: string;
-  note: string;
-}) {
-  return (
-    <div className="grid content-start gap-3 rounded-2xl border border-slate-200 bg-white/80 p-5 shadow-xs">
-      <div className="flex items-center gap-3">
-        <span
-          aria-hidden="true"
-          className="grid size-10 place-items-center rounded-xl bg-slate-900 text-white"
-        >
-          {icon}
-        </span>
-
-        <div>
-          <h3 className="text-base font-semibold">{name}</h3>
-          <p className="text-xs text-muted-foreground">{note}</p>
-        </div>
-      </div>
-
-      {children}
-    </div>
-  );
-}
 
 const APPLE_MARK =
   "M16.4 12.6c0-2.3 1.9-3.4 2-3.5-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.1-2.8.9-3.5.9-.7 0-1.9-.8-3.1-.8-1.6 0-3 .9-3.8 2.3-1.6 2.8-.4 7 1.2 9.3.8 1.1 1.7 2.4 2.9 2.3 1.2 0 1.6-.8 3-.8s1.8.8 3 .7c1.3 0 2.1-1.1 2.8-2.2.9-1.3 1.2-2.5 1.3-2.6-.1 0-2.4-.9-2.4-3.8zM14.2 5.8c.6-.8 1.1-1.9.9-3-.9 0-2.1.6-2.7 1.4-.6.7-1.1 1.8-1 2.9 1.1.1 2.2-.5 2.8-1.3z";
@@ -44,20 +12,41 @@ function Mark({ path }: { path: string }) {
   return (
     <svg
       aria-hidden="true"
+      className="size-5"
       fill="currentColor"
-      height="24"
       viewBox="0 0 24 24"
-      width="24"
     >
       <path d={path} />
     </svg>
   );
 }
 
+/** The icon of the app (a pointer on a blue square, as the window draws it) on a soft gradient. */
+function Banner() {
+  return (
+    <div
+      aria-hidden="true"
+      className="grid min-h-48 place-items-center bg-linear-to-br from-blue-500/25 via-violet-400/20 to-sky-300/25 lg:min-h-80"
+    >
+      <div className="grid justify-items-center gap-4">
+        <svg className="size-24 drop-shadow-xl" viewBox="0 0 100 100">
+          <rect fill="#2f81f7" height="100" rx="22.4" width="100" />
+          <polygon
+            fill="#fff"
+            points="30,17 30,79 45,65 55,85 65,80 55,61 75,61"
+          />
+        </svg>
+
+        <span className="text-2xl font-bold tracking-tight">Auto GPLX</span>
+      </div>
+    </div>
+  );
+}
+
 /**
- * How to put the app on a computer: one command for each system. The app is
- * built (macOS) or set up (Windows) on the machine it runs on, so neither is a
- * download that the system blocks as a program from the internet.
+ * How to put the app on a computer, for both systems at once: a download on
+ * Windows, and on macOS one command, which builds the app on the machine it
+ * runs on (so the system does not block it as a program from the internet).
  */
 export default function AutoGplxInstall({
   siteOrigin,
@@ -65,37 +54,40 @@ export default function AutoGplxInstall({
   siteOrigin: string;
 }) {
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
-      <Card
-        icon={<Mark path={APPLE_MARK} />}
-        name="macOS"
-        note="One command, in the Terminal"
-      >
-        <CopyCommand
-          command={`curl -fsSL ${catalogService.autoGplxInstallerUrl(siteOrigin)} | bash -s -- --url=${siteOrigin}`}
-        />
+    <section
+      aria-labelledby="download-title"
+      className="grid overflow-hidden rounded-2xl border border-slate-200 bg-white/80 shadow-xs lg:grid-cols-[2fr_3fr]"
+    >
+      <Banner />
 
-        <p className="text-xs text-muted-foreground">
-          Needs the Xcode Command Line Tools (
-          <code>xcode-select --install</code>).
-        </p>
-      </Card>
+      <div className="grid content-center gap-6 p-6 sm:p-10">
+        <h2
+          id="download-title"
+          className="font-bold tracking-tight text-4xl/tight"
+        >
+          <span className="block">Download</span>{" "}
+          <span className="block">Application</span>{" "}
+          <span className="block">for desktop</span>
+        </h2>
 
-      <Card
-        icon={<Mark path={WINDOWS_MARK} />}
-        name="Windows"
-        note="One command, in PowerShell"
-      >
-        <CopyCommand
-          command={`& ([scriptblock]::Create((irm ${catalogService.autoGplxWindowsInstallerUrl(siteOrigin)}))) -Url ${siteOrigin}`}
-          prompt=">"
-        />
+        <Button asChild size="lg" className="h-11 w-fit px-6 text-base">
+          <a href={catalogService.autoGplxWindowsDownloadUrl()}>
+            <Mark path={WINDOWS_MARK} />
+            Download for Windows
+          </a>
+        </Button>
 
-        <p className="text-xs text-muted-foreground">
-          Needs Windows 10 or newer. winget installs Python 3.10 or newer when
-          it is missing.
-        </p>
-      </Card>
-    </div>
+        <div className="space-y-2">
+          <Flex className="items-center gap-2 font-medium">
+            <Mark path={APPLE_MARK} />
+            Download for macOS
+          </Flex>
+
+          <CopyCommand
+            command={`curl -fsSL ${catalogService.autoGplxInstallerUrl(siteOrigin)} | bash -s -- --url=${siteOrigin}`}
+          />
+        </div>
+      </div>
+    </section>
   );
 }

@@ -56,7 +56,7 @@ describe("AutoGplxSimulator", () => {
     vi.restoreAllMocks();
   });
 
-  it("has a tab for each tab of the app, the first one chosen, and says it is a simulation", () => {
+  it("has a tab for each tab of the app, the first one chosen, and no caption that says it is a simulation", () => {
     render(<AutoGplxSimulator />);
 
     expect(
@@ -67,7 +67,7 @@ describe("AutoGplxSimulator", () => {
       ["Click", "true"],
       ["Pointer", "false"],
     ]);
-    expect(screen.getByText("Simulation · loops")).toBeVisible();
+    expect(screen.queryByText(/Simulation|Simulated/i)).toBeNull();
     expect(screen.getByText(/0 clicks so far/)).toBeVisible();
   });
 
