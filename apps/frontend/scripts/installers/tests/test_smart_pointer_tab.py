@@ -96,6 +96,31 @@ class SmartPointerTabTest(MacWindowCase):
         self.assertEqual(tab.button.toolTip(), "This copy has no bank of questions")
         self.assertFalse(tab.bank_note.isHidden())
 
+    def test_the_arrow_beside_times_puts_the_count_back_to_zero_also_while_it_runs(self):
+        tab, window, row = self.tab, self.window, self.tab.step_rows[0]
+
+        self.assertLess(self.centre_of(window, tab.times_label), self.centre_of(window, tab.reset_button))  # the name, the arrow, then the box
+        self.assertLess(self.centre_of(window, tab.reset_button), self.centre_of(window, row.times))
+
+        row.set_made(7)
+        tab.reset_button.click()
+
+        self.assertEqual(row.made.text(), "0 /")
+
+        self.texts[:] = KNOWN
+        self.go_fast("0")
+        self.start()
+
+        self.assertTrue(self.wait_for(lambda: row.made.text() != "0 /", 8))
+        self.assertTrue(tab.reset_button.isEnabled())  # it works while the run goes on
+
+        tab.reset_button.click()
+
+        self.assertEqual(row.made.text(), "0 /")
+        self.assertTrue(self.wait_for(lambda: row.made.text() != "0 /", 8))  # and it counts again from there
+
+        self.stop()
+
     # ----- the run
 
     def test_a_round_is_practice_then_the_answers_then_done_then_practice_again(self):

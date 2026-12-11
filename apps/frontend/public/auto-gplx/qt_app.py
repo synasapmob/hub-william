@@ -1391,6 +1391,7 @@ class SmartPointerTab(StepsTab):
     state_key = "smart_pointer"
     running_reason = "Answering questions"
     count_tip = "Say aloud how many questions it has answered"
+    reset_tip = "Back to zero: the answers made so far and what is said aloud start again from the beginning (while it runs, the round begins again at Practice)"
     engine_class = PointerEngine
     hidden_shortcuts = (RETRY,)  # a round has no use for it
 
@@ -1403,10 +1404,18 @@ class SmartPointerTab(StepsTab):
         self.bank_note.setStyleSheet(SPOT_WARNING_STYLE)
         self.bank_note.setVisible(self.question_bank is None)
 
+        self.reset_button = icon_button(self.reset_tip, self.start_over)
+
+        title = QHBoxLayout()  # the name with the arrow of refreshing beside it, as the title Option has in the Pointer tab
+
+        title.setSpacing(2)
+        title.addWidget(self.times_label)
+        title.addWidget(self.reset_button)
+
         line = QHBoxLayout()  # the name and its box on one line
 
         line.setSpacing(12)  # as the Extensions
-        line.addWidget(self.times_label)
+        line.addLayout(title)
         line.addLayout(self.steps_layout)
         line.addStretch(1)
         layout.addLayout(line)
