@@ -17,7 +17,13 @@ Tools are folders of text files under `contributors/<owner>/tools/<tool-id>/`. T
 | `contributors/synasapmob/tools/memory`      | `memory`        | Memory        | `memory.py`                                                                                 |
 | `contributors/synasapmob/tools/job-crawler` | `job-crawler`   | Job crawler   | `job-crawler.py`, `job-crawler.md`; run from the catalogue URL                              |
 
-The installers and `download-reel.sh` live in `apps/frontend/public/` and are served from the site root. Their documentation lives in the tool folders.
+### Installers and the site root
+
+The installers and `download-reel.sh` live in the tool folder, beside the documentation that describes them (`contributors/default/tools/gateway/gateway.py` beside `gateway.md`, and so on), and they are served from the site root (`/gateway.py`, `/omp.py`, `/opencode.py`, `/download-reel.sh`). So are their tests: each `*_test.py` sits beside the script it tests.
+
+A tool folder is bundled into the website and published under `/catalog/`, so what sits there for the repository and not for the catalogue is left out of both: every `.py` and `.sh` of the owner `default` (the installers), the tests of any script (`*_test.py`) and `__pycache__`. The rule is `collectionIdForPath` in `catalog-collections.ts` (which the catalogue builder uses, so these files are in neither `catalog/index.json` nor the archive of a tool) and the negative patterns of the `import.meta.glob` in `catalog-service.ts` (which keep them out of the JavaScript of the site). `catalog-collections.test.ts` checks the rule, and that every file the site serves from `contributors/` is left out. The scripts of `synasapmob` (`job-crawler.py`, `memory.py`, `link.sh`) are published, as before.
+
+**How the site serves them.** `scripts/served/served-site-files.json` lists each address and where its file is (a key that ends in `/` is a folder). `apps/frontend/scripts/vite/site-files.ts` publishes those files in the build and serves them from `pnpm dev` and `pnpm preview`, and the Dockerfile of the frontend copies the list into its build, so the web app keeps only its own files in `apps/frontend/public/`. `scripts/served/served_files_test.py` keeps the list and the files in agreement, and `apps/frontend/scripts/vite/site-files.test.ts` tests how the list is read. The same list serves the installers of Auto GPLX (see Extensions).
 
 ## Catalogue discovery
 
@@ -64,7 +70,7 @@ The installers and `download-reel.sh` live in `apps/frontend/public/` and are se
 
 URLs in `index.json` are prefixed with `VITE_BASE_PATH` (default `/`).
 
-nginx (`infra/nginx/default.conf.template`) serves `/catalog/*.md` as `text/markdown` and `/catalog/*.sh|py` as `text/plain`, both UTF-8, because nginx has no mapping for these extensions and browsers would download them. Other files under `/catalog/` are served as-is on the site origin with nginx's default types. `curl` is unaffected either way. `apps/frontend/scripts/installers/tests/test_gateway_proxy.py` pins these rules.
+nginx (`infra/nginx/default.conf.template`) serves `/catalog/*.md` as `text/markdown` and `/catalog/*.sh|py` as `text/plain`, both UTF-8, because nginx has no mapping for these extensions and browsers would download them. Other files under `/catalog/` are served as-is on the site origin with nginx's default types. `curl` is unaffected either way. `infra/nginx/nginx_gateway_proxy_test.py` pins these rules.
 
 ## Contribution policy
 
@@ -117,7 +123,7 @@ OMP specifics: providers are rendered between the lines `  # hub-william: provid
 
 ## DOWNLOAD REEL
 
-**Script** (`apps/frontend/public/download-reel.sh`): a Bash wrapper that runs an inline Python 3 program.
+**Script** (`contributors/default/tools/download-reel/download-reel.sh`): a Bash wrapper that runs an inline Python 3 program.
 
 - Arguments: `--platform` (`tiktok`, `facebook`, `x` or `twitter`), the link as `--url` or a positional URL (otherwise it prompts on `/dev/tty`), and `--output-dir` (default `~/Downloads`).
 - The link must be HTTPS without credentials, on port 443, on the platform's host, and a single-video shape (TikTok `/@user/video/<id>`, `vm.`/`vt.tiktok.com/<code>` or `/t/<code>`; X `/status/<id>`; Facebook reel, video, `watch?v=`, `fb.watch/<code>` or `/share/r|v/<code>`).
@@ -199,8 +205,9 @@ The Jobs extension runs this tool every hour on a server, through `apps/crawler`
 
 ## Tests and CI
 
-`apps/frontend/scripts/installers/tests/` holds the Python suite: `test_gateway_installer.py`, `test_opencode_installer.py`, `test_omp_installer.py`, `test_download_reel.py`, `test_link_skills.py`, `test_memory.py`, `test_job_crawler.py` (against a fake browser page, never the live sites) and `test_gateway_proxy.py` (the nginx contract above and the gateway and Playground body limits). It is not part of `pnpm test`.
+The Python tests sit beside what they test: `gateway_installer_test.py`, `opencode_installer_test.py`, `omp_installer_test.py` and `download_reel_test.py` in their tool folders, `link_skills_test.py`, `memory_test.py` and `job_crawler_test.py` (against a fake browser page, never the live sites) in theirs, `infra/nginx/nginx_gateway_proxy_test.py` (the nginx contract above and the gateway and Playground body limits) beside the templates, `apps/api/src/api/gateway/gateway_install_sh_test.py` beside `install.sh`, and the tests of Auto GPLX in its `tests/` folder. They are not part of `pnpm test`.
 
-- `tests/run.sh` runs the suite once per distinct Python version it finds, trying `/usr/bin/python3`, `python3.9` to `python3.14` and `python3` in that order.
-- CI (`.github/workflows/trusted-ci.yml`, job `checks`) runs `python3 -m unittest discover -s tests -p 'test_*.py'` from `apps/frontend/scripts/installers`, and only for pull requests that the repository owner opened from a branch in this repository, or a manual dispatch.
+- `python3 scripts/served/served_run_tests.py` runs them a folder at a time: `unittest discover` does not go down into a folder that is not a package, so from the top it finds no test and still says OK. A folder where no test ran is a failure, and `scripts/served/served_run_tests_test.py` tests that. (The tests of the provider catalogue have their own command, `pnpm catalogue:test`.)
+- `scripts/served/served-run-tests.sh` runs that once per distinct Python version it finds, trying `/usr/bin/python3`, `python3.9` to `python3.14` and `python3` in that order.
+- CI (`.github/workflows/trusted-ci.yml`, job `checks`) runs `python3 scripts/served/served_run_tests.py`, and only for pull requests that the repository owner opened from a branch in this repository, or a manual dispatch.
 - `.github/workflows/contribution-policy.yml` is the check for community pull requests, with its own test in `.github/scripts/contribution-policy.test.mjs`.

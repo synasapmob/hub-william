@@ -5,7 +5,5 @@ build
 .react-router
 supabase/.temp
 
-# Tool documentation is served verbatim. Python installer tests are checked
-# by their own suite rather than the frontend formatter.
-scripts/installers
+# Tool documentation and the installers beside it are served verbatim.
 contributors

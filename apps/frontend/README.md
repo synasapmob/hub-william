@@ -43,4 +43,4 @@ phonemization are fixed to `en`, with the English Piper voice. Reload and start 
 new call after changing speech-worker code.
 
 Root developer commands delegate to this workspace. Standalone installer checks
-live in `scripts/installers/tests/`.
+sit beside what they test (`python3 scripts/served/served_run_tests.py` runs them all).

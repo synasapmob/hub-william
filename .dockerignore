@@ -8,4 +8,4 @@
 **/node_modules
 **/target
 apps/frontend/__pycache__
-apps/frontend/public/__pycache__
+**/__pycache__

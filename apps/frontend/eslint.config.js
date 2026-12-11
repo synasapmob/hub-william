@@ -6,16 +6,10 @@ import tseslint from "typescript-eslint";
 
 export default tseslint.config(
   // Build output and generated router types. `contributors/` is Markdown the
-  // agents read as instructions, and `scripts/installers/` contains Python tests —
-  // neither is JavaScript this config has anything to say about.
+  // agents read as instructions (and the installers beside it): it is not
+  // JavaScript this config has anything to say about.
   {
-    ignores: [
-      "build",
-      ".react-router",
-      "contributors",
-      "scripts/installers",
-      "src/components/ui",
-    ],
+    ignores: ["build", ".react-router", "contributors", "src/components/ui"],
   },
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],

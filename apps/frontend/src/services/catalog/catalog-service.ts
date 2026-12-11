@@ -14,11 +14,21 @@ export const GITHUB_REPOSITORY_URL =
   "https://github.com/synasapmob/hub-william";
 const PUBLISHED_SITE_ORIGIN = "https://hub-william.site";
 
-const sources = import.meta.glob("../../../../../contributors/*/tools/**/*", {
-  query: "?raw",
-  import: "default",
-  eager: true,
-}) as Record<string, string>;
+// Every file of a tool folder, but not what sits there for the repository and not for the catalogue: the installers of the default tools (the site
+// serves them at its root, see collectionIdForPath), the tests of any script, and what Python leaves behind.
+const sources = import.meta.glob(
+  [
+    "../../../../../contributors/*/tools/**/*",
+    "!../../../../../contributors/default/tools/**/*.{py,sh}",
+    "!../../../../../contributors/*/tools/**/*_test.py",
+    "!../../../../../contributors/*/tools/**/__pycache__/**",
+  ],
+  {
+    query: "?raw",
+    import: "default",
+    eager: true,
+  },
+) as Record<string, string>;
 
 function siteAssetUrl(path: string, requestedOrigin?: string) {
   const origin =

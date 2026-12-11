@@ -5,6 +5,7 @@ import { reactRouter } from "@react-router/dev/vite";
 import tailwindcss from "@tailwindcss/vite";
 
 import { catalogEndpoint } from "./scripts/vite/catalog-endpoint.ts";
+import { siteFiles } from "./scripts/vite/site-files.ts";
 
 const INSTALL_SCRIPT_PATH = fileURLToPath(
   new URL("../api/src/api/gateway/install.sh", import.meta.url),
@@ -69,6 +70,7 @@ export default defineConfig(({ mode }) => {
       tailwindcss(),
       reactRouter(),
       catalogEndpoint(),
+      siteFiles(),
       localInstallScriptPlugin(devApiTarget),
     ],
     server: {

@@ -76,7 +76,7 @@ Two workflows run on `pull_request_target`, so the workflow definition always co
 6. `pnpm typecheck`
 7. `pnpm test`: catalogue unit tests, Vitest, `cargo test` for both crates
 8. `pnpm build`: catalogue check, frontend build, `cargo build --locked` for both crates
-9. `python3 -m unittest discover -s tests -p 'test_*.py'` in `apps/frontend/scripts/installers`: installer config writes, model discovery, key and URL handling, `download-reel.sh`, the link and memory scripts, and the nginx gateway proxy contract (`test_gateway_proxy.py` pins the gateway-only `client_max_body_size 0`, the `/catalog/` content types and the Playground chat limits in `infra/nginx/default.conf.template`)
+9. `python3 scripts/served/served_run_tests.py` (each folder of tests, beside what it tests): installer config writes, model discovery, key and URL handling, `download-reel.sh`, the link and memory scripts, and the nginx gateway proxy contract (`nginx_gateway_proxy_test.py` pins the gateway-only `client_max_body_size 0`, the `/catalog/` content types and the Playground chat limits in `infra/nginx/default.conf.template`)
 
 Not run in CI:
 
@@ -123,7 +123,7 @@ Which routes are prerendered, and what the SPA shell serves, is described in [fr
 | `= /index.html`                        | `Cache-Control: no-cache`, since the shell is the one file that changes between deploys                                            |
 | `/`                                    | `try_files $uri /index.html`: the build is a single-page app with no prerendered routes                                            |
 
-Every response carries `X-Robots-Tag: noindex, nofollow`. `test_gateway_proxy.py` pins the internal-route block, the proxy and the asset rule.
+Every response carries `X-Robots-Tag: noindex, nofollow`. `nginx_gateway_proxy_test.py` pins the internal-route block, the proxy and the asset rule.
 
 ## API runtime
 
