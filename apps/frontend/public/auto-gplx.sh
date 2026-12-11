@@ -127,18 +127,13 @@ build_app() {
   rm -rf "$SOURCE_DIR"
   mkdir -p "$SOURCE_DIR"
 
-  for file in qt_app.py mac_system.py make_icns.py app_state.py click_timing.py engine.py key_sequence.py question_bank.py setup.py requirements-mac.txt; do
+  for file in qt_app.py mac_system.py make_icns.py app_state.py click_timing.py engine.py key_sequence.py question_bank.py questions.json setup.py requirements-mac.txt; do
     if [ -n "$SOURCE_FROM" ]; then
       cp "$SOURCE_FROM/$file" "$SOURCE_DIR/$file" || fail "Could not copy $SOURCE_FROM/$file"
     else
       curl -fsSL "$SITE_URL/auto-gplx/$file" -o "$SOURCE_DIR/$file" || fail "Could not download $SITE_URL/auto-gplx/$file"
     fi
   done
-
-  # The bank of questions is not on the site (it is not published): a build from a folder takes it when the folder has one.
-  if [ -n "$SOURCE_FROM" ] && [ -f "$SOURCE_FROM/questions.json" ]; then
-    cp "$SOURCE_FROM/questions.json" "$SOURCE_DIR/questions.json" || fail "Could not copy $SOURCE_FROM/questions.json"
-  fi
 
   step "Setting up Python (the first time takes a few minutes)"
   [ -x "$VENV_DIR/bin/python" ] || run "$PYTHON" -m venv "$VENV_DIR"

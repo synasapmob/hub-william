@@ -46,8 +46,3 @@ deno.lock
 
 # Harvests from scripts/collect-social.mjs, for you to look at before deploying.
 collected/
-
-# The bank of questions of the Smart Pointer tab of Auto GPLX: made on this
-# computer from a book (scripts/installers/make_auto_gplx_questions.py) and not
-# published until the licence of the book is settled.
-apps/frontend/public/auto-gplx/questions.json

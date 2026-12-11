@@ -38,11 +38,6 @@ codesign --verify --deep --strict "$WORK/check/Auto GPLX.app"
 echo "$OUTPUT/auto-gplx-macos.zip"
 echo "$(awk '{print $1}' "$OUTPUT/auto-gplx-macos.zip.sha256")  sha256"
 
-# The bank of questions is not published (see .gitignore): a build from a folder that has it holds it.
-if [ -f "$PUBLIC/auto-gplx/questions.json" ]; then
-  echo "WARNING: this zip holds the bank of questions (questions.json), which is not published: use it on this computer, and do not upload it to the release." >&2
-fi
-
 if git -C "$HERE" rev-parse HEAD >/dev/null 2>&1; then
   echo "$(git -C "$HERE" rev-parse HEAD)  commit"
 
