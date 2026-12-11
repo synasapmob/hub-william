@@ -14,7 +14,7 @@ STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 
 # The files are the ones the installer lists, so what is packed and what is installed cannot drift apart.
-FILES="$(sed -n 's/^\$Files = @(\(.*\))$/\1/p' "$PUBLIC/auto-gplx-windows.ps1" | tr -d '", ' | sed 's/\.py/.py /g; s/\.txt/.txt /g')"
+FILES="$(sed -n 's/^\$Files = @(\(.*\))$/\1/p' "$PUBLIC/auto-gplx-windows.ps1" | tr -d '", ' | sed 's/\.py/.py /g; s/\.txt/.txt /g; s/\.json/.json /g')"
 [ -n "$FILES" ] || { echo "Could not read the list of files from auto-gplx-windows.ps1" >&2; exit 1; }
 
 mkdir -p "$STAGE/auto-gplx-windows/files"

@@ -10,6 +10,7 @@ import json
 import sys
 import threading
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -125,6 +126,12 @@ class MacWindowTest(MacWindowCase):
 
         self.assertIn("macOS", output.getvalue())
         self.assertIn("Accessibility: allowed", output.getvalue())
+        self.assertIn("Smart Pointer: 1 questions in the bank", output.getvalue())  # the bank of the tests has one question
+
+        with mock.patch.dict("os.environ", {"AUTO_GPLX_QUESTIONS": self.bank_file + ".missing"}), contextlib.redirect_stdout(io.StringIO()) as nothing:
+            qt_app.run_check()
+
+        self.assertIn("Smart Pointer: off, this copy has no bank of questions", nothing.getvalue())
 
         self.allowed = False
         output = io.StringIO()

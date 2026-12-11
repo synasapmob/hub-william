@@ -284,6 +284,30 @@ class WindowsSystem:
 
         return None
 
+    @staticmethod
+    def read_texts():
+        """Every text the window in front says (empty when there is none, or it is this one): what the Smart Pointer tab reads the question in, asked of
+        the app itself through UI Automation, with the same limits as find_option."""
+        import uiautomation  # here and nowhere else: the rest of this file needs nothing that is not in Python
+
+        with uiautomation.UIAutomationInitializerInThread():
+            window = uiautomation.GetForegroundControl()
+
+            if window is None or window.ProcessId == os.getpid():
+                return []
+
+            deadline = time.monotonic() + SEARCH_TIME
+            texts = []
+
+            for count, (control, _depth) in enumerate(uiautomation.WalkControl(window, includeTop=True)):
+                if count >= SEARCH_LIMIT or time.monotonic() > deadline:
+                    break
+
+                if isinstance(control.Name, str) and control.Name.strip():
+                    texts.append(control.Name)
+
+        return texts
+
     def pointer(self):
         """(x, y, whether the left button is down) of the cursor, on the whole desktop."""
         point = POINT()

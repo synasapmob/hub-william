@@ -16,7 +16,7 @@ from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPalette, QPixmap
 from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton,
-    QStyle, QStyleOptionFrame, QTabWidget, QToolButton, QToolTip, QVBoxLayout, QWidget,
+    QStyle, QStyleOptionFrame, QTabBar, QTabWidget, QToolButton, QToolTip, QVBoxLayout, QWidget,
 )
 
 from app_state import as_bool, as_int, as_position, as_text, load_state, state_path, write_state
@@ -26,11 +26,12 @@ from click_timing import (
 )
 from engine import START_DELAY, InputUnavailable, PointerEngine
 from key_sequence import (
-    DEFAULT_BINDINGS, DEFAULT_POINTER_ROWS, ENTRY_CHOICES, MAX_STEPS, MODIFIER_LABELS, MODIFIERS, OPTION_COUNT, SAY_EVERY, SHORTCUT_ABOUT,
-    SHORTCUT_KEY_NAMES, SHORTCUT_ROLES, SHORTCUTS, STEP_DELAYS, Binding, SpokenCount, Step, StepCycle, StepPhases, binding_error, bindings_from_state, missing_spots, parse_delays,
-    parse_option, parse_times, pointer_rows_from_state, position_text, spot_users, state_from_bindings, state_from_pointer_rows,
-    warning_text,
+    ADVANCE, DEFAULT_BINDINGS, DEFAULT_POINTER_ROWS, ENTRY_CHOICES, MAX_STEPS, MODIFIER_LABELS, MODIFIERS, OPTION_COUNT, SAY_EVERY, SHORTCUT_ABOUT,
+    PRACTICE, RETRY, SHORTCUT_KEY_NAMES, SHORTCUT_ROLES, SHORTCUTS, STEP_DELAYS, Binding, SpokenCount, Step, StepCycle, StepPhases, binding_error, bindings_from_state, missing_spots, parse_delays,
+    parse_option, parse_times, pointer_rows_from_state, position_text, smart_rows_from_state, spot_users, state_from_bindings, state_from_pointer_rows,
+    state_from_smart_rows, warning_text,
 )
+from question_bank import load_bank
 
 WINDOWS = sys.platform == "win32"
 MAC = sys.platform == "darwin"
@@ -39,10 +40,13 @@ APP_TITLE = "Auto GPLX"
 START_TEXT = "Start Auto"  # each tab has one: the clicks start from the Click tab and the pointer from the Pointer tab
 CANCEL_TEXT = "Cancel (ESC)"
 SAVE_TEXT = "Save position"
-TAB_CLICK, TAB_POINTER = 0, 1
+TAB_CLICK, TAB_POINTER, TAB_SMART = 0, 1, 2
 WIDTH = 460
 ROLE_WIDTH, KEYS_WIDTH, WHERE_WIDTH, COORDINATE_WIDTH = 88, 104, 128, 72  # the boxes of a row of Clicks, each apart: what it does, its keys, where
 SPOT_WARNING_STYLE = "color: #b45309; font-size: 11px;"
+NO_BANK_TIP = "This copy has no bank of questions"
+BETA_STYLE = "QLabel { background: #fef3c7; color: #b45309; border: 1px solid #fcd34d; border-radius: 7px; padding: 0px 5px; font-size: 10px; font-weight: bold; }"  # the badge on a tab that is still being tested
+BETA_TIP = "Beta: this tab is still being tested, and it may click a wrong answer"
 SECTION_STYLE = "font-weight: bold;"
 MARGIN_TOP, MARGIN_SIDE, MARGIN_BOTTOM = 28, 24, 22  # between the window and what is in it
 SECTION_GAP = 18  # between the sections of a tab (Steps, Click spots, Delays)
@@ -299,6 +303,10 @@ def run_check():
 
     for line in lines:
         print(line)
+
+    bank = load_bank()
+
+    print(f"Smart Pointer: {len(bank)} questions in the bank" if bank is not None else "Smart Pointer: off, this copy has no bank of questions")
 
     return 0 if not any("NOT" in line for line in lines) else 1
 
@@ -737,6 +745,8 @@ class StepsTab(QWidget):
     count_tip = ""
     reset_tip = "Back to the first step: the count of every step and what is said aloud start again from the beginning"
     engine_class = None  # what runs it
+    hidden_shortcuts = ()  # the shortcuts (indexes of SHORTCUTS) whose row of Actions this tab does not show: it has no use for them
+    add_button = None  # the button that adds a step, when the tab has a list of them
 
     def __init__(self, owner):
         super().__init__()
@@ -800,10 +810,22 @@ class StepsTab(QWidget):
 
         return self.phases
 
+    def bank_in_use(self):
+        """The bank of questions the run reads the answers in (the Smart Pointer tab), or None."""
+        return None
+
+    def warning_words(self, steps):
+        """The warning beside a spot that is not set, when the steps `steps` (numbers) need it ("" for none)."""
+        return warning_text(steps)
+
+    def users_words(self, index):
+        """Who uses the spot of the shortcut `index`, in words, for its popover."""
+        return spot_users(self.rows(), index)
+
     def make_engine(self, cycle, phases):
         return self.engine_class(
             self.owner.system, cycle, list(self.shortcut_positions), phases, self.spoken, self.refresh_requested, lambda: self.count_on,
-            bindings=list(self.shortcut_bindings),
+            bindings=list(self.shortcut_bindings), bank=self.bank_in_use(),
         )
 
     # ----- building
@@ -812,8 +834,14 @@ class StepsTab(QWidget):
         layout = QVBoxLayout(self)
 
         layout.setSpacing(6)
+        self.build_steps(layout)
+        self.build_actions(layout)
+        self.build_foot(layout)
 
-        # Steps
+        self.set_rows(self.first_rows())
+
+    def build_steps(self, layout):
+        """The list of steps: its name with the button that adds a step, the titles of its columns, and the rows."""
         self.steps_layout = QVBoxLayout()
         self.steps_layout.setSpacing(6)  # as far apart as the click spots below
         self.add_button = QPushButton("+ Add")
@@ -850,6 +878,7 @@ class StepsTab(QWidget):
         layout.addLayout(titles)
         layout.addLayout(self.steps_layout)
 
+    def build_actions(self, layout):
         # Actions: a row for each shortcut, of boxes that are each apart: what it does, its keys (pressed, they take new ones) and where it clicks (pressed,
         # it opens the popover where the spot is changed)
         self.role_boxes = []
@@ -895,6 +924,7 @@ class StepsTab(QWidget):
 
             for column, box in enumerate((role_box, shortcut_box, chip)):
                 spots.addWidget(box, index * 2 + 1, column)
+                box.setVisible(index not in self.hidden_shortcuts)
 
             spots.addWidget(warning, index * 2 + 2, 1, 1, 2)
             self.role_boxes.append(role_box)
@@ -905,6 +935,7 @@ class StepsTab(QWidget):
         spots.setColumnStretch(3, 1)
         layout.addLayout(spots)
 
+    def build_foot(self, layout):
         # the rest
         self.count_check = QCheckBox("Count")
         self.count_check.setIcon(self.style().standardIcon(QStyle.SP_MediaVolume))  # a speaker: it says the count aloud
@@ -922,8 +953,6 @@ class StepsTab(QWidget):
         layout.addSpacing(BLOCK_GAP)
         layout.addStretch(1)  # a taller window gives its space to this gap: the buttons stay at the foot
         layout.addWidget(self.button)
-
-        self.set_rows(self.first_rows())
 
     # ----- the spots
 
@@ -944,8 +973,10 @@ class StepsTab(QWidget):
             chip.setText(position_text(self.shortcut_positions[index]))
             chip.setToolTip(f"{names[index]}: {SHORTCUT_ABOUT[index]} (press to change where)")
             self.shortcut_boxes[index].show_keys(names[index], f"{SHORTCUT_ROLES[index]}: click, then press the keys you want (Esc leaves it as it is)")
-            warning.setText(warning_text(missing[index]) if index in missing else "")
-            warning.setVisible(index in missing)
+            words = self.warning_words(missing[index]) if index in missing else ""
+
+            warning.setText(words)
+            warning.setVisible(bool(words))
 
         for step_row in self.step_rows:
             step_row.set_names(names)
@@ -971,7 +1002,7 @@ class StepsTab(QWidget):
             return
 
         self.spot_popover.open_for(
-            index, self.shortcut_names()[index], SHORTCUT_ABOUT[index], self.shortcut_positions[index], spot_users(self.rows(), index), self.spot_chips[index],
+            index, self.shortcut_names()[index], SHORTCUT_ABOUT[index], self.shortcut_positions[index], self.users_words(index), self.spot_chips[index],
         )
 
     def set_spot(self, target, position):
@@ -1081,7 +1112,9 @@ class StepsTab(QWidget):
             step_row.set_number(number)
             step_row.set_inputs_enabled(not running, len(self.step_rows) > 1)
 
-        self.add_button.setEnabled(not running and len(self.step_rows) < MAX_STEPS)
+        if self.add_button is not None:
+            self.add_button.setEnabled(not running and len(self.step_rows) < MAX_STEPS)
+
         self.apply_marks()  # a row that was added or taken out may be the one on top
 
         if resize:
@@ -1302,6 +1335,143 @@ class PointerTab(StepsTab):
         self.spoken.restore(state.get("counted") if isinstance(state, dict) else None)
 
 
+class TimesRow(QWidget):
+    """The one row of the Smart Pointer tab: how many questions it answers before Done runs, in the box of Times (which says how many it has answered so
+    far). It has what the engine and the list of steps ask of a row, so the tab runs as the Pointer tab does, with one step that begins with Practice."""
+
+    changed = Signal()  # something in the row was edited
+    removed = Signal(object)  # (the list of steps connects it; there is one row and it is not taken out)
+
+    def __init__(self, times, names=None):
+        super().__init__()
+
+        self.times = TimesBox(times, TIMES_WIDTH)  # the number to make, which is typed, after the answers made so far, which are not
+        self.made = self.times.made
+
+        self.times.textChanged.connect(lambda *_: self.changed.emit())
+        self.set_names(names or SHORTCUT_NAMES)
+
+        box = QHBoxLayout(self)
+
+        box.setContentsMargins(0, 0, 0, 0)
+        box.addWidget(self.times)
+        box.addStretch(1)
+
+    def set_names(self, names):
+        """The tooltips say which keys each thing is, as they are now: the person can change them, and how long it waits."""
+        wait = delays_in_words(STEP_DELAYS)
+
+        self.made.setToolTip("How many questions it has answered so far")
+        self.times.setToolTip(
+            f"How many questions it answers. After the last, {wait} later, picked at random, {SHORTCUT_ROLES[ADVANCE]} runs ({names[ADVANCE]}), then "
+            f"{SHORTCUT_ROLES[PRACTICE]} ({names[PRACTICE]}), and it begins again; 0 keeps it answering until you press {names[ADVANCE]}"
+        )
+
+    def set_number(self, number):
+        """The place of the row in the list: the one row says nothing of it."""
+
+    def set_active(self, active):
+        """The step under way: the one step is always it, and nothing shows it."""
+
+    def set_made(self, made):
+        self.times.set_made(made)
+
+    def set_inputs_enabled(self, enabled, several):
+        self.times.setEnabled(enabled)
+
+    def values(self):
+        """(option, entry, times) as a row of the Pointer tab has them: the first answer, Practice when it begins, and the times as typed."""
+        return "1", PRACTICE, self.times.text()
+
+
+class SmartPointerTab(StepsTab):
+    """The tab that answers by itself: it reads the question on the screen, clicks its right answer from the bank of questions (the first answer when the bank
+    does not know the question), then the right arrow, as many times as its one box of Times says; then Done, Practice, and again, for as long as it runs.
+    It is one step of the Pointer tab that begins with Practice, which is why the delays and the shortcuts are the same."""
+
+    heading = "Times"
+    state_key = "smart_pointer"
+    running_reason = "Answering questions"
+    count_tip = "Say aloud how many questions it has answered"
+    reset_tip = "Back to zero: the answers made so far and what is said aloud start again from the beginning (while it runs, the round begins again at Practice)"
+    engine_class = PointerEngine
+    hidden_shortcuts = (RETRY,)  # a round has no use for it
+
+    def build_steps(self, layout):
+        self.question_bank = load_bank()  # None in a copy that has no file of questions: the tab cannot start, and says why
+        self.steps_layout = QVBoxLayout()  # (the one row of Times)
+        self.times_label = QLabel(self.heading)
+        self.bank_note = QLabel(NO_BANK_TIP)
+
+        self.bank_note.setStyleSheet(SPOT_WARNING_STYLE)
+        self.bank_note.setVisible(self.question_bank is None)
+
+        self.reset_button = icon_button(self.reset_tip, self.start_over)
+
+        title = QHBoxLayout()  # the name with the arrow of refreshing beside it, as the title Option has in the Pointer tab
+
+        title.setSpacing(2)
+        title.addWidget(self.times_label)
+        title.addWidget(self.reset_button)
+
+        line = QHBoxLayout()  # the name and its box on one line
+
+        line.setSpacing(12)  # as the Extensions
+        line.addLayout(title)
+        line.addLayout(self.steps_layout)
+        line.addStretch(1)
+        layout.addLayout(line)
+        layout.addWidget(self.bank_note)
+
+    def make_row(self, values):
+        return TimesRow(values[2], self.shortcut_names())
+
+    def new_values(self):
+        return smart_rows_from_state(None)[0]
+
+    def first_rows(self):
+        return smart_rows_from_state(None)
+
+    def state_rows(self, rows):
+        return state_from_smart_rows(rows)
+
+    def rows_from_state(self, state):
+        return smart_rows_from_state(state)
+
+    def rows_blocker(self):
+        if self.question_bank is None:
+            return NO_BANK_TIP
+
+        try:
+            parse_times(self.step_rows[0].times.text())
+        except ValueError as error:
+            return f"Times: {error}"
+
+        return None
+
+    def step_code(self, value):
+        return parse_option(value)
+
+    def bank_in_use(self):
+        return self.question_bank
+
+    def warning_words(self, steps):
+        return ""  # nothing is said of a spot that is not set: the click is left out
+
+    def users_words(self, index):
+        return {ADVANCE: "the end of every round", PRACTICE: "the start of every round"}.get(index, "nothing")
+
+    # ----- saved state
+
+    def collect(self):
+        return {**super().collect(), "counted": self.spoken.snapshot()}
+
+    def apply(self, state):
+        super().apply(state)
+
+        self.spoken.restore(state.get("counted") if isinstance(state, dict) else None)
+
+
 class Window(QWidget):
     step_shown = Signal(int)  # the engine, in its thread, says which step is under way (0 is the first): the window marks it in its own
 
@@ -1407,9 +1577,19 @@ class Window(QWidget):
         self.tabs.addTab(self.build_click_tab(), "Click")
 
         self.pointer = PointerTab(self)
-        self.step_tabs = (self.pointer,)
+        self.smart = SmartPointerTab(self)
+        self.step_tabs = (self.pointer, self.smart)
 
         self.tabs.addTab(self.pointer, "Pointer")
+        self.tabs.addTab(self.smart, "Smart Pointer")
+
+        self.beta_badge = QLabel("Beta")  # on the tab itself, beside its name: it is still being tested
+
+        self.beta_badge.setStyleSheet(BETA_STYLE)
+        self.beta_badge.setFixedHeight(15)  # tall enough for the corners to be round
+        self.beta_badge.setAttribute(Qt.WA_TransparentForMouseEvents)  # a click on it is a click on the tab
+        self.tabs.tabBar().setTabButton(TAB_SMART, QTabBar.RightSide, self.beta_badge)
+        self.tabs.setTabToolTip(TAB_SMART, BETA_TIP)
         self.tabs.currentChanged.connect(lambda *_: QTimer.singleShot(0, self.fit))  # the list of steps may be longer than the Click tab is
         layout.addWidget(self.tabs, 1)
 
@@ -1564,7 +1744,7 @@ class Window(QWidget):
                 "position": listed(self.position),
                 "sound": self.click_check.isChecked(),
             },
-            self.pointer.state_key: self.pointer.collect(),
+            **{tab.state_key: tab.collect() for tab in self.step_tabs},
         }
 
     def apply_state(self, saved):
@@ -1611,7 +1791,7 @@ class Window(QWidget):
         for tab in self.step_tabs:
             tab.apply(saved.get(tab.state_key))
 
-        self.tabs.setCurrentIndex(as_int(saved.get("tab"), TAB_CLICK, TAB_POINTER, TAB_CLICK))
+        self.tabs.setCurrentIndex(as_int(saved.get("tab"), TAB_CLICK, TAB_SMART, TAB_CLICK))
 
     def save_state(self):
         """Writes what is kept for the next run, when it is not what the file holds. Called often, so it costs nothing."""
