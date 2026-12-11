@@ -16,7 +16,7 @@ from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPalette, QPixmap
 from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton,
-    QStyle, QStyleOptionFrame, QTabWidget, QToolButton, QToolTip, QVBoxLayout, QWidget,
+    QStyle, QStyleOptionFrame, QTabBar, QTabWidget, QToolButton, QToolTip, QVBoxLayout, QWidget,
 )
 
 from app_state import as_bool, as_int, as_position, as_text, load_state, state_path, write_state
@@ -45,6 +45,8 @@ WIDTH = 460
 ROLE_WIDTH, KEYS_WIDTH, WHERE_WIDTH, COORDINATE_WIDTH = 88, 104, 128, 72  # the boxes of a row of Clicks, each apart: what it does, its keys, where
 SPOT_WARNING_STYLE = "color: #b45309; font-size: 11px;"
 NO_BANK_TIP = "This copy has no bank of questions"
+BETA_STYLE = "QLabel { background: #fef3c7; color: #b45309; border: 1px solid #fcd34d; border-radius: 7px; padding: 0px 5px; font-size: 10px; font-weight: bold; }"  # the badge on a tab that is still being tested
+BETA_TIP = "Beta: this tab is still being tested, and it may click a wrong answer"
 SECTION_STYLE = "font-weight: bold;"
 MARGIN_TOP, MARGIN_SIDE, MARGIN_BOTTOM = 28, 24, 22  # between the window and what is in it
 SECTION_GAP = 18  # between the sections of a tab (Steps, Click spots, Delays)
@@ -1580,6 +1582,14 @@ class Window(QWidget):
 
         self.tabs.addTab(self.pointer, "Pointer")
         self.tabs.addTab(self.smart, "Smart Pointer")
+
+        self.beta_badge = QLabel("Beta")  # on the tab itself, beside its name: it is still being tested
+
+        self.beta_badge.setStyleSheet(BETA_STYLE)
+        self.beta_badge.setFixedHeight(15)  # tall enough for the corners to be round
+        self.beta_badge.setAttribute(Qt.WA_TransparentForMouseEvents)  # a click on it is a click on the tab
+        self.tabs.tabBar().setTabButton(TAB_SMART, QTabBar.RightSide, self.beta_badge)
+        self.tabs.setTabToolTip(TAB_SMART, BETA_TIP)
         self.tabs.currentChanged.connect(lambda *_: QTimer.singleShot(0, self.fit))  # the list of steps may be longer than the Click tab is
         layout.addWidget(self.tabs, 1)
 

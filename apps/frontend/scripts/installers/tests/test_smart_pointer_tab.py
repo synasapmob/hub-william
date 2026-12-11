@@ -17,6 +17,7 @@ from window_harness import AVAILABLE, MacWindowCase  # noqa: E402
 
 if AVAILABLE:
     import qt_app
+    from PySide6.QtWidgets import QTabBar
 
 A, B, C = (300, 200), (400, 250), (500, 300)  # where the answers 1, 2 and 3 are on the screen
 DONE, PRACTICE = (11, 12), (31, 32)  # where the two actions click
@@ -71,6 +72,17 @@ class SmartPointerTabTest(MacWindowCase):
         self.assertEqual([box.text() for box in tab.role_boxes if not box.isHidden()], ["Done", "Practice"])  # Retry has no use in a round
         self.assertEqual((tab.count_check.text(), tab.camera_check.text()), ("Count", "Camera"))
         self.assertTrue(tab.button.isEnabled())
+
+    def test_the_tab_says_beta_on_itself_and_the_other_tabs_do_not(self):
+        bar = self.window.tabs.tabBar()
+        badge = bar.tabButton(2, QTabBar.RightSide)
+
+        self.assertEqual(badge.text(), "Beta")
+        self.assertTrue(badge.isVisible())
+        self.assertTrue(bar.tabRect(2).contains(badge.geometry()))  # on the tab, beside its name
+        self.assertEqual(self.window.tabs.tabText(2), "Smart Pointer")  # the name is still the name
+        self.assertIn("still being tested", self.window.tabs.tabToolTip(2))
+        self.assertEqual([bar.tabButton(index, QTabBar.RightSide) for index in (0, 1)], [None, None])
 
     def test_times_and_its_box_are_on_one_line_and_a_spot_that_is_not_set_is_not_warned_about(self):
         tab, window, box = self.tab, self.window, self.tab.step_rows[0].times
