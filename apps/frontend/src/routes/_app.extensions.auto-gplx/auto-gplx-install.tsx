@@ -45,8 +45,9 @@ function Banner() {
 
 /**
  * How to put the app on a computer, for both systems at once: a download on
- * Windows, and on macOS one command, which builds the app on the machine it
- * runs on (so the system does not block it as a program from the internet).
+ * Windows, and on macOS one command, which downloads the app already built (what
+ * curl downloads has no download flag, so the system does not block it as a
+ * program from the internet).
  */
 export default function AutoGplxInstall({
   siteOrigin,
@@ -84,7 +85,7 @@ export default function AutoGplxInstall({
           </Flex>
 
           <CopyCommand
-            command={`curl -fsSL ${catalogService.autoGplxInstallerUrl(siteOrigin)} | bash -s -- --url=${siteOrigin}`}
+            command={`curl -fsSL ${catalogService.autoGplxInstallerUrl(siteOrigin)} | bash`}
           />
         </div>
       </div>
