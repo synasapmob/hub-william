@@ -9,6 +9,18 @@ export const TOOL_IDS = [
   "job-crawler",
 ] as const;
 
+/**
+ * The default tools whose script is an installer, served at the root of the
+ * site. `catalog-service.ts` leaves the same four out of its glob, which can
+ * only take literal patterns, so change both together.
+ */
+const INSTALLER_TOOL_IDS: readonly string[] = [
+  "gateway",
+  "omp",
+  "opencode",
+  "download-reel",
+];
+
 interface CatalogCollectionPresentation {
   label: string;
   summary: string;
@@ -73,11 +85,14 @@ export function collectionIdForPath(path: string): string | null {
   const id = segments[3];
   const name = segments[segments.length - 1];
   // What sits in a tool folder for the repository, not for the catalogue: what Python leaves behind, the tests of a script (*_test.py), and the installers of the
-  // default tools, which the site serves at its root (scripts/served/served-site-files.json) and which are not published here.
+  // default tools, which the site serves at its root (scripts/served/served-site-files.json) and which are not published here. The other scripts of
+  // `default` (job-crawler.py) are published like any script of a contributor.
   if (
     segments.includes("__pycache__") ||
     /_test\.py$/.test(name) ||
-    (owner === "default" && /\.(py|sh)$/.test(name))
+    (owner === "default" &&
+      INSTALLER_TOOL_IDS.includes(id) &&
+      /\.(py|sh)$/.test(name))
   )
     return null;
   if (

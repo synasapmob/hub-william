@@ -95,10 +95,6 @@ export default function JobsBoard() {
         <header className="space-y-2 px-5 pt-5 pb-4 sm:px-6">
           <Breadcrumb>
             <BreadcrumbList className="font-mono text-xs">
-              <BreadcrumbSeparator>
-                <ChevronLeft />
-              </BreadcrumbSeparator>
-
               <BreadcrumbItem>
                 <BreadcrumbLink asChild>
                   <Link to="/extensions">Extensions</Link>

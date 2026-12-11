@@ -14,7 +14,7 @@ FOLDERS = (
     "contributors/default/tools/omp",
     "contributors/default/tools/opencode",
     "contributors/default/tools/download-reel",
-    "contributors/synasapmob/tools/job-crawler",
+    "contributors/default/tools/job-crawler",
     "contributors/synasapmob/tools/memory",
     "contributors/synasapmob/tools/link-skills",
     "contributors/default/extensions/auto-gplx/tests",
