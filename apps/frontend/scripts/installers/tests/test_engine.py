@@ -15,6 +15,7 @@ sys.path.insert(0, str(SOURCE))
 
 import engine  # noqa: E402
 import key_sequence as keys  # noqa: E402
+import question_bank  # noqa: E402
 
 A, B, C = (100, 110), (200, 210), (300, 310)  # the spots of Opt+/, Opt+. and Opt+,
 
@@ -22,9 +23,10 @@ A, B, C = (100, 110), (200, 210), (300, 310)  # the spots of Opt+/, Opt+. and Op
 class FakeSystem:
     """A system with a clock of its own: waiting moves the clock, and nothing really sleeps."""
 
-    def __init__(self, stop_at, held=(), modifier=(), refresh_at=None, refresh=None, options=None, appears_at=0.0):
+    def __init__(self, stop_at, held=(), modifier=(), refresh_at=None, refresh=None, options=None, appears_at=0.0, texts=()):
         self.asked_about = []  # the bindings each look at the shortcuts was told of
         self.options = options or {}  # {number of an answer: where it is}
+        self.texts = list(texts)  # what the window says: the question is among it
         self.appears_at = appears_at  # the answers are on the screen from this time on
         self.time = 0.0
         self.stop_at = stop_at
@@ -69,6 +71,11 @@ class FakeSystem:
         self.note("find", number)
 
         return self.options.get(number) if self.time >= self.appears_at else None
+
+    def read_texts(self):
+        self.note("read")
+
+        return list(self.texts)
 
     def shortcuts_down(self, bindings):
         self.asked_about.append(list(bindings))
@@ -392,6 +399,40 @@ class PointerLoopTest(StepLoopCases, unittest.TestCase):
 
         self.assertEqual(moves(log), [])  # no click, and no arrow either
         self.assertLess(log[-1][0], 1.3 + engine.FIND_WAIT + engine.FIND_POLL + 0.1)  # it did not wait out the 60 s: the run ended
+
+    # ----- the Smart Pointer tab (an engine with a bank)
+
+    def run_with_bank(self, texts, step_number=2, stop_at=5.0):
+        """A run of one step (of the option `step_number`) over a window that says `texts`, with a bank that knows the colour of the sky."""
+        refresh = threading.Event()
+        system = FakeSystem(stop_at, refresh=refresh, options={1: P1, 2: P2, 3: P3}, texts=texts)
+        cycle = keys.StepCycle([keys.Step(step_number, None, 0)], [0.3], 0)
+        bank = question_bank.QuestionBank([("Which colour is the sky?", 3, ["Red", "Green", "Blue"])])
+        the_engine = engine.PointerEngine(system, cycle, [None] * 3, keys.StepPhases(cycle, waited=1.0), keys.SpokenCount((1,)), refresh, lambda: False, bank=bank)
+
+        the_engine.run(threading.Event())
+
+        return system.log
+
+    def test_with_the_extension_the_step_clicks_the_right_answer_of_the_question_and_not_its_own_option(self):
+        log = self.run_with_bank(["Quiz", "Which colour is the sky?", "1-Red", "2-Green", "3-Blue"])
+
+        self.assertGreater(len(clicks(log)), 3)
+        self.assertEqual({what for _time, what in clicks(log)}, {P3})  # the step says 2; the question says 3
+        self.assertEqual(len(of(log, "read")), len(clicks(log)))  # the question is read again before each click: the next one is another
+
+    def test_a_question_that_the_bank_does_not_know_gets_the_first_answer_so_that_the_run_goes_on(self):
+        for texts in (["Quiz", "What is this sign?", "1-Stop", "2-Go", "3-Wait"], []):
+            log = self.run_with_bank(texts, step_number=2)
+
+            self.assertEqual({what for _time, what in clicks(log)}, {P1}, texts)  # not the 2 of the step
+            self.assertIn(R, [what for _time, what in moves(log)])  # and the right arrow after it: the run goes on to the next question
+
+    def test_without_the_extension_the_window_is_not_read(self):
+        log, _index = run_pointer(3.0, [(P1, None, 0)])
+
+        self.assertEqual(of(log, "read"), [])
+        self.assertTrue(clicks(log))
 
 
 class DefaultsTest(unittest.TestCase):

@@ -127,7 +127,7 @@ build_app() {
   rm -rf "$SOURCE_DIR"
   mkdir -p "$SOURCE_DIR"
 
-  for file in qt_app.py mac_system.py make_icns.py app_state.py click_timing.py engine.py key_sequence.py setup.py requirements-mac.txt; do
+  for file in qt_app.py mac_system.py make_icns.py app_state.py click_timing.py engine.py key_sequence.py question_bank.py questions.json setup.py requirements-mac.txt; do
     if [ -n "$SOURCE_FROM" ]; then
       cp "$SOURCE_FROM/$file" "$SOURCE_DIR/$file" || fail "Could not copy $SOURCE_FROM/$file"
     else

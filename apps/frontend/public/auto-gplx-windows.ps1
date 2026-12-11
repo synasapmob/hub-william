@@ -27,7 +27,7 @@ param(
 $ErrorActionPreference = "Stop"
 
 $AppName = "Auto GPLX"
-$Files = @("qt_app.py", "windows_system.py", "engine.py", "key_sequence.py", "click_timing.py", "click_sound.py", "app_state.py", "requirements-windows.txt")
+$Files = @("qt_app.py", "windows_system.py", "engine.py", "key_sequence.py", "question_bank.py", "questions.json", "click_timing.py", "click_sound.py", "app_state.py", "requirements-windows.txt")
 $MinPython = 310
 $Url = $Url.TrimEnd("/")
 

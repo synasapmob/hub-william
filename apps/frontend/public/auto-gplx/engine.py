@@ -8,6 +8,8 @@ with a clock that is not real. `system` has these methods (all of them may be ca
     press_key(name)          press and release a key by its name ("right") in the app in front
     click(x, y)              click there, with no modifier key
     find_option(number)      where (x, y) the answer that begins with `number` and a dash ("1-this one") is in the app in front, or None when it is not there
+    read_texts()             every text that the window of the app in front says (a list of strings: the question and its answers among them); only the
+                             Smart Pointer tab asks for it
     shortcuts_down(bindings) for each of `bindings` (the shortcuts as they are now: Binding of key_sequence), whether it is held now: its key
                              with exactly its modifiers
     modifier_down()          whether any modifier key (Ctrl, Option or Alt, Shift, Command or Windows) is held
@@ -16,7 +18,7 @@ with a clock that is not real. `system` has these methods (all of them may be ca
     show_step(index)         the step under way changed (0 is the first of the list): show it
 """
 from key_sequence import ADVANCE, DEFAULT_BINDINGS, KEY_NAMES, SHORTCUTS, StepPhases, fired, number_words
-
+from question_bank import FIRST_OPTION
 
 
 class InputUnavailable(Exception):
@@ -39,8 +41,9 @@ class StepEngine:
     also what fires by itself (the action of a step, and Done when its presses are made), told by a sound, and a shortcut pressed by hand is not.
     """
 
-    def __init__(self, system, cycle, positions, phases, spoken, refresh, count_on, start_delay=START_DELAY, bindings=None):
+    def __init__(self, system, cycle, positions, phases, spoken, refresh, count_on, start_delay=START_DELAY, bindings=None, bank=None):
         self.system = system
+        self.bank = bank  # the QuestionBank of the Smart Pointer tab, and None for the Pointer tab
         self.cycle = cycle
         self.positions = positions  # one spot (x, y) or None for each of SHORTCUTS
         self.phases = phases
@@ -151,14 +154,25 @@ class StepEngine:
 
 class PointerEngine(StepEngine):
     """Each step clicks its option: the answer that begins with its number, wherever it is on the screen each time. When it is not there after FIND_WAIT
-    the run is over (and the step stays in orange), rather than click somewhere else."""
+    the run is over (and the step stays in orange), rather than click somewhere else.
+
+    With a `bank` (the Smart Pointer tab) the number is not the one of the step but the right answer of the question on the screen each time, and the
+    first answer when the bank does not know the question (a picture, say), so that the run goes on to the next."""
+
+    def chosen(self, step):
+        """The number of the answer to click: the one of the step, or what the bank says of the question on the screen."""
+        if self.bank is None:
+            return step.code
+
+        return self.bank.answer(self.system.read_texts()) or FIRST_OPTION
 
     def act(self, step, cancel):
         system = self.system
+        number = self.chosen(step)
         deadline = system.now() + FIND_WAIT
 
         while True:
-            position = system.find_option(step.code)
+            position = system.find_option(number)
 
             if position is not None:
                 return self.click_spot(position, cancel)
