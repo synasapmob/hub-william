@@ -9,15 +9,15 @@ import {
 } from "./catalog-collections";
 
 describe("supported tool catalogue", () => {
-  it("publishes the current shared tools including DOWNLOAD REEL", () => {
+  it("publishes the current shared tools, without the ones that moved to a contributor", () => {
     expect(catalogService.collections().map((tool) => tool.id)).toEqual([
       "gateway",
+      "job-crawler",
+    ]);
+    for (const notShared of [
       "download-reel",
       "edge-tts",
       "vosk",
-      "job-crawler",
-    ]);
-    for (const retired of [
       "documents",
       "mcp",
       "skills",
@@ -26,7 +26,7 @@ describe("supported tool catalogue", () => {
       "opencode",
       "omp",
     ]) {
-      expect(catalogService.findCollection(retired)).toBeNull();
+      expect(catalogService.findCollection(notShared)).toBeNull();
     }
   });
 
@@ -136,11 +136,18 @@ describe("supported tool catalogue", () => {
 });
 
 describe("contributed skills", () => {
-  it("shows a contributor's skills, link script and memory as plain tool cards", () => {
+  it("shows a contributor's tools as plain tool cards", () => {
     expect(catalogService.contributors()).toContain("synasapmob");
     expect(
       catalogService.collections("synasapmob").map((tool) => tool.id),
-    ).toEqual(["skills", "link-skills", "memory"]);
+    ).toEqual([
+      "download-reel",
+      "edge-tts",
+      "vosk",
+      "skills",
+      "link-skills",
+      "memory",
+    ]);
     expect(catalogService.findCollection("skills")).toBeNull();
   });
 

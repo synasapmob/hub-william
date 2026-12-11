@@ -15,12 +15,13 @@ export const GITHUB_REPOSITORY_URL =
   "https://github.com/synasapmob/hub-william";
 const PUBLISHED_SITE_ORIGIN = "https://hub-william.site";
 
-// Every file of a tool folder, but not what sits there for the repository and not for the catalogue: the installers of the default tools (the site
-// serves them at its root, see collectionIdForPath), the tests of any script, and what Python leaves behind.
+// Every file of a tool folder, but not what sits there for the repository and not for the catalogue: the installers of the tools that the site
+// serves at its root (see collectionIdForPath), the tests of any script, and what Python leaves behind.
 const sources = import.meta.glob(
   [
     "../../../../../contributors/*/tools/**/*",
-    "!../../../../../contributors/default/tools/{gateway,omp,opencode,download-reel}/**/*.{py,sh}",
+    "!../../../../../contributors/default/tools/{gateway,omp,opencode}/**/*.{py,sh}",
+    "!../../../../../contributors/synasapmob/tools/download-reel/**/*.{py,sh}",
     "!../../../../../contributors/*/tools/**/*_test.py",
     "!../../../../../contributors/*/tools/**/__pycache__/**",
   ],

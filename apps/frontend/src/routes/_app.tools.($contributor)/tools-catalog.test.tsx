@@ -23,12 +23,7 @@ describe("ToolsCatalog", () => {
   it("renders one flat node per functional collection", () => {
     renderTools();
 
-    for (const name of [
-      "GATEWAY",
-      "DOWNLOAD REEL",
-      "AUDIO TO TEXT",
-      "JOB CRAWLER",
-    ]) {
+    for (const name of ["GATEWAY", "JOB CRAWLER"]) {
       expect(
         screen.getByRole("button", { name: new RegExp(name) }),
       ).toBeVisible();
@@ -36,7 +31,7 @@ describe("ToolsCatalog", () => {
 
     expect(
       screen.queryByRole("button", {
-        name: /DOCUMENTS|MCP|LIBRARIES|HARNESS|OPENCODE|OMP/,
+        name: /DOCUMENTS|MCP|LIBRARIES|HARNESS|OPENCODE|OMP|DOWNLOAD REEL|TEXT TO AUDIO|AUDIO TO TEXT/,
       }),
     ).toBeNull();
   });
@@ -172,7 +167,7 @@ describe("ToolsCatalog", () => {
 
   it("finds DOWNLOAD REEL and copies a curl command with platform and URL options", async () => {
     const user = userEvent.setup();
-    renderTools();
+    renderTools("/tools/synasapmob", "synasapmob");
 
     await user.type(
       screen.getByRole("searchbox", { name: "Search the catalogue" }),
@@ -199,13 +194,20 @@ describe("ToolsCatalog", () => {
     expect(screen.getByRole("button", { name: "Copied" })).toBeVisible();
   });
 
-  it("lists a contributor's skills, link script and memory tools as plain cards", () => {
+  it("lists a contributor's tools as plain cards", () => {
     renderTools("/tools/synasapmob", "synasapmob");
 
-    expect(screen.getByRole("heading", { name: "SKILLS" })).toBeVisible();
-    expect(screen.getByRole("heading", { name: "LINK SKILLS" })).toBeVisible();
-    expect(screen.getByRole("heading", { name: "MEMORY" })).toBeVisible();
-    expect(screen.getAllByRole("heading", { level: 3 })).toHaveLength(3);
+    for (const name of [
+      "DOWNLOAD REEL",
+      "TEXT TO AUDIO",
+      "AUDIO TO TEXT",
+      "SKILLS",
+      "LINK SKILLS",
+      "MEMORY",
+    ]) {
+      expect(screen.getByRole("heading", { name })).toBeVisible();
+    }
+    expect(screen.getAllByRole("heading", { level: 3 })).toHaveLength(6);
   });
 
   it("keeps every skill in one sheet with a single download", () => {

@@ -4,24 +4,24 @@ Tools are folders of text files under `contributors/<owner>/tools/<tool-id>/`. T
 
 ## Layout
 
-| Folder                                      | Tool id         | Label         | What it holds                                                                               |
-| ------------------------------------------- | --------------- | ------------- | ------------------------------------------------------------------------------------------- |
-| `contributors/default/tools/gateway`        | `gateway`       | Gateway       | `gateway.md`; installer served as `/gateway.py`                                             |
-| `contributors/default/tools/opencode`       | `opencode`      | OpenCode      | `opencode.md`; installer served as `/opencode.py`                                           |
-| `contributors/default/tools/omp`            | `omp`           | OMP           | `omp.md`; installer served as `/omp.py`                                                     |
-| `contributors/default/tools/download-reel`  | `download-reel` | DOWNLOAD REEL | `download-reel.md`; script served as `/download-reel.sh`; API relay and a page in the sheet |
-| `contributors/default/tools/edge-tts`       | `edge-tts`      | TEXT TO AUDIO | `edge-tts.md`; API endpoint `POST /tts` and a generator in the sheet                        |
-| `contributors/default/tools/vosk`           | `vosk`          | AUDIO TO TEXT | `vosk.md`; in-browser recorder and transcriber in the sheet                                 |
-| `contributors/default/tools/job-crawler`    | `job-crawler`   | Job crawler   | `job-crawler.py`, `job-crawler.md`; run from the catalogue URL                              |
-| `contributors/synasapmob/tools/skills`      | `skills`        | Skills        | One folder per skill (`SKILL.md` and its references) plus `rules/AGENTS.md`                 |
-| `contributors/synasapmob/tools/link-skills` | `link-skills`   | Link skills   | `link.sh`, `unlink.sh`                                                                      |
-| `contributors/synasapmob/tools/memory`      | `memory`        | Memory        | `memory.py`                                                                                 |
+| Folder                                        | Tool id         | Label         | What it holds                                                                               |
+| --------------------------------------------- | --------------- | ------------- | ------------------------------------------------------------------------------------------- |
+| `contributors/default/tools/gateway`          | `gateway`       | Gateway       | `gateway.md`; installer served as `/gateway.py`                                             |
+| `contributors/default/tools/opencode`         | `opencode`      | OpenCode      | `opencode.md`; installer served as `/opencode.py`                                           |
+| `contributors/default/tools/omp`              | `omp`           | OMP           | `omp.md`; installer served as `/omp.py`                                                     |
+| `contributors/default/tools/job-crawler`      | `job-crawler`   | Job crawler   | `job-crawler.py`, `job-crawler.md`; run from the catalogue URL                              |
+| `contributors/synasapmob/tools/download-reel` | `download-reel` | DOWNLOAD REEL | `download-reel.md`; script served as `/download-reel.sh`; API relay and a page in the sheet |
+| `contributors/synasapmob/tools/edge-tts`      | `edge-tts`      | TEXT TO AUDIO | `edge-tts.md`; API endpoint `POST /tts` and a generator in the sheet                        |
+| `contributors/synasapmob/tools/vosk`          | `vosk`          | AUDIO TO TEXT | `vosk.md`; in-browser recorder and transcriber in the sheet                                 |
+| `contributors/synasapmob/tools/skills`        | `skills`        | Skills        | One folder per skill (`SKILL.md` and its references) plus `rules/AGENTS.md`                 |
+| `contributors/synasapmob/tools/link-skills`   | `link-skills`   | Link skills   | `link.sh`, `unlink.sh`                                                                      |
+| `contributors/synasapmob/tools/memory`        | `memory`        | Memory        | `memory.py`                                                                                 |
 
 ### Installers and the site root
 
 The installers and `download-reel.sh` live in the tool folder, beside the documentation that describes them (`contributors/default/tools/gateway/gateway.py` beside `gateway.md`, and so on), and they are served from the site root (`/gateway.py`, `/omp.py`, `/opencode.py`, `/download-reel.sh`). So are their tests: each `*_test.py` sits beside the script it tests.
 
-A tool folder is bundled into the website and published under `/catalog/`, so what sits there for the repository and not for the catalogue is left out of both: every `.py` and `.sh` of the four installer tools (`gateway`, `omp`, `opencode`, `download-reel`, all owned by `default`), the tests of any script (`*_test.py`) and `__pycache__`. The rule is `collectionIdForPath` in `catalog-collections.ts` (which the catalogue builder uses, so these files are in neither `catalog/index.json` nor the archive of a tool) and the negative patterns of the `import.meta.glob` in `catalog-service.ts` (which keep them out of the JavaScript of the site). `catalog-collections.test.ts` checks the rule, that every file the site serves from `contributors/` is left out, and that every other script of the default tools is published. The other scripts (`job-crawler.py` of `default`, `memory.py` and `link.sh` of `synasapmob`) are published under `/catalog/`. `job-crawler.py` moved from `synasapmob` to `default`, so its published address is now `/catalog/contributors/default/tools/job-crawler/job-crawler.py`.
+A tool folder is bundled into the website and published under `/catalog/`, so what sits there for the repository and not for the catalogue is left out of both: every `.py` and `.sh` of the four installer tools (`gateway`, `omp` and `opencode` of `default`, and `download-reel` of `synasapmob`), the tests of any script (`*_test.py`) and `__pycache__`. The rule is `collectionIdForPath` in `catalog-collections.ts` (which the catalogue builder uses, so these files are in neither `catalog/index.json` nor the archive of a tool) and the negative patterns of the `import.meta.glob` in `catalog-service.ts` (which keep them out of the JavaScript of the site). `catalog-collections.test.ts` checks the rule, that every file the site serves from `contributors/` is left out, and that every other script of the default tools is published. The other scripts (`job-crawler.py` of `default`, `memory.py` and `link.sh` of `synasapmob`) are published under `/catalog/`. `job-crawler.py` moved from `synasapmob` to `default`, so its published address is now `/catalog/contributors/default/tools/job-crawler/job-crawler.py`. `download-reel`, `edge-tts` and `vosk` moved from `default` to `synasapmob`, so they are listed at `/tools/synasapmob` and no longer at `/tools`, and their published addresses and archives are under `synasapmob`; the address of the script, `/download-reel.sh`, is the same.
 
 **How the site serves them.** `scripts/served/served-site-files.json` lists each address and where its file is (a key that ends in `/` is a folder). `apps/frontend/scripts/vite/site-files.ts` publishes those files in the build and serves them from `pnpm dev` and `pnpm preview`, and the Dockerfile of the frontend copies the list into its build, so the web app keeps only its own files in `apps/frontend/public/`. `scripts/served/served_files_test.py` keeps the list and the files in agreement, and `apps/frontend/scripts/vite/site-files.test.ts` tests how the list is read. The same list serves the installers of Auto GPLX (see Extensions).
 
@@ -123,7 +123,7 @@ OMP specifics: providers are rendered between the lines `  # hub-william: provid
 
 ## DOWNLOAD REEL
 
-**Script** (`contributors/default/tools/download-reel/download-reel.sh`): a Bash wrapper that runs an inline Python 3 program.
+**Script** (`contributors/synasapmob/tools/download-reel/download-reel.sh`): a Bash wrapper that runs an inline Python 3 program.
 
 - Arguments: `--platform` (`tiktok`, `facebook`, `x` or `twitter`), the link as `--url` or a positional URL (otherwise it prompts on `/dev/tty`), and `--output-dir` (default `~/Downloads`).
 - The link must be HTTPS without credentials, on port 443, on the platform's host, and a single-video shape (TikTok `/@user/video/<id>`, `vm.`/`vt.tiktok.com/<code>` or `/t/<code>`; X `/status/<id>`; Facebook reel, video, `watch?v=`, `fb.watch/<code>` or `/share/r|v/<code>`).

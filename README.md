@@ -125,12 +125,9 @@ first. Read the [contribution guide](.github/CONTRIBUTING.md) before you start.
 contributors/
 ├── default/                  # system (read-only)
 │   └── tools/
-│       ├── download-reel/
-│       ├── edge-tts/
 │       ├── gateway/
 │       ├── omp/
-│       ├── opencode/
-│       └── vosk/
+│       └── opencode/
 └── <your-github-login>/       # your contributions
     └── tools/
         └── <tool-name>/

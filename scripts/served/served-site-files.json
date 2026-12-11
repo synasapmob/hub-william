@@ -4,7 +4,7 @@
     "gateway.py": "contributors/default/tools/gateway/gateway.py",
     "omp.py": "contributors/default/tools/omp/omp.py",
     "opencode.py": "contributors/default/tools/opencode/opencode.py",
-    "download-reel.sh": "contributors/default/tools/download-reel/download-reel.sh",
+    "download-reel.sh": "contributors/synasapmob/tools/download-reel/download-reel.sh",
     "auto-gplx.sh": "contributors/default/extensions/auto-gplx/auto-gplx.sh",
     "auto-gplx-windows.ps1": "contributors/default/extensions/auto-gplx/auto-gplx-windows.ps1",
     "auto-gplx/": "contributors/default/extensions/auto-gplx/app/"
