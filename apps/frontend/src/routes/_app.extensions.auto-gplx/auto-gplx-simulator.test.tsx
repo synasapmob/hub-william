@@ -156,6 +156,15 @@ describe("AutoGplxSimulator", () => {
     expect(screen.queryByText("⊞ win")).toBeNull();
   });
 
+  it("names the row of the Click tab that holds Click and Camera, as the app does", () => {
+    render(<AutoGplxSimulator />);
+
+    const label = screen.getByText("Extensions");
+
+    expect(label).toBeVisible();
+    expect(label.parentElement).toContainElement(screen.getByText("Camera"));
+  });
+
   it("is a picture: nothing in it takes the focus", () => {
     render(<AutoGplxSimulator />);
 
