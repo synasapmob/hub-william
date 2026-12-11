@@ -22,7 +22,21 @@ function hasToolDocuments(directory: string, relativePath: string): boolean {
   });
 }
 
-function toolContributors() {
+/** An extension is `<id>/<id>.md` in its owner's `extensions` folder. */
+function hasExtensionDocuments(directory: string) {
+  if (!existsSync(directory)) return false;
+  return readdirSync(directory, { withFileTypes: true }).some(
+    (entry) =>
+      entry.isDirectory() &&
+      existsSync(join(directory, entry.name, `${entry.name}.md`)),
+  );
+}
+
+/** The page of each contributor, other than `default`, who has something in `section`. */
+function contributorPages(
+  section: "tools" | "extensions",
+  hasEntries: (directory: string, relativePath: string) => boolean,
+) {
   return readdirSync(contributorsRoot, { withFileTypes: true })
     .filter(
       (entry) =>
@@ -31,12 +45,12 @@ function toolContributors() {
         !entry.name.startsWith("."),
     )
     .filter((entry) =>
-      hasToolDocuments(
-        join(contributorsRoot, entry.name, "tools"),
-        `contributors/${entry.name}/tools`,
+      hasEntries(
+        join(contributorsRoot, entry.name, section),
+        `contributors/${entry.name}/${section}`,
       ),
     )
-    .map((entry) => `/tools/${entry.name}`)
+    .map((entry) => `/${section}/${entry.name}`)
     .sort();
 }
 
@@ -52,6 +66,7 @@ export default {
     "/extensions/auto-gplx",
     "/agents",
     "/playground",
-    ...toolContributors(),
+    ...contributorPages("tools", hasToolDocuments),
+    ...contributorPages("extensions", hasExtensionDocuments),
   ],
 } satisfies Config;
