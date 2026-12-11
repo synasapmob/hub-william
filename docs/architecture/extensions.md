@@ -13,7 +13,7 @@ browser ──► /extensions/jobs ──► GET /api/jobs, GET /api/jobs/filter
 owner's browser ──► Import button ──► POST /api/jobs/import
 ```
 
-- **One crawler, one tool.** The crawler job is a thin wrapper (`apps/crawler/crawl.py`, standard library only). The reading is done by the published job crawler tool (`contributors/synasapmob/tools/job-crawler`, see [tools](./tools.md#job-crawler)), run with `--headless --json` so that it writes `jobs.json` beside `report.json`.
+- **One crawler, one tool.** The crawler job is a thin wrapper (`apps/crawler/crawl.py`, standard library only). The reading is done by the published job crawler tool (`contributors/default/tools/job-crawler`, see [tools](./tools.md#job-crawler)), run with `--headless --json` so that it writes `jobs.json` beside `report.json`.
 - **Per source.** Each source is read on its own and sent as soon as it is read, so a run that is cut off keeps what it finished. A source that came back `empty`, `crashed`, `error` or `unreadable` is read once more after 20 seconds; one that was `blocked` or asked for a human check (`challenge`) is not, because reading it again at once only adds to what the site sees.
 - **What could not be read is data, for whoever runs it.** A run that found nothing is still sent, with its status and no jobs, and the sources a server is known not to read (`CRAWL_BLOCKED`) are sent as `blocked` without being read. `job_source_runs` and `GET /jobs/filters` hold it; the page does not show it (see Pages).
 

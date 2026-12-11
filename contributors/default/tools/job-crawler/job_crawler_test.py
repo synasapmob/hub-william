@@ -17,7 +17,7 @@ from xml.etree import ElementTree
 
 
 REPOSITORY = Path(__file__).resolve().parents[4]
-SCRIPT = REPOSITORY / "contributors" / "synasapmob" / "tools" / "job-crawler" / "job-crawler.py"
+SCRIPT = REPOSITORY / "contributors" / "default" / "tools" / "job-crawler" / "job-crawler.py"
 
 spec = importlib.util.spec_from_file_location("job_crawler_tool", SCRIPT)
 tool = importlib.util.module_from_spec(spec)

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The hourly job of the Extensions page: read the jobs of the sources a server can read and send them to the API.
 
-For each source it runs the job crawler tool (contributors/synasapmob/tools/job-crawler) in its own headless
+For each source it runs the job crawler tool (contributors/default/tools/job-crawler) in its own headless
 browser, reads the jobs.json and report.json the tool writes, and posts that source's run to the API at
 POST /internal/jobs/ingest. A source is sent as soon as it is read, so a run that is cut off keeps what it finished.
 A source that was blocked is sent too, with no jobs and its status, so that what a run could not read is on record.

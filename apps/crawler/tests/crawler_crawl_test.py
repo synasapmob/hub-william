@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import crawl  # noqa: E402
 
 KEY = "crawler-key-crawler-key-crawler-key"
-TOOL_PATH = Path(__file__).resolve().parents[3] / "contributors" / "synasapmob" / "tools" / "job-crawler" / "job-crawler.py"
+TOOL_PATH = Path(__file__).resolve().parents[3] / "contributors" / "default" / "tools" / "job-crawler" / "job-crawler.py"
 
 # The tool's side of the bargain: it takes the options crawl.py gives it and writes a dated folder with report.json
 # and jobs.json. What it writes for a source comes from a plan, one step per call: a dict (status, jobs, ...), "crash"

@@ -23,7 +23,12 @@ describe("ToolsCatalog", () => {
   it("renders one flat node per functional collection", () => {
     renderTools();
 
-    for (const name of ["GATEWAY", "DOWNLOAD REEL", "AUDIO TO TEXT"]) {
+    for (const name of [
+      "GATEWAY",
+      "DOWNLOAD REEL",
+      "AUDIO TO TEXT",
+      "JOB CRAWLER",
+    ]) {
       expect(
         screen.getByRole("button", { name: new RegExp(name) }),
       ).toBeVisible();
@@ -194,14 +199,13 @@ describe("ToolsCatalog", () => {
     expect(screen.getByRole("button", { name: "Copied" })).toBeVisible();
   });
 
-  it("lists a contributor's skills, link script, memory and job crawler tools as plain cards", () => {
+  it("lists a contributor's skills, link script and memory tools as plain cards", () => {
     renderTools("/tools/synasapmob", "synasapmob");
 
     expect(screen.getByRole("heading", { name: "SKILLS" })).toBeVisible();
     expect(screen.getByRole("heading", { name: "LINK SKILLS" })).toBeVisible();
     expect(screen.getByRole("heading", { name: "MEMORY" })).toBeVisible();
-    expect(screen.getByRole("heading", { name: "JOB CRAWLER" })).toBeVisible();
-    expect(screen.getAllByRole("heading", { level: 3 })).toHaveLength(4);
+    expect(screen.getAllByRole("heading", { level: 3 })).toHaveLength(3);
   });
 
   it("keeps every skill in one sheet with a single download", () => {
@@ -265,9 +269,9 @@ describe("ToolsCatalog", () => {
   it("builds the job crawler command from tags in the sheet", async () => {
     const user = userEvent.setup();
 
-    renderTools("/tools/synasapmob?node=job-crawler", "synasapmob");
+    renderTools("/tools?node=job-crawler");
 
-    const scriptUrl = `${window.location.origin}/catalog/contributors/synasapmob/tools/job-crawler/job-crawler.py`;
+    const scriptUrl = `${window.location.origin}/catalog/contributors/default/tools/job-crawler/job-crawler.py`;
 
     expect(screen.getByRole("heading", { name: "Job crawler" })).toBeVisible();
     expect(screen.getByRole("heading", { name: "Files (2)" })).toBeVisible();
@@ -276,12 +280,12 @@ describe("ToolsCatalog", () => {
     ).toBeVisible();
     expect(
       screen.getByRole("link", {
-        name: "contributors/synasapmob/tools/job-crawler/job-crawler.py",
+        name: "contributors/default/tools/job-crawler/job-crawler.py",
       }),
     ).toBeVisible();
     expect(screen.getByRole("link", { name: "Download all" })).toHaveAttribute(
       "href",
-      `${window.location.origin}/catalog/collections/synasapmob/tools/job-crawler.zip`,
+      `${window.location.origin}/catalog/collections/default/tools/job-crawler.zip`,
     );
     expect(screen.getByText(`curl -fsSL ${scriptUrl} | python3`)).toBeVisible();
 

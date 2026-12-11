@@ -19,7 +19,7 @@ const PUBLISHED_SITE_ORIGIN = "https://hub-william.site";
 const sources = import.meta.glob(
   [
     "../../../../../contributors/*/tools/**/*",
-    "!../../../../../contributors/default/tools/**/*.{py,sh}",
+    "!../../../../../contributors/default/tools/{gateway,omp,opencode,download-reel}/**/*.{py,sh}",
     "!../../../../../contributors/*/tools/**/*_test.py",
     "!../../../../../contributors/*/tools/**/__pycache__/**",
   ],
@@ -268,7 +268,7 @@ class CatalogService {
    */
   jobCrawlerScriptUrl(origin?: string) {
     return siteAssetUrl(
-      "catalog/contributors/synasapmob/tools/job-crawler/job-crawler.py",
+      "catalog/contributors/default/tools/job-crawler/job-crawler.py",
       origin,
     );
   }
