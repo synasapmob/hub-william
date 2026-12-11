@@ -475,6 +475,16 @@ class FindOptionTest(unittest.TestCase):
         self.assertIsNone(self.search([block], 1))
         self.assertEqual(self.search([block, hidden, shown], 1), (3, 4))
 
+    def test_every_text_of_the_window_is_read_level_by_level_and_what_is_empty_or_no_text_is_not(self):
+        window = self.node(children=[
+            self.node(title="Question 7?"),
+            self.node(children=[self.node(value="1-this one"), self.node(description="  ")]),
+            self.node(value=3),
+        ])
+
+        with mock.patch.object(mac_system, "element_attribute", side_effect=lambda element, attribute: element.get(attribute)):
+            self.assertEqual(mac_system.texts_in([window]), ["Question 7?", "1-this one"])
+
     def test_the_middle_of_an_element_is_in_the_points_a_click_is_made_in(self):
         place = {
             mac_system.kAXPositionAttribute: AXValueCreate(mac_system.kAXValueCGPointType, CGPoint(100.25, 200)),

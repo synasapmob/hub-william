@@ -184,30 +184,47 @@ def element_middle(element):
     return round(point.x + area.width / 2), round(point.y + area.height / 2)
 
 
-def find_in(roots, number, now=time.monotonic):
-    """The middle of the first element, going down from `roots` a level at a time, whose text (its value, its title or its description) is the answer `number`.
-
-    None when there is none, or when the look took SEARCH_TIME or went through SEARCH_LIMIT elements.
-    """
+def walk(roots, now=time.monotonic):
+    """The elements going down from `roots` a level at a time, until there are no more, SEARCH_TIME is up or SEARCH_LIMIT of them went by."""
     queue = deque(roots)
     deadline = now() + SEARCH_TIME
 
     for _ in range(SEARCH_LIMIT):
         if not queue or now() > deadline:
-            return None
+            return
 
         element = queue.popleft()
-        texts = (element_attribute(element, attribute) for attribute in (kAXValueAttribute, kAXTitleAttribute, kAXDescriptionAttribute))
 
-        if any(isinstance(text, str) and option_matches(text, number) for text in texts):
+        yield element
+
+        queue.extend(element_attribute(element, kAXChildrenAttribute) or ())
+
+
+def element_texts(element):
+    """What an element says of itself in words: its value, its title and its description (those it has)."""
+    texts = (element_attribute(element, attribute) for attribute in (kAXValueAttribute, kAXTitleAttribute, kAXDescriptionAttribute))
+
+    return [text for text in texts if isinstance(text, str) and text.strip()]
+
+
+def find_in(roots, number, now=time.monotonic):
+    """The middle of the first element, going down from `roots` a level at a time, whose text (its value, its title or its description) is the answer `number`.
+
+    None when there is none, or when the look took SEARCH_TIME or went through SEARCH_LIMIT elements.
+    """
+    for element in walk(roots, now):
+        if any(option_matches(text, number) for text in element_texts(element)):
             middle = element_middle(element)
 
             if middle is not None:
                 return middle
 
-        queue.extend(element_attribute(element, kAXChildrenAttribute) or ())
-
     return None
+
+
+def texts_in(roots, now=time.monotonic):
+    """Every text that the elements going down from `roots` say (the question and the answers among them), with the same limits as find_in."""
+    return [text for element in walk(roots, now) for text in element_texts(element)]
 
 
 def front_app_element():
@@ -246,6 +263,16 @@ def find_option(number):
         return None
 
     return find_in(front_windows(element), number)
+
+
+def read_texts():
+    """Every text the window in front of the app in front says (empty when there is none, or it is this one): what the Smart Pointer tab reads the question in."""
+    element = front_app_element()
+
+    if element is None:
+        return []
+
+    return texts_in(front_windows(element))
 
 
 def press_key(code, gap=KEY_GAP):
@@ -380,6 +407,10 @@ class MacSystem:
     @staticmethod
     def find_option(number):
         return find_option(number)
+
+    @staticmethod
+    def read_texts():
+        return read_texts()
 
     @staticmethod
     def shortcuts_down(bindings):

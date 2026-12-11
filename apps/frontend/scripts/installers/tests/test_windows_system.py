@@ -6,6 +6,7 @@ which keys are held. What the real Windows does with them is not tested here.
 
 from pathlib import Path
 import ctypes
+import os
 import sys
 import tempfile
 import threading
@@ -323,6 +324,32 @@ class EngineTest(unittest.TestCase):
         self.assertEqual(moves[0], where(answers[2]))  # the round began with the option 2, where it was found
         self.assertIn(where(positions[0]), moves)  # the click of Alt+/
         self.assertIn(where(answers[3]), moves[moves.index(where(positions[0])):])  # and after it, now with the option 3
+
+
+class ReadTextsTest(unittest.TestCase):
+    """What the window in front says, asked through UI Automation (here a module of the same names, with controls that are plain objects)."""
+
+    @staticmethod
+    def fake_uiautomation(window, controls):
+        module = mock.MagicMock()
+
+        module.GetForegroundControl.return_value = window
+        module.WalkControl.side_effect = lambda *_arguments, **_options: iter([(control, 0) for control in controls])
+
+        return module
+
+    def test_the_names_of_the_controls_are_the_texts_and_an_empty_one_is_not(self):
+        window = mock.Mock(ProcessId=1)
+        controls = [mock.Mock(Name="Which colour is the sky?"), mock.Mock(Name="  "), mock.Mock(Name=None), mock.Mock(Name="1-Red")]
+
+        with mock.patch.dict(sys.modules, {"uiautomation": self.fake_uiautomation(window, controls)}):
+            self.assertEqual(win.WindowsSystem.read_texts(), ["Which colour is the sky?", "1-Red"])
+
+    def test_the_window_of_this_app_is_not_read(self):
+        window = mock.Mock(ProcessId=os.getpid())
+
+        with mock.patch.dict(sys.modules, {"uiautomation": self.fake_uiautomation(window, [mock.Mock(Name="1-Red")])}):
+            self.assertEqual(win.WindowsSystem.read_texts(), [])
 
 
 class CheckTest(unittest.TestCase):
