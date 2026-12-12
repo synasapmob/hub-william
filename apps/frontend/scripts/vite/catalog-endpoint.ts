@@ -4,8 +4,22 @@ import { fileURLToPath } from "node:url";
 import { strToU8, zipSync } from "fflate";
 import type { Plugin } from "vite";
 
+import {
+  catalogAddress,
+  skillArchiveAddress,
+  skillsBundleAddress,
+  toolArchiveAddress,
+} from "../../src/services/catalog/catalog-addresses.js";
 import { collectionIdForPath } from "../../src/services/catalog/catalog-collections.js";
-import { skillLocation } from "../../src/services/skills/skills-paths.js";
+import {
+  indexSkill,
+  skillsIndexTsv,
+  type IndexedSkill,
+} from "../../src/services/skills/skills-index.js";
+import {
+  isSkillPreviewFile,
+  skillLocation,
+} from "../../src/services/skills/skills-paths.js";
 
 const REPOSITORY_ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
 const ARCHIVE_MTIME = new Date("1980-01-01T00:00:00Z");
@@ -20,7 +34,12 @@ function bytesOf(contents: string | Uint8Array) {
   return typeof contents === "string" ? strToU8(contents) : contents;
 }
 
-/** Every file of a skills folder, but not what sits there for the repository: the tests of a script and what Python leaves behind. */
+/**
+ * Every file of a skills folder, but not what sits there for the repository or
+ * for the page: the tests of a script, what Python leaves behind, and the
+ * `preview` folder of a skill, which the site bundles into the page and an agent
+ * has no use for.
+ */
 function readSkillFiles(directory: string, files: CatalogFile[] = []) {
   for (const name of readdirSync(directory).sort()) {
     if (name.startsWith(".") || name === "__pycache__") continue;
@@ -30,10 +49,13 @@ function readSkillFiles(directory: string, files: CatalogFile[] = []) {
     if (statSync(path).isDirectory()) {
       readSkillFiles(path, files);
     } else if (!name.endsWith("_test.py")) {
-      files.push({
-        path: relative(REPOSITORY_ROOT, path).split(sep).join("/"),
-        contents: readFileSync(path),
-      });
+      const repositoryPath = relative(REPOSITORY_ROOT, path)
+        .split(sep)
+        .join("/");
+
+      if (isSkillPreviewFile(repositoryPath)) continue;
+
+      files.push({ path: repositoryPath, contents: readFileSync(path) });
     }
   }
 
@@ -50,7 +72,16 @@ export function catalogEndpoint(): Plugin {
 
       const base = process.env.VITE_BASE_PATH ?? "/";
       const files: CatalogFile[] = [];
-      const url = (path: string) => `${base}catalog/${path}`;
+      const url = (address: string) => `${base}${address}`;
+      // Where the site serves a file of a contributor: under the owner and their @.
+      const addressOf = (repositoryPath: string) => {
+        const address = catalogAddress(repositoryPath);
+
+        if (!address)
+          throw new Error(`${repositoryPath} is not a file of a contributor`);
+
+        return address;
+      };
       const grouped = new Map<string, CatalogFile[]>();
       const walk = (directory: string) => {
         for (const name of readdirSync(directory).sort()) {
@@ -90,19 +121,19 @@ export function catalogEndpoint(): Plugin {
       }
       const archive = (
         id: string,
-        path: string,
+        address: string,
         entries: Record<string, Uint8Array>,
       ) => {
         const zip = zipSync(entries, { level: 9, mtime: ARCHIVE_MTIME });
         this.emitFile({
           type: "asset",
-          fileName: `catalog/${path}`,
+          fileName: address,
           source: zip,
         });
         return {
           id,
-          path,
-          url: url(path),
+          path: address,
+          url: url(address),
           bytes: zip.byteLength,
           files: Object.keys(entries).length,
         };
@@ -110,22 +141,38 @@ export function catalogEndpoint(): Plugin {
       const collections = [...grouped.entries()].map(([id, members]) => {
         files.push(...members);
 
+        const [owner, , toolId] = id.split("/");
+
         return archive(
           id,
-          `collections/${id}.zip`,
+          toolArchiveAddress(owner, toolId),
           Object.fromEntries(
             members.map((file) => [file.path, bytesOf(file.contents)]),
           ),
         );
       });
+      // Every skill, as Link skills reads them. A skill that is not valid (no name,
+      // no description, a name that is not its folder) stops the build.
+      const indexedSkills: IndexedSkill[] = [];
       for (const [owner, members] of skillsByOwner) {
         files.push(...members);
+
+        for (const file of members) {
+          if (skillLocation(file.path)?.file === "SKILL.md") {
+            indexedSkills.push(
+              indexSkill(
+                file.path,
+                new TextDecoder().decode(bytesOf(file.contents)),
+              ),
+            );
+          }
+        }
 
         // What Link skills unpacks: every skill and the shared rules, by repository path.
         collections.push(
           archive(
             `${owner}/skills`,
-            `collections/${owner}/skills.zip`,
+            skillsBundleAddress(owner),
             Object.fromEntries(
               members.map((file) => [file.path, bytesOf(file.contents)]),
             ),
@@ -148,7 +195,7 @@ export function catalogEndpoint(): Plugin {
           collections.push(
             archive(
               `${owner}/skills/${skill}`,
-              `collections/${owner}/skills/${skill}.zip`,
+              skillArchiveAddress(owner, skill),
               entries,
             ),
           );
@@ -158,10 +205,16 @@ export function catalogEndpoint(): Plugin {
       for (const file of files) {
         this.emitFile({
           type: "asset",
-          fileName: `catalog/${file.path}`,
+          fileName: addressOf(file.path),
           source: file.contents,
         });
       }
+
+      this.emitFile({
+        type: "asset",
+        fileName: "catalog/skills.tsv",
+        source: skillsIndexTsv(indexedSkills),
+      });
 
       this.emitFile({
         type: "asset",
@@ -175,7 +228,7 @@ export function catalogEndpoint(): Plugin {
             documents: files.map((file) => ({
               id: file.path.replace(/\.md$/, ""),
               path: file.path,
-              url: url(file.path),
+              url: url(addressOf(file.path)),
               bytes:
                 typeof file.contents === "string"
                   ? Buffer.byteLength(file.contents)

@@ -12,10 +12,14 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { catalogService } from "@/services/catalog/catalog-service";
 import { skillsService, type Skill } from "@/services/skills/skills-service";
+import useSiteOrigin from "@/utils/utils.site-origin";
 
-/** The one contributor whose skills Link skills installs: its script reads their zip. */
-const LINK_SKILLS_CONTRIBUTOR = "synasapmob";
+import SkillsCatalogSession from "./skills-catalog-session";
+
+/** Whose tool Link skills is, which the page of it is under. It installs the skills of every contributor. */
+const LINK_SKILLS_OWNER = "synasapmob";
 
 interface SkillsCatalogDetailProps {
   skill: Skill | null;
@@ -28,6 +32,7 @@ export default function SkillsCatalogDetail({
   onOpenChange,
 }: SkillsCatalogDetailProps) {
   const [shown, setShown] = useState(skill);
+  const siteOrigin = useSiteOrigin();
 
   if (skill && skill !== shown) setShown(skill);
 
@@ -50,11 +55,30 @@ export default function SkillsCatalogDetail({
 
           <SheetDescription className="mt-1 font-mono text-xs">
             {shown.categoryLabel}
-            {shown.contributor ? ` · @${shown.contributor}` : null}
+            {` · @${shown.contributor}`}
           </SheetDescription>
         </SheetHeader>
 
         <div className="flex-1 space-y-6 overflow-y-auto p-6">
+          {shown.video ? (
+            <div className="aspect-video overflow-hidden rounded-xl border border-slate-200/80 bg-black">
+              <video
+                key={shown.video}
+                src={shown.video}
+                controls
+                autoPlay
+                muted
+                loop
+                playsInline
+                className="size-full"
+              />
+            </div>
+          ) : null}
+
+          {shown.session ? (
+            <SkillsCatalogSession key={shown.id} steps={shown.session} />
+          ) : null}
+
           <CatalogueSection label="Introduction">
             <p className="text-zinc-600 text-sm/relaxed">{shown.summary}</p>
           </CatalogueSection>
@@ -77,27 +101,29 @@ export default function SkillsCatalogDetail({
 
           <CatalogueSection label="How to install">
             <p className="text-zinc-600 text-sm/relaxed">
-              The zip holds the whole skill folder. Unzip it into{" "}
-              <code>~/.agents/skills</code> so an agent finds{" "}
-              <code>{shown.id}/SKILL.md</code> there.
+              <Link
+                to={`/tools/${LINK_SKILLS_OWNER}?node=${LINK_SKILLS_OWNER}/link-skills`}
+                className="text-blue-500 underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
+              >
+                Link skills
+              </Link>{" "}
+              installs it into <code>~/.agents/skills</code> as{" "}
+              <code>{shown.id}</code>, and links the agents that do not read
+              that folder:
+            </p>
+
+            <CopyCommand
+              command={`curl -fsSL ${catalogService.linkSkillsScriptUrl("link.sh", siteOrigin)} | bash -s -- @${shown.contributor}/${shown.id}`}
+            />
+
+            <p className="text-zinc-600 text-sm/relaxed">
+              Or by hand: the zip holds the whole skill folder, so unzipping it
+              into <code>~/.agents/skills</code> is enough.
             </p>
 
             <CopyCommand
               command={`unzip ~/Downloads/${archive.name} -d ~/.agents/skills`}
             />
-
-            {shown.contributor === LINK_SKILLS_CONTRIBUTOR ? (
-              <p className="text-zinc-600 text-sm/relaxed">
-                Prefer one command for every skill?{" "}
-                <Link
-                  to={`/tools/${LINK_SKILLS_CONTRIBUTOR}?node=link-skills`}
-                  className="text-blue-500 underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
-                >
-                  Link skills
-                </Link>{" "}
-                installs them all.
-              </p>
-            ) : null}
           </CatalogueSection>
         </div>
       </SheetContent>

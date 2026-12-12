@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # AUTO GPLX — installs the Auto GPLX app on this Mac, in ~/Applications. (The window is Qt, the same as on Windows.)
 #
-#   curl -fsSL https://hub-william.site/auto-gplx.sh | bash
+#   curl -fsSL https://hub-william.site/extensions/@default/auto-gplx.sh | bash
 #
 # It downloads the app, already built, from the GitHub release auto-gplx-macos, checks it against its checksum and its signature and installs
 # it. It needs nothing but curl.
@@ -131,7 +131,7 @@ build_app() {
     if [ -n "$SOURCE_FROM" ]; then
       cp "$SOURCE_FROM/$file" "$SOURCE_DIR/$file" || fail "Could not copy $SOURCE_FROM/$file"
     else
-      curl -fsSL "$SITE_URL/auto-gplx/$file" -o "$SOURCE_DIR/$file" || fail "Could not download $SITE_URL/auto-gplx/$file"
+      curl -fsSL "$SITE_URL/extensions/@default/auto-gplx/$file" -o "$SOURCE_DIR/$file" || fail "Could not download $SITE_URL/extensions/@default/auto-gplx/$file"
     fi
   done
 
@@ -150,7 +150,7 @@ build_app() {
   READY_APP="$BUILT_APP"
 }
 
-[ "$(uname -s)" = "Darwin" ] || fail "$APP_NAME only runs on macOS here. On Windows: & ([scriptblock]::Create((irm $SITE_URL/auto-gplx-windows.ps1))) -Url $SITE_URL"
+[ "$(uname -s)" = "Darwin" ] || fail "$APP_NAME only runs on macOS here. On Windows: & ([scriptblock]::Create((irm $SITE_URL/extensions/@default/auto-gplx-windows.ps1))) -Url $SITE_URL"
 command -v curl >/dev/null 2>&1 || fail "$APP_NAME needs curl."
 
 WORK="$(mktemp -d)"

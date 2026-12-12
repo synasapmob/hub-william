@@ -1,0 +1,35 @@
+{
+  "session": [
+    {
+      "kind": "prompt",
+      "text": "Open a pull request for this branch and check that CI passes."
+    },
+    { "kind": "skill", "name": "operator-cli" },
+    {
+      "kind": "message",
+      "text": "git for the local branch, gh for the pull request and its CI run."
+    },
+    {
+      "kind": "tool",
+      "name": "Bash",
+      "target": "git push -u origin feat/user-list",
+      "result": "Branch 'feat/user-list' set up to track 'origin/feat/user-list'."
+    },
+    {
+      "kind": "tool",
+      "name": "Bash",
+      "target": "gh pr create --fill",
+      "result": "https://github.com/acme/app/pull/42"
+    },
+    {
+      "kind": "tool",
+      "name": "Bash",
+      "target": "gh pr checks 42 --watch",
+      "result": "All checks were successful"
+    },
+    {
+      "kind": "message",
+      "text": "Opened pull request #42, and its CI run passes."
+    }
+  ]
+}

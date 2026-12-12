@@ -9,21 +9,21 @@ it loads the new upstream.
 
 ## Interactive install
 
-The server generates `install.sh` with the Hub William gateway URL already
+The server generates `gateway.sh` with the Hub William gateway URL already
 baked in, so you do not need to pass `--url`:
 
 ```bash
-curl -fsSL https://<hub-william-origin>/install.sh | bash -s -- 'YOUR_GATEWAY_KEY'
+curl -fsSL https://<hub-william-origin>/tools/@default/gateway.sh | bash -s -- 'YOUR_GATEWAY_KEY'
 ```
 
 Omit `-s -- 'YOUR_GATEWAY_KEY'` to enter your key in a hidden prompt instead so
 it stays out of shell history:
 
 ```bash
-curl -fsSL https://<hub-william-origin>/install.sh | bash
+curl -fsSL https://<hub-william-origin>/tools/@default/gateway.sh | bash
 ```
 
-Copy the command from `/tools?node=gateway` so the origin matches the site you
+Copy the command from `/tools?node=default/gateway` so the origin matches the site you
 are using.
 
 The installer auto-detects installed tools on your machine and groups them into

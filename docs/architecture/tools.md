@@ -1,26 +1,26 @@
 # Tools and contributors
 
-Tools are folders of text files under `contributors/<owner>/tools/<tool-id>/`. The frontend bundles them at build time, lists them on the Tools page, and publishes the original files and one ZIP per tool under `/catalog/`. A few tools ship a standalone script (installer, downloader, terminal browser, job crawler) that runs on the user's computer, and two have a page in the browser or a relay in the API. TEXT TO AUDIO and AUDIO TO TEXT are described in [speech.md](./speech.md).
+Tools are folders of text files under `contributors/<owner>/tools/<tool-id>/`. The frontend bundles them at build time, lists them on the Tools page, and publishes the original files and one ZIP per tool under `/tools/@<owner>/`: `/tools/@<owner>/<tool-id>/…` and `/tools/@<owner>/<tool-id>.zip`. A few tools ship a standalone script (installer, downloader, terminal browser, job crawler) that runs on the user's computer, and two have a page in the browser or a relay in the API. TEXT TO AUDIO and AUDIO TO TEXT are described in [speech.md](./speech.md).
 
 ## Layout
 
-| Folder                                        | Tool id         | Label         | What it holds                                                                               |
-| --------------------------------------------- | --------------- | ------------- | ------------------------------------------------------------------------------------------- |
-| `contributors/default/tools/gateway`          | `gateway`       | Gateway       | `gateway.md`; installer served as `/gateway.py`                                             |
-| `contributors/default/tools/opencode`         | `opencode`      | OpenCode      | `opencode.md`; installer served as `/opencode.py`                                           |
-| `contributors/default/tools/omp`              | `omp`           | OMP           | `omp.md`; installer served as `/omp.py`                                                     |
-| `contributors/default/tools/job-crawler`      | `job-crawler`   | Job crawler   | `job-crawler.py`, `job-crawler.md`; run from the catalogue URL                              |
-| `contributors/synasapmob/tools/download-reel` | `download-reel` | DOWNLOAD REEL | `download-reel.md`; script served as `/download-reel.sh`; API relay and a page in the sheet |
-| `contributors/synasapmob/tools/edge-tts`      | `edge-tts`      | TEXT TO AUDIO | `edge-tts.md`; API endpoint `POST /tts` and a generator in the sheet                        |
-| `contributors/synasapmob/tools/vosk`          | `vosk`          | AUDIO TO TEXT | `vosk.md`; in-browser recorder and transcriber in the sheet                                 |
-| `contributors/synasapmob/tools/link-skills`   | `link-skills`   | Link skills   | `link.sh`, `unlink.sh`                                                                      |
-| `contributors/synasapmob/tools/memory`        | `memory`        | Memory        | `memory.py`                                                                                 |
+| Folder                                        | Tool id         | Label         | What it holds                                                                                                 |
+| --------------------------------------------- | --------------- | ------------- | ------------------------------------------------------------------------------------------------------------- |
+| `contributors/default/tools/gateway`          | `gateway`       | Gateway       | `gateway.md`; installer served as `/tools/@default/gateway.py`                                                |
+| `contributors/default/tools/opencode`         | `opencode`      | OpenCode      | `opencode.md`; installer served as `/tools/@default/opencode.py`                                              |
+| `contributors/default/tools/omp`              | `omp`           | OMP           | `omp.md`; installer served as `/tools/@default/omp.py`                                                        |
+| `contributors/default/tools/job-crawler`      | `job-crawler`   | Job crawler   | `job-crawler.py`, `job-crawler.md`; run from the catalogue URL                                                |
+| `contributors/synasapmob/tools/download-reel` | `download-reel` | DOWNLOAD REEL | `download-reel.md`; script served as `/tools/@synasapmob/download-reel.sh`; API relay and a page in the sheet |
+| `contributors/synasapmob/tools/edge-tts`      | `edge-tts`      | TEXT TO AUDIO | `edge-tts.md`; API endpoint `POST /tts` and a generator in the sheet                                          |
+| `contributors/synasapmob/tools/vosk`          | `vosk`          | AUDIO TO TEXT | `vosk.md`; in-browser recorder and transcriber in the sheet                                                   |
+| `contributors/synasapmob/tools/link-skills`   | `link-skills`   | Link skills   | `link.sh`, `unlink.sh`                                                                                        |
+| `contributors/synasapmob/tools/memory`        | `memory`        | Memory        | `memory.py`                                                                                                   |
 
 ### Installers and the site root
 
-The installers and `download-reel.sh` live in the tool folder, beside the documentation that describes them (`contributors/default/tools/gateway/gateway.py` beside `gateway.md`, and so on), and they are served from the site root (`/gateway.py`, `/omp.py`, `/opencode.py`, `/download-reel.sh`). So are their tests: each `*_test.py` sits beside the script it tests.
+The installers and `download-reel.sh` live in the tool folder, beside the documentation that describes them (`contributors/default/tools/gateway/gateway.py` beside `gateway.md`, and so on), and they are served under their kind and their owner (`/tools/@default/gateway.py`, `/tools/@default/omp.py`, `/tools/@default/opencode.py`, `/tools/@synasapmob/download-reel.sh`), the kind and the owner being the folders that hold them, so two contributors who name a script alike do not meet. The shell installer of the gateway is not a file of the repository: the API generates it as `gateway.sh` and serves it at `/gateway.sh`, and the site names it `/tools/@default/gateway.sh` (nginx and the dev server of the frontend map one to the other). So are their tests: each `*_test.py` sits beside the script it tests.
 
-A tool folder is bundled into the website and published under `/catalog/`, so what sits there for the repository and not for the catalogue is left out of both: every `.py` and `.sh` of the four installer tools (`gateway`, `omp` and `opencode` of `default`, and `download-reel` of `synasapmob`), the tests of any script (`*_test.py`) and `__pycache__`. The rule is `collectionIdForPath` in `catalog-collections.ts` (which the catalogue builder uses, so these files are in neither `catalog/index.json` nor the archive of a tool) and the negative patterns of the `import.meta.glob` in `catalog-service.ts` (which keep them out of the JavaScript of the site). `catalog-collections.test.ts` checks the rule, that every file the site serves from `contributors/` is left out, and that every other script of the default tools is published. The other scripts (`job-crawler.py` of `default`, `memory.py` and `link.sh` of `synasapmob`) are published under `/catalog/`. `job-crawler.py` moved from `synasapmob` to `default`, so its published address is now `/catalog/contributors/default/tools/job-crawler/job-crawler.py`. `download-reel`, `edge-tts` and `vosk` moved from `default` to `synasapmob`, so they are listed at `/tools/synasapmob` and no longer at `/tools`, and their published addresses and archives are under `synasapmob`; the address of the script, `/download-reel.sh`, is the same.
+A tool folder is bundled into the website and published under its kind and its owner, so what sits there for the repository and not for the catalogue is left out of both: every `.py` and `.sh` of the four installer tools (`gateway`, `omp` and `opencode` of `default`, and `download-reel` of `synasapmob`), the tests of any script (`*_test.py`) and `__pycache__`. The rule is `collectionIdForPath` in `catalog-collections.ts` (which the catalogue builder uses, so these files are in neither `catalog/index.json` nor the archive of a tool) and the negative patterns of the `import.meta.glob` in `catalog-service.ts` (which keep them out of the JavaScript of the site). `catalog-collections.test.ts` checks the rule, that every file the site serves from `contributors/` is left out, and that every other script of the default tools is published. The other scripts (`job-crawler.py` of `default`, `memory.py` and `link.sh` of `synasapmob`) are published under their owners. `job-crawler.py` moved from `synasapmob` to `default`, so its published address is now `/tools/@default/job-crawler/job-crawler.py`. `download-reel`, `edge-tts` and `vosk` moved from `default` to `synasapmob`, so they are listed at `/tools/synasapmob` and no longer at `/tools`, and their published addresses and archives are under `synasapmob`; the address of the script, which was `/download-reel.sh`, is now `/tools/@synasapmob/download-reel.sh`; an address that moves with its owner is the price of naming the owner in it, and the old ones are not kept.
 
 **How the site serves them.** `scripts/served/served-site-files.json` lists each address and where its file is (a key that ends in `/` is a folder). `apps/frontend/scripts/vite/site-files.ts` publishes those files in the build and serves them from `pnpm dev` and `pnpm preview`, and the Dockerfile of the frontend copies the list into its build, so the web app keeps only its own files in `apps/frontend/public/`. `scripts/served/served_files_test.py` keeps the list and the files in agreement, and `apps/frontend/scripts/vite/site-files.test.ts` tests how the list is read. The same list serves the installers of Auto GPLX (see Extensions).
 
@@ -30,20 +30,20 @@ A tool folder is bundled into the website and published under `/catalog/`, so wh
 
 - **Sources.** `catalog-service.ts` imports every file matching `contributors/*/tools/**/*` with an eager `?raw` glob, so each file in a tool folder is bundled into the frontend as text. Tool folders therefore hold text files of modest size.
 - **Which path is a tool file.** `collectionIdForPath` in `catalog-collections.ts` accepts `contributors/<owner>/tools/<id>/<file…>` with at least five path segments. It rejects `default/installer`, `default/mcp` and `synasapmob/installer`. The tool id is the fourth segment.
-- **Owner.** The `default` folder maps to contributor `null` (the shared catalogue). Every other folder name is a contributor and is expected to be a GitHub login.
+- **Owner.** The folder name is the contributor, `default` included: `default` holds what Hub William ships, is `@default` on a card and in every address, and is listed in the catalogue menu first, with the logo of Hub William as its avatar. Every other folder name is expected to be a GitHub login. `null` is not an owner: it asks for everyone (**All Contributors**).
 - **File title and description.** (`markdownTitle` and `markdownSummary` in `catalog-markdown.ts`, which the Extensions catalogue uses for its cards too.) For Markdown, the title is the first `# ` heading (the file name when there is none) and the description is the first prose paragraph after front matter and the heading, skipping headings, tables, code fences, lists and blocks starting with inline code (`Tool documentation.` when nothing qualifies). For any other file, the leading `#` comment of the script gives the title (first line) and the description (first paragraph), with `Source file.` as the fallback. Sources are never rewritten and Markdown is never rendered to HTML.
 - **Skill folders.** A folder containing `SKILL.md` is listed by that file alone. Its `LICENSE`, `README.md` and `references/` stay in the ZIP and at their published URLs but are not listed. The skills themselves are not tools: they have their own page, see [skills](./skills.md).
 - **Presentation.** `COLLECTION_PRESENTATION` maps each of the eight ids in `TOOL_IDS` to a label and summary, and `TOOL_IDS` fixes their order. An unknown id gets a derived label (the id with `-` and `_` turned into spaces, first letter capitalised), the summary `Documents collected around <label in lower case>.`, and sorts after the known ids alphabetically. The same table is keyed by id, so a contributor who reuses an id such as `memory` inherits that id's label, summary and sheet.
 - **Counts.** A card shows the number of listed files. The toolbar counts `.md` files only.
-- **URLs.** Each file's URL is `<origin><BASE_URL>catalog/<repo path>`. The origin is `window.location.origin` in the browser and `https://hub-william.site` when prerendering. A collection's archive is `catalog/collections/<owner|default>/tools/<id>.zip`.
+- **URLs.** The URL of a file of `contributors/<owner>/<kind>/<rest>` is `<origin><BASE_URL><kind>/@<owner>/<rest>` (`catalogAddress` in `catalog-addresses.ts`, which the build uses too). The origin is `window.location.origin` in the browser and `https://hub-william.site` when prerendering. A collection's archive is `tools/@<owner|default>/<id>.zip`.
 
 ## Tools page
 
-`/tools` shows the shared catalogue and `/tools/<contributor>` shows one contributor's tools (`apps/frontend/src/routes/_app.tools.($contributor)/`).
+`/tools` shows every contributor's tools (**All Contributors**) and `/tools/<contributor>` shows one contributor's, `/tools/default` those that Hub William ships (`apps/frontend/src/routes/_app.tools.($contributor)/`).
 
 - A **Catalogue** popover lists the contributors that have at least one tool, with a search field and the avatar `https://github.com/<login>.png`; the initial is the fallback. The popover and the toolbar around the search field (`components/catalogue-menu.tsx`, `components/catalogue-toolbar.tsx`) are shared with the Extensions page, which gives them its own address, contributors and counts (see [extensions](./extensions.md#the-catalogue-of-extensions)).
 - The toolbar search is component state, not part of the URL. `matchesCollectionQuery` matches the query against the collection label and summary and against every file's path, title and description. It does not search file contents.
-- Selecting a card sets `?node=<tool-id>` and opens a sheet. The parameter is read only after hydration, so the prerendered page and the first client render agree. `findCollection` lowercases the id.
+- Selecting a card sets `?node=<owner>/<tool-id>` (`default/gateway`, `synasapmob/vosk`) and opens a sheet. A bare `?node=<tool-id>` still opens the first tool with that id; the Skills page does the same with `?skill=<owner>/<skill>`. The parameter is read only after hydration, so the prerendered page and the first client render agree. `findCollection` lowercases the id.
 - Every sheet has an Introduction (the summary), the file list with a **Download all** link to the ZIP, and a link to the repository. Further sections depend on the tool:
 
 | Tool                         | Extra section                                                |
@@ -55,21 +55,21 @@ A tool folder is bundled into the website and published under `/catalog/`, so wh
 | `vosk`                       | The in-browser recorder                                      |
 
 - Install commands use the site origin and `VITE_API_BASE_URL` (`apps/frontend/src/utils/utils.gateway-config.ts`).
-- Prerendering covers `/tools` and `/tools/<owner>` for every owner other than `default` that has at least one `.md` tool document (`apps/frontend/react-router.config.ts`).
+- Prerendering covers `/tools` and `/tools/<owner>` for every owner, `default` included, that has at least one `.md` tool document (`apps/frontend/react-router.config.ts`).
 
-## Publishing under `/catalog/`
+## Publishing under `/<kind>/@<owner>/`
 
-`apps/frontend/scripts/vite/catalog-endpoint.ts` is a Vite plugin with `apply: "build"`, so `pnpm dev` does not serve `/catalog/`. It skips the SSR environment and dotfiles, walks `contributors/*/tools/` with owners sorted, and emits:
+`apps/frontend/scripts/vite/catalog-endpoint.ts` is a Vite plugin with `apply: "build"`, so `pnpm dev` does not serve what it publishes. It skips the SSR environment and dotfiles, walks `contributors/*/tools/` with owners sorted, and emits:
 
-| Output                                       | Content                                                                                                                                                 |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `catalog/<repo path>`                        | Each tool file, byte for byte (for example `catalog/contributors/default/tools/gateway/gateway.md`)                                                     |
-| `catalog/collections/<owner>/tools/<id>.zip` | Every file of the tool folder (including files the UI does not list), keyed by repository path, level 9, mtime 1980-01-01 so archives are deterministic |
-| `catalog/index.json`                         | `description`, `repository`, `count`, `documents[]` (`id`, `path`, `url`, `bytes`) and `collections[]` (`id`, `path`, `url`, `bytes`, `files`)          |
+| Output                    | Content                                                                                                                                                 |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tools/@<owner>/<rest>`   | Each tool file, byte for byte, at its path under `contributors/<owner>/tools/` (for example `tools/@default/gateway/gateway.md`)                        |
+| `tools/@<owner>/<id>.zip` | Every file of the tool folder (including files the UI does not list), keyed by repository path, level 9, mtime 1980-01-01 so archives are deterministic |
+| `catalog/index.json`      | `description`, `repository`, `count`, `documents[]` (`id`, `path`, `url`, `bytes`) and `collections[]` (`id`, `path`, `url`, `bytes`, `files`)          |
 
 URLs in `index.json` are prefixed with `VITE_BASE_PATH` (default `/`).
 
-nginx (`infra/nginx/default.conf.template`) serves `/catalog/*.md` as `text/markdown` and `/catalog/*.sh|py` as `text/plain`, both UTF-8, because nginx has no mapping for these extensions and browsers would download them. Other files under `/catalog/` are served as-is on the site origin with nginx's default types. `curl` is unaffected either way. `infra/nginx/nginx_gateway_proxy_test.py` pins these rules.
+nginx (`infra/nginx/default.conf.template`) serves `/<kind>/@<owner>/….md` as `text/markdown` and `/<kind>/@<owner>/….sh|py|ps1` as `text/plain`, both UTF-8, because nginx has no mapping for these extensions and browsers would download them. Other files are served as-is on the site origin with nginx's default types. `curl` is unaffected either way. A `.sh`, `.py`, `.ps1` or `.zip` that is not there is a 404 at any address, so an address from before the files were served under their kind and their owner (`/auto-gplx.sh`, `/@default/auto-gplx.sh`, `/catalog/collections/…`) fails instead of handing the shell of the site to a `curl … | bash`. `infra/nginx/nginx_gateway_proxy_test.py` pins these rules; it reads the template and has not run against a live nginx.
 
 ## Contribution policy
 
@@ -144,16 +144,30 @@ OMP specifics: providers are rendered between the lines `  # hub-william: provid
 
 ## Skills and Link skills
 
-The skills are not a tool: they are listed on the Skills page and described in [skills](./skills.md). `contributors/synasapmob/skills/` holds them, in category folders, and `rules/AGENTS.md`. The files are published as-is under `/catalog/`, and only the owner can publish scripts or HTML (see the policy above).
+The skills are not a tool: they are listed on the Skills page and described in [skills](./skills.md). `contributors/<owner>/skills/` holds each contributor's, in category folders, and `contributors/synasapmob/skills/rules/AGENTS.md` the shared rules. The files are published as-is under `/catalog/`, and only the owner can publish scripts or HTML (see the policy above).
 
-`link.sh` installs them into `~/.agents` (`AGENTS_HOME` overrides; `HUB_WILLIAM_ORIGIN` overrides the site):
+`link.sh` installs skills into `~/.agents` (`AGENTS_HOME` overrides; `HUB_WILLIAM_ORIGIN` overrides the site). It has no warning and asks nothing: a skill is something you chose to install, so choosing is the trust.
 
-- **Source.** Without `--path` it downloads `catalog/collections/synasapmob/skills.zip` from the site. With `--path=<zip or folder>` it reads a local copy and fetches nothing. The zip of one skill from the Skills page works as well.
-- **Skills.** Each folder with a `SKILL.md`, at the top of the skills folder or one level down in a category folder, is copied flat to `~/.agents/skills/<name>`. A skill that differs from what is already there is moved to `~/.agents/.backups/<timestamp>/<name>` first; an identical one is skipped. The installed names go into the manifest `~/.agents/.hub-william-skills`. It refuses to run when `~/.agents/skills` is a symlink.
-- **Rules.** `rules/AGENTS.md` becomes `~/.agents/AGENTS.md`. A file already at that path is replaced only while its SHA-256 equals the recorded hash in `~/.agents/.hub-william-rules` or a built-in hash of the first shipped copy, and the old file is backed up. A file the user edited, or a symlink, is kept and the new rules are saved as `~/.agents/AGENTS.hub-william.md`.
+```text
+link.sh                                      every skill of Hub William, and the shared rules
+link.sh @synasapmob/frontend-convention      one skill, always in full as @owner/skill
+link.sh @synasapmob/mock-data @alice/deploy  several, from any contributor
+link.sh @alice                               every skill of one contributor
+link.sh --list                               what Hub William has; nothing is installed
+link.sh --path=~/skills/my-skill.md          a SKILL.md on your computer
+link.sh --path=~/skills                      a folder: a skill itself, or the skills in it
+link.sh --path=~/Downloads/skills.zip        a zip: of the site, or of one skill
+```
+
+- **Where a skill comes from.** From Hub William it reads `catalog/skills.tsv` (a line for each skill: `@owner/skill`, category, description, separated by tabs, which the build writes and a Bash script can read), picks the lines that were asked for, and downloads the zip of each, `@<owner>/skills/<skill>.zip`. Everything has its `@`: a skill is `@owner/skill` and a contributor is `@owner`. A bare name such as `deploy` is refused, and so is `owner/skill` without its `@`, with the way to ask for it (`needs its @: ask for it as @owner/skill`), as is a skill the index does not have. With `--path` it reads your own copy and fetches nothing, and takes no skill names.
+- **A skill is told by its name.** The `name` in the front matter of its `SKILL.md` is what it is installed under, flat, as `~/.agents/skills/<name>`, whatever category it is filed under. A skill with no `name`, or no `description` (which an agent chooses it by), or a name that is not letters, digits, dots, dashes and underscores (it becomes a folder), is refused. For a skill of Hub William the name is also its folder, which the build checks (`indexSkill` in `skills-index.ts`) and the build stops on one that is not.
+- **Two skills cannot have one name.** Before anything is installed or fetched it stops, with `cannot inject two skills named "deploy" at once (@alice/deploy and @bob/deploy)`, when one command names two skills of one name, which includes asking for every skill when two contributors have one. It also stops, with the name of the contributor it is installed from and `unlink.sh <name>` to run first, when a name is installed from one contributor and another's is asked for. The same contributor's is an update. A skill from your own computer, and one that is there with no record, replace what is there as before: the old copy goes to `.backups`.
+- **Everything is fetched before anything is installed,** so a failed download leaves your skills as they were. A skill that differs from what is already there is moved to `~/.agents/.backups/<timestamp>/<name>` first; an identical one is skipped. Its `preview` folder, which is for the Skills page, is not installed. It refuses to run when `~/.agents/skills` is a symlink.
+- **The manifest** `~/.agents/.hub-william-skills` has a line for each installed skill: its name, a tab and where it came from (a contributor, or `local`). A line with no source was written by an earlier `link.sh`, which only had the skills of `synasapmob`, and counts as theirs. A zip of the site, which has `contributors/<owner>/skills` in it, is that contributor's.
+- **Rules.** `rules/AGENTS.md` becomes `~/.agents/AGENTS.md`, only when every skill of Hub William is installed (it is fetched from `skills/@synasapmob/rules/AGENTS.md`) or when a folder or zip with `rules/AGENTS.md` in it is. A file already at that path is replaced only while its SHA-256 equals the recorded hash in `~/.agents/.hub-william-rules` or a built-in hash of the first shipped copy, and the old file is backed up. A file the user edited, or a symlink, is kept and the new rules are saved as `~/.agents/AGENTS.hub-william.md`.
 - **Links.** Only agents that do not read `~/.agents` themselves are linked, and only when their folder exists and nothing is at the link path: Claude Code (`~/.claude/skills/<name>`, `~/.claude/CLAUDE.md`), Codex (`~/.codex/AGENTS.md`) and agy (`~/.gemini/config/skills/<name>`, `~/.gemini/AGENTS.md`). It prints the `@` line to add to `CLAUDE.md` when that file is not the link.
 
-`unlink.sh` reads the manifest, deletes only symlinks that point at the install, moves the installed skills to `~/.agents/.backups` and leaves the user's own skills and `~/.agents/AGENTS.md` alone.
+`unlink.sh` reads the manifest, deletes only symlinks that point at the install, moves the installed skills to `~/.agents/.backups` and leaves the user's own skills and `~/.agents/AGENTS.md` alone. With names (`unlink.sh deploy`, or `@alice/deploy`, which is the same) it removes only those skills and leaves the rules and their links.
 
 ## Memory
 
@@ -204,7 +218,7 @@ The Jobs extension runs this tool every hour on a server, through `apps/crawler`
 
 ## Tests and CI
 
-The Python tests sit beside what they test: `gateway_installer_test.py`, `opencode_installer_test.py`, `omp_installer_test.py` and `download_reel_test.py` in their tool folders, `link_skills_test.py`, `memory_test.py` and `job_crawler_test.py` (against a fake browser page, never the live sites) in theirs, `infra/nginx/nginx_gateway_proxy_test.py` (the nginx contract above and the gateway and Playground body limits) beside the templates, `apps/api/src/api/gateway/gateway_install_sh_test.py` beside `install.sh`, and the tests of Auto GPLX in its `tests/` folder. They are not part of `pnpm test`.
+The Python tests sit beside what they test: `gateway_installer_test.py`, `opencode_installer_test.py`, `omp_installer_test.py` and `download_reel_test.py` in their tool folders, `link_skills_test.py`, `memory_test.py` and `job_crawler_test.py` (against a fake browser page, never the live sites) in theirs, `infra/nginx/nginx_gateway_proxy_test.py` (the nginx contract above and the gateway and Playground body limits) beside the templates, `apps/api/src/api/gateway/gateway_sh_test.py` beside `gateway.sh`, and the tests of Auto GPLX in its `tests/` folder. They are not part of `pnpm test`.
 
 - `python3 scripts/served/served_run_tests.py` runs them a folder at a time: `unittest discover` does not go down into a folder that is not a package, so from the top it finds no test and still says OK. A folder where no test ran is a failure, and `scripts/served/served_run_tests_test.py` tests that. (The tests of the provider catalogue have their own command, `pnpm catalogue:test`.)
 - `scripts/served/served-run-tests.sh` runs that once per distinct Python version it finds, trying `/usr/bin/python3`, `python3.9` to `python3.14` and `python3` in that order.

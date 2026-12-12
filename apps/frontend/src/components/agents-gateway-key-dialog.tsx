@@ -127,7 +127,7 @@ export default function AgentsGatewayKeyDialog({
             <Link
               className="font-medium text-indigo-600 hover:underline"
               onClick={() => changeOpen(false)}
-              to="/tools?node=gateway"
+              to="/tools?node=default/gateway"
             >
               Tools → Gateway
             </Link>

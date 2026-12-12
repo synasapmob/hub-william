@@ -1,6 +1,35 @@
 import { describe, expect, it } from "vitest";
 
-import { skillCategoryLabel, skillLocation } from "./skills-paths";
+import {
+  isSkillPreviewFile,
+  skillCategoryLabel,
+  skillLocation,
+} from "./skills-paths";
+
+describe("isSkillPreviewFile", () => {
+  it("is true only for what is in the preview folder of a skill", () => {
+    expect(
+      isSkillPreviewFile(
+        "contributors/alice/skills/devops/deploy/preview/preview.json",
+      ),
+    ).toBe(true);
+    expect(
+      isSkillPreviewFile(
+        "contributors/alice/skills/devops/deploy/preview/clips/one.json",
+      ),
+    ).toBe(true);
+
+    for (const path of [
+      "contributors/alice/skills/devops/deploy/SKILL.md",
+      "contributors/alice/skills/devops/deploy/references/preview.md",
+      "contributors/alice/skills/devops/deploy/previews/a.json",
+      "contributors/alice/skills/rules/AGENTS.md",
+      "contributors/alice/tools/deploy/preview/preview.json",
+    ]) {
+      expect(isSkillPreviewFile(path), path).toBe(false);
+    }
+  });
+});
 
 describe("skillLocation", () => {
   it("reads the owner, the category and the skill from the path of a file", () => {

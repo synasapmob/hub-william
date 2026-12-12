@@ -3,6 +3,15 @@ import {
   markdownSummary,
   markdownTitle,
 } from "@/services/catalog/catalog-markdown";
+import {
+  catalogAddress,
+  skillArchiveAddress,
+  skillsBundleAddress,
+} from "@/services/catalog/catalog-addresses";
+import {
+  matchesEntryKey,
+  sortedOwners,
+} from "@/services/catalog/catalog-owners";
 import { siteAssetUrl } from "@/services/catalog/catalog-service";
 import type {
   CatalogArchive,
@@ -10,6 +19,7 @@ import type {
 } from "@/services/catalog/catalog-types";
 
 import { skillCategoryLabel, skillLocation } from "./skills-paths";
+import { parseSkillPreview, type SessionStep } from "./skills-preview";
 
 /** One skill: a folder with a `SKILL.md` that an agent reads, filed under a category. */
 export interface Skill {
@@ -18,13 +28,17 @@ export interface Skill {
   /** The folder it is filed under, which is the tab it appears in. */
   category: string;
   categoryLabel: string;
-  /** The GitHub login of whoever contributed it, or null for a shared one, which `contributors/default` holds. */
-  contributor: string | null;
+  /** The GitHub login of whoever contributed it, or `default` for one Hub William ships, which `contributors/default` holds. */
+  contributor: string;
   title: string;
   /** What it does and when an agent should use it. */
   summary: string;
   /** Its `SKILL.md`. */
   file: CatalogCollectionFile;
+  /** Where its video is hosted, when it has one: the card plays it when hovered. */
+  video?: string;
+  /** An example session in the look of Claude Code, when it has one. A skill with neither is a text card. */
+  session?: SessionStep[];
 }
 
 export interface SkillCategory {
@@ -43,6 +57,33 @@ const sources = import.meta.glob(
   },
 ) as Record<string, string>;
 
+// What a skill shows beside its text is `preview/preview.json` in its folder. It is read here and not left to the build, because the page needs it; it
+// is small, and it is not in the zip of the skill (see `isSkillPreviewFile`). One that is wrong stops the build and names the file.
+const previewSources = import.meta.glob(
+  "../../../../../contributors/*/skills/*/*/preview/preview.json",
+  {
+    query: "?raw",
+    import: "default",
+    eager: true,
+  },
+) as Record<string, string>;
+
+const previews = new Map(
+  Object.entries(previewSources).flatMap(([path, source]) => {
+    const repositoryPath = path.replace(/^.*\/contributors\//, "contributors/");
+    const location = skillLocation(repositoryPath);
+
+    if (!location) return [];
+
+    return [
+      [
+        `${location.owner}/${location.category}/${location.skill}`,
+        parseSkillPreview(source, repositoryPath),
+      ] as const,
+    ];
+  }),
+);
+
 const skills: Skill[] = Object.entries(sources)
   .flatMap(([path, source]) => {
     const repositoryPath = path.replace(/^.*\/contributors\//, "contributors/");
@@ -55,18 +96,21 @@ const skills: Skill[] = Object.entries(sources)
     const summary =
       markdownFrontMatter(source, "description") ??
       markdownSummary(source, "A skill.");
+    const preview = previews.get(`${owner}/${category}/${id}`);
 
     return [
       {
         id,
         category,
         categoryLabel: skillCategoryLabel(category),
-        contributor: owner === "default" ? null : owner,
+        contributor: owner,
         title,
         summary,
+        video: preview?.video,
+        session: preview?.session,
         file: {
           path: repositoryPath,
-          url: siteAssetUrl(`catalog/${repositoryPath}`),
+          url: siteAssetUrl(catalogAddress(repositoryPath) ?? repositoryPath),
           name: "SKILL.md",
           title: "SKILL.md",
           description: "The instructions an agent reads to use this skill.",
@@ -83,8 +127,7 @@ const skills: Skill[] = Object.entries(sources)
 
 class SkillsService {
   /**
-   * List every skill, or those of one contributor. A skill's page is read for
-   * its whole catalogue, so there is no shared-only list to ask for.
+   * List the skills of every contributor, or of one
    */
   skills(contributor: string | null = null) {
     if (contributor === null) return skills;
@@ -102,26 +145,21 @@ class SkillsService {
   }
 
   /**
-   * List the contributors that have at least one skill
+   * List the contributors that have at least one skill, `default` first
    */
   contributors() {
-    return [
-      ...new Set(
-        skills
-          .map((skill) => skill.contributor)
-          .filter((name): name is string => name !== null),
-      ),
-    ].sort();
+    return sortedOwners(skills.map((skill) => skill.contributor));
   }
 
   /**
-   * Find a skill by id, case-insensitively
+   * Find a skill by `<owner>/<id>`, or by a bare id, case-insensitively
    */
-  findSkill(id: string | null, contributor: string | null = null) {
+  findSkill(key: string | null, contributor: string | null = null) {
+    if (key === null) return null;
+
     return (
-      this.skills(contributor).find(
-        (skill) => skill.id === id?.toLowerCase(),
-      ) ?? null
+      this.skills(contributor).find((skill) => matchesEntryKey(skill, key)) ??
+      null
     );
   }
 
@@ -142,9 +180,7 @@ class SkillsService {
   archive(skill: Skill): CatalogArchive {
     return {
       name: `${skill.id}.zip`,
-      url: siteAssetUrl(
-        `catalog/collections/${skill.contributor ?? "default"}/skills/${skill.id}.zip`,
-      ),
+      url: siteAssetUrl(skillArchiveAddress(skill.contributor, skill.id)),
     };
   }
 
@@ -154,7 +190,7 @@ class SkillsService {
   bundle(contributor: string): CatalogArchive {
     return {
       name: "skills.zip",
-      url: siteAssetUrl(`catalog/collections/${contributor}/skills.zip`),
+      url: siteAssetUrl(skillsBundleAddress(contributor)),
     };
   }
 }

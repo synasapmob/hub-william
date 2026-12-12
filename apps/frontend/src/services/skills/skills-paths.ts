@@ -31,6 +31,16 @@ export function skillLocation(path: string): SkillLocation | null {
   return { owner, category, skill, file: file.join("/") };
 }
 
+/**
+ * Whether a file is in the `preview` folder of a skill, where the site finds the
+ * video and example session it shows. It is for the page, not for the agent that
+ * installs the skill, so the build leaves it out of the zips and Link skills
+ * does not install it.
+ */
+export function isSkillPreviewFile(path: string) {
+  return skillLocation(path)?.file.startsWith("preview/") ?? false;
+}
+
 /** A category is named by its folder, so `front-end` reads as "Front end". */
 export function skillCategoryLabel(category: string) {
   const words = category.replace(/[-_]/g, " ");

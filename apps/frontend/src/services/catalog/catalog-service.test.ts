@@ -9,11 +9,10 @@ import {
 } from "./catalog-collections";
 
 describe("supported tool catalogue", () => {
-  it("publishes the current shared tools, without the ones that moved to a contributor", () => {
-    expect(catalogService.collections().map((tool) => tool.id)).toEqual([
-      "gateway",
-      "job-crawler",
-    ]);
+  it("publishes the current tools of default, without the ones that moved to a contributor", () => {
+    expect(
+      catalogService.collections("default").map((tool) => tool.id),
+    ).toEqual(["gateway", "job-crawler"]);
     for (const notShared of [
       "download-reel",
       "edge-tts",
@@ -26,7 +25,7 @@ describe("supported tool catalogue", () => {
       "opencode",
       "omp",
     ]) {
-      expect(catalogService.findCollection(notShared)).toBeNull();
+      expect(catalogService.findCollection(notShared, "default")).toBeNull();
     }
   });
 
@@ -58,7 +57,7 @@ describe("supported tool catalogue", () => {
       contributor: "alice",
     };
     expect(catalogService.collectionArchive(contributedTool).url).toBe(
-      `${window.location.origin}/catalog/collections/alice/tools/gateway.zip`,
+      `${window.location.origin}/tools/@alice/gateway.zip`,
     );
     expect(catalogService.collections("missing-contributor")).toEqual([]);
     expect(
@@ -100,11 +99,14 @@ describe("supported tool catalogue", () => {
       expect(files.length).toBeGreaterThan(0);
       expect(catalogService.collectionArchive(collection)).toEqual({
         name: `${collection.id}.zip`,
-        url: `${window.location.origin}/catalog/collections/default/tools/${collection.id}.zip`,
+        url: `${window.location.origin}/tools/@${collection.contributor}/${collection.id}.zip`,
       });
       for (const file of files) {
         expect(collectionIdForPath(file.path)).toBe(collection.id);
-        expect(file.url).toBe(`${window.location.origin}/catalog/${file.path}`);
+        // contributors/<owner>/<kind>/<rest> is served at /<kind>/@<owner>/<rest>
+        expect(file.url).toBe(
+          `${window.location.origin}/${file.path.replace(/^contributors\/([^/]+)\/([^/]+)\//, "$2/@$1/")}`,
+        );
         expect(file.source).toContain("# ");
       }
     }
@@ -129,13 +131,39 @@ describe("supported tool catalogue", () => {
     expect(file?.source).toContain("GEMINI_API_KEY");
     expect(file?.source).toContain("~/.codex/config.toml");
     expect(file?.source).toContain(
-      "install.sh | bash -s -- 'YOUR_GATEWAY_KEY'",
+      "gateway.sh | bash -s -- 'YOUR_GATEWAY_KEY'",
     );
     expect(file?.source).toContain("hidden prompt");
   });
 });
 
 describe("contributed tools", () => {
+  it("lists every owner's tools together, and each owner's apart, default being an owner and the first", () => {
+    expect(catalogService.contributors()).toEqual(["default", "synasapmob"]);
+    expect(catalogService.collections()).toHaveLength(
+      catalogService.collections("default").length +
+        catalogService.collections("synasapmob").length,
+    );
+    expect(
+      catalogService
+        .collections("default")
+        .every((tool) => tool.contributor === "default"),
+    ).toBe(true);
+  });
+
+  it("finds a tool by its owner and its id, and by a bare id, ignoring case", () => {
+    expect(catalogService.findCollection("synasapmob/vosk")?.contributor).toBe(
+      "synasapmob",
+    );
+    expect(catalogService.findCollection("SynasapMob/VOSK")?.id).toBe("vosk");
+    expect(catalogService.findCollection("vosk")?.id).toBe("vosk");
+    expect(catalogService.findCollection("default/vosk")).toBeNull();
+    expect(
+      catalogService.findCollection("synasapmob/vosk", "default"),
+    ).toBeNull();
+    expect(catalogService.findCollection(null)).toBeNull();
+  });
+
   it("shows a contributor's tools as plain tool cards", () => {
     expect(catalogService.contributors()).toContain("synasapmob");
     expect(
@@ -178,25 +206,25 @@ describe("contributed tools", () => {
       .find((file) => file.name === "link.sh");
 
     expect(script?.title).toBe(
-      "link-skills: install the Hub William skills into ~/.agents",
+      "link-skills: install skills into ~/.agents, from Hub William or from your computer",
     );
-    expect(script?.description).toMatch(/^Copies every skill/);
+    expect(script?.description).toMatch(
+      /^Installs the skills of any contributor of Hub William/,
+    );
     expect(script?.description).not.toContain("#");
   });
 
   it("serves the link script from the published catalogue", () => {
     expect(
       catalogService.linkSkillsScriptUrl("link.sh", "https://hub.example"),
-    ).toBe(
-      "https://hub.example/catalog/contributors/synasapmob/tools/link-skills/link.sh",
-    );
+    ).toBe("https://hub.example/tools/@synasapmob/link-skills/link.sh");
   });
 });
 
 describe("job crawler URL", () => {
   it("serves the crawler from the published catalogue", () => {
     expect(catalogService.jobCrawlerScriptUrl("https://hub.example")).toBe(
-      "https://hub.example/catalog/contributors/default/tools/job-crawler/job-crawler.py",
+      "https://hub.example/tools/@default/job-crawler/job-crawler.py",
     );
   });
 
@@ -209,23 +237,23 @@ describe("job crawler URL", () => {
 describe("installer URLs", () => {
   it("serves each retained installer from the current published origin", () => {
     expect(catalogService.gatewayInstallerUrl("https://hub.example")).toBe(
-      "https://hub.example/install.sh",
+      "https://hub.example/tools/@default/gateway.sh",
     );
     expect(catalogService.openCodeInstallerUrl("https://hub.example")).toBe(
-      "https://hub.example/opencode.py",
+      "https://hub.example/tools/@default/opencode.py",
     );
     expect(catalogService.ompInstallerUrl("https://hub.example")).toBe(
-      "https://hub.example/omp.py",
+      "https://hub.example/tools/@default/omp.py",
     );
     expect(catalogService.downloadReelScriptUrl("https://hub.example")).toBe(
-      "https://hub.example/download-reel.sh",
+      "https://hub.example/tools/@synasapmob/download-reel.sh",
     );
     expect(catalogService.autoGplxInstallerUrl("https://hub.example")).toBe(
-      "https://hub.example/auto-gplx.sh",
+      "https://hub.example/extensions/@default/auto-gplx.sh",
     );
     expect(
       catalogService.autoGplxWindowsInstallerUrl("https://hub.example"),
-    ).toBe("https://hub.example/auto-gplx-windows.ps1");
+    ).toBe("https://hub.example/extensions/@default/auto-gplx-windows.ps1");
     expect(catalogService.autoGplxWindowsDownloadUrl()).toBe(
       "https://github.com/synasapmob/hub-william/releases/download/auto-gplx-windows/auto-gplx-windows.zip",
     );

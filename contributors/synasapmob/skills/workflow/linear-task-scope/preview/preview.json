@@ -1,0 +1,31 @@
+{
+  "session": [
+    {
+      "kind": "prompt",
+      "text": "Deliver ENG-142: add the users list to the dashboard."
+    },
+    {
+      "kind": "message",
+      "text": "While adding the list I found two pieces of extra work."
+    },
+    { "kind": "skill", "name": "linear-task-scope" },
+    {
+      "kind": "message",
+      "text": "Avatar has no fallback image: 1 point, under 5, so I'll do it in this issue, on the same branch and pull request."
+    },
+    {
+      "kind": "message",
+      "text": "The users API has no pagination: 5 points, so it gets an issue of its own."
+    },
+    {
+      "kind": "tool",
+      "name": "linear - save_issue (MCP)",
+      "target": "title: \"Paginate the users API\", estimate: 5",
+      "result": "Created ENG-157, in the backlog and linked to ENG-142"
+    },
+    {
+      "kind": "message",
+      "text": "ENG-157 does not block ENG-142, so I'm carrying on with ENG-142."
+    }
+  ]
+}

@@ -49,18 +49,13 @@ function hasSkillDocuments(directory: string) {
   );
 }
 
-/** The page of each contributor, other than `default`, who has something in `section`. */
+/** The page of each contributor, `default` among them, who has something in `section`. */
 function contributorPages(
   section: "tools" | "extensions" | "skills",
   hasEntries: (directory: string, relativePath: string) => boolean,
 ) {
   return readdirSync(contributorsRoot, { withFileTypes: true })
-    .filter(
-      (entry) =>
-        entry.isDirectory() &&
-        entry.name !== "default" &&
-        !entry.name.startsWith("."),
-    )
+    .filter((entry) => entry.isDirectory() && !entry.name.startsWith("."))
     .filter((entry) =>
       hasEntries(
         join(contributorsRoot, entry.name, section),

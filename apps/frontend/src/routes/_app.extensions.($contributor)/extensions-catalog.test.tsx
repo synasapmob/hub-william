@@ -20,7 +20,7 @@ function renderExtensions(contributor: string | null = null) {
 }
 
 describe("ExtensionsCatalog", () => {
-  it("lists every shared extension as a card that opens its own page", () => {
+  it("lists every extension of every contributor as a card that opens its own page", () => {
     renderExtensions();
 
     expect(screen.getByRole("heading", { name: "Extensions" })).toBeVisible();
@@ -42,6 +42,7 @@ describe("ExtensionsCatalog", () => {
       "href",
       "/extensions/auto-gplx",
     );
+    expect(screen.getAllByText("@default")).toHaveLength(extensions.length);
   });
 
   it("has what the Tools page has above the cards: search, catalogue menu, count and Contribute", () => {
@@ -92,15 +93,32 @@ describe("ExtensionsCatalog", () => {
     expect(screen.getByRole("link", { name: /AUTO GPLX/ })).toBeVisible();
   });
 
-  it("opens the catalogue menu, which leads back to the shared extensions", async () => {
+  it("opens the catalogue menu, which leads back to all contributors and to default", async () => {
     const user = userEvent.setup();
     renderExtensions();
 
     await user.click(screen.getByRole("button", { name: /Catalogue\s*All/ }));
 
     expect(
-      screen.getByRole("link", { name: /All\s*by system/ }),
+      screen.getByRole("link", { name: "All Contributors" }),
     ).toHaveAttribute("href", "/extensions");
+    expect(
+      screen.getByRole("link", { name: /default\s*\d+$/ }),
+    ).toHaveAttribute("href", "/extensions/default");
+  });
+
+  it("opens the catalogue of default, which is what Hub William ships", () => {
+    renderExtensions("default");
+
+    expect(
+      screen.getByRole("button", { name: /Catalogue\s*@default/ }),
+    ).toBeVisible();
+    expect(screen.getByRole("searchbox")).toHaveAttribute(
+      "placeholder",
+      "Search @default's extensions...",
+    );
+    expect(screen.getByRole("link", { name: /JOBS/ })).toBeVisible();
+    expect(screen.getByRole("link", { name: /AUTO GPLX/ })).toBeVisible();
   });
 
   it("opens the catalogue of a contributor who has none yet, and says so", () => {

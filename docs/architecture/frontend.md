@@ -59,7 +59,7 @@ TanStack Query is the only server-state store. `createQueryClient()` (`src/utils
 
 The app is a client-rendered SPA: `ssr: false` in `react-router.config.ts`, with `basename` taken from `VITE_BASE_PATH` (default `/`).
 
-- **Prerendered:** `/`, `/tools`, `/agents`, `/playground`, and `/tools/<contributor>` for every contributor other than `default` that has at least one recognised tool Markdown file.
+- **Prerendered:** `/`, `/tools`, `/agents`, `/playground`, and `/tools/<contributor>` for every contributor, `default` included, that has at least one recognised tool Markdown file.
 - **Everything else**, including all `/organization*` URLs, is served by the SPA shell. Nginx tries `$uri/index.html`, then `$uri`, then `/__spa-fallback.html` (`infra/nginx/default.conf.template`). See [Deployment](./deployment.md).
 
 ## Loading states
@@ -76,7 +76,7 @@ Every page renders its final layout from the first paint and fills in data as it
 `/agents` lists every connected account as a provider-first explorer. Browsing is public.
 
 - **Data.** `GET /agent-pools` (`agentService.listPools`) returns each connected account with its owner, members, requests, availability and usage. The server side is described in [Accounts and pools](./accounts-and-pools.md).
-- **Header actions.** Install links to `/tools?node=gateway`. `AgentsGatewayKeyDialog` (in `components/`) creates, lists and revokes Workspace keys; the Agents page of an organization renders the same dialog with `organization` set, which switches it to that organization's keys (`hw_org_…`) and endpoints. `AgentsConnectDialog` connects a provider account.
+- **Header actions.** Install links to `/tools?node=default/gateway`. `AgentsGatewayKeyDialog` (in `components/`) creates, lists and revokes Workspace keys; the Agents page of an organization renders the same dialog with `organization` set, which switches it to that organization's keys (`hw_org_…`) and endpoints. `AgentsConnectDialog` connects a provider account.
 - **Explorer** (`agents-explorer.tsx`). A provider column (`AGENT_PROVIDERS`, derived from the provider catalogue) selects one provider and shows its accounts as rows that open an account card dialog. The first provider with an account is selected by default. An All / Me / Joined filter and a text search over account label, owner username and plan narrow the list. At `lg` and wider the provider column is sticky; below that it is a wrapping row. Tooltips open after 450 ms.
 - **Access state.** `agentPoolAccess(pool, username)` decides the card button:
 

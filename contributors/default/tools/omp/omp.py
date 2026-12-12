@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Install live Hub William provider catalogues into OMP.
 
-    curl -fsSL https://<hub>/omp.py | python3 - --url=https://<api>
+    curl -fsSL https://<hub>/tools/@default/omp.py | python3 - --url=https://<api>
 """
 
 import argparse

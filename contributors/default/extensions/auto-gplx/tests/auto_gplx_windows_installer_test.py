@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[5] / "scripts" / "served
 import served  # noqa: E402
 
 EXTENSION = Path(__file__).resolve().parents[1]
-APP = EXTENSION / "app"  # served at /auto-gplx/
+APP = EXTENSION / "app"  # served at /extensions/@default/auto-gplx/
 INSTALLER = EXTENSION / "auto-gplx-windows.ps1"
 PACKER = EXTENSION / "package-auto-gplx-windows.sh"
 CHECKS = Path(__file__).resolve().parent / "auto_gplx_windows_installer_checks.ps1"
@@ -152,7 +152,7 @@ class ScriptTest(unittest.TestCase):
 @unittest.skipUnless(shutil.which("pwsh"), "needs PowerShell 7 (pwsh)")
 class PowerShellTest(unittest.TestCase):
     def test_its_functions_do_what_they_say_against_stand_ins(self):
-        with tempfile.TemporaryDirectory() as site:  # the site as it is served: the checks look for the installer and for auto-gplx/ where the site has them
+        with tempfile.TemporaryDirectory() as site:  # the site as it is served: the checks look for the installer and for extensions/@default/auto-gplx/ where the site has them
             result = subprocess.run(["pwsh", "-NoProfile", "-File", str(CHECKS), "-Public", str(served.materialize(site))], capture_output=True, text=True, timeout=240)
 
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

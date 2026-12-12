@@ -1,10 +1,11 @@
 import { useState, useSyncExternalStore } from "react";
 import { Download } from "lucide-react";
-import { useSearchParams } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import { tv } from "tailwind-variants";
 
 import CatalogueToolbar from "@/components/catalogue-toolbar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { entryKey, readableSearch } from "@/services/catalog/catalog-owners";
 import { skillsService, type Skill } from "@/services/skills/skills-service";
 
 import SkillsCatalogCard from "./skills-catalog-card";
@@ -44,7 +45,8 @@ export default function SkillsCatalog({
   contributor = null,
 }: SkillsCatalogProps) {
   const [searchQuery, setSearchQuery] = useState("");
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
   const hydrated = useSyncExternalStore(
     subscribeToNothing,
     () => true,
@@ -68,7 +70,8 @@ export default function SkillsCatalog({
     hydrated ? searchParams.get(SKILL_PARAM) : null,
     contributor,
   );
-  const bundle = contributor ? skillsService.bundle(contributor) : null;
+  const bundle =
+    contributor && skills.length > 0 ? skillsService.bundle(contributor) : null;
 
   function updateParams(changes: Record<string, string | null>) {
     const next = new URLSearchParams(searchParams);
@@ -81,11 +84,13 @@ export default function SkillsCatalog({
       }
     }
 
-    setSearchParams(next);
+    navigate({ search: readableSearch(next) });
   }
 
   function selectSkill(skill: Skill | null) {
-    updateParams({ [SKILL_PARAM]: skill?.id ?? null });
+    updateParams({
+      [SKILL_PARAM]: skill ? entryKey(skill.contributor, skill.id) : null,
+    });
   }
 
   return (
@@ -164,7 +169,7 @@ export default function SkillsCatalog({
           className="min-h-0 overflow-y-auto px-5 py-6 sm:px-6 sm:py-8"
         >
           {visibleSkills.length > 0 ? (
-            <ul className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+            <ul className="grid grid-cols-1 items-start gap-5 md:grid-cols-2 xl:grid-cols-3">
               {visibleSkills.map((skill) => (
                 <SkillsCatalogCard
                   key={`${skill.contributor}/${skill.id}`}

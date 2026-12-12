@@ -18,7 +18,7 @@
 #
 # Run it from Hub William (it writes only under your home folder, apart from a Linux Trash under
 # $XDG_DATA_HOME, and needs a terminal on macOS or Linux with Python 3.9 or newer):
-#   curl -fsSL https://hub-william.site/catalog/contributors/synasapmob/tools/memory/memory.py | python3
+#   curl -fsSL https://hub-william.site/tools/@synasapmob/memory/memory.py | python3
 # Or run a downloaded copy: python3 memory.py
 # Print a table without the interface, changing nothing: python3 memory.py --list [--tab=disk]
 # Deeper disk checks: --deep (a known-bad hash list from --hashes FILE, YARA with --rules FILE, ClamAV)

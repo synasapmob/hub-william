@@ -78,7 +78,9 @@ describe("ExtensionsAutoGplxRoute", () => {
     );
     expect(screen.getByText("Download for macOS")).toBeVisible();
     expect(
-      screen.getByText(`curl -fsSL ${origin}/auto-gplx.sh | bash`),
+      screen.getByText(
+        `curl -fsSL ${origin}/extensions/@default/auto-gplx.sh | bash`,
+      ),
     ).toBeVisible();
     // Nothing to choose, and no notes under the command or the button.
     expect(screen.queryByRole("tablist", { name: "Systems" })).toBeNull();

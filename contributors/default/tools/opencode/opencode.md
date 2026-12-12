@@ -8,7 +8,7 @@ one backup, and writes the result atomically with owner-only permissions.
 ## Install
 
 ```sh
-curl -fsSL https://hub.example/opencode.py | python3 - --url=https://api.hub.example
+curl -fsSL https://hub.example/tools/@default/opencode.py | python3 - --url=https://api.hub.example
 ```
 
 Enter the key in the hidden prompt to keep it out of shell history. OpenCode

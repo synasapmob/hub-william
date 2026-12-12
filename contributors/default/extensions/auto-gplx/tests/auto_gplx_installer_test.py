@@ -17,7 +17,7 @@ import zipfile
 
 
 EXTENSION = Path(__file__).resolve().parents[1]
-APP = EXTENSION / "app"  # served at /auto-gplx/
+APP = EXTENSION / "app"  # served at /extensions/@default/auto-gplx/
 INSTALLER = EXTENSION / "auto-gplx.sh"
 PACKAGER = EXTENSION / "package-auto-gplx-macos.sh"
 RELEASE_ZIP = "https://github.com/synasapmob/hub-william/releases/download/auto-gplx-macos/auto-gplx-macos.zip"
@@ -102,7 +102,7 @@ class AutoGplxInstallerTest(unittest.TestCase):
         result = self.run_installer("--build", "--url=https://example.test/", curl_status=22)
 
         self.assertEqual(result.returncode, 1)
-        self.assertIn("Could not download https://example.test/auto-gplx/qt_app.py", result.stderr)
+        self.assertIn("Could not download https://example.test/extensions/@default/auto-gplx/qt_app.py", result.stderr)
         self.assertFalse(self.apps.exists())
 
     def test_every_downloaded_file_is_published(self):

@@ -1,6 +1,6 @@
 # AUTO GPLX for Windows - installs the app for this user and adds it to the Start menu.
 #
-#   & ([scriptblock]::Create((irm https://hub-william.site/auto-gplx-windows.ps1))) -Url https://hub-william.site
+#   & ([scriptblock]::Create((irm https://hub-william.site/extensions/@default/auto-gplx-windows.ps1))) -Url https://hub-william.site
 #
 # From the folder of the .zip of the app (Windows does not run a script by double click, so):
 #
@@ -125,9 +125,9 @@ function Get-Source {
             Copy-Item -Path $from -Destination $target -Force
         } else {
             try {
-                Invoke-WebRequest -UseBasicParsing -Uri "$Url/auto-gplx/$file" -OutFile $target
+                Invoke-WebRequest -UseBasicParsing -Uri "$Url/extensions/@default/auto-gplx/$file" -OutFile $target
             } catch {
-                Stop-Install "Could not download $Url/auto-gplx/$file"
+                Stop-Install "Could not download $Url/extensions/@default/auto-gplx/$file"
             }
         }
     }

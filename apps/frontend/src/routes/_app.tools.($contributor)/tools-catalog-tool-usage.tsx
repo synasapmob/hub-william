@@ -189,30 +189,69 @@ export default function ToolsCatalogToolUsage({
   }
 
   if (collection.id === "link-skills") {
-    const linkCommand = `curl -fsSL ${catalogService.linkSkillsScriptUrl("link.sh", siteOrigin)} | bash`;
+    const link = (options = "") =>
+      `curl -fsSL ${catalogService.linkSkillsScriptUrl("link.sh", siteOrigin)} | bash${options ? ` -s -- ${options}` : ""}`;
 
     return (
       <div className={container()}>
         <div className={section()}>
-          <p className={label()}>1. From Hub William</p>
+          <p className={label()}>1. Every skill of Hub William</p>
 
           <p className={description()}>
-            Fetches the skills from Hub William. Use it only if you trust it.
+            Installs the skills of every contributor, and the shared rules. A
+            skill is told by its name: if two contributors have one with the
+            same name, it stops and installs nothing.
           </p>
 
-          <CopyCommand command={linkCommand} />
+          <CopyCommand command={link()} />
         </div>
 
         <div className={section()}>
-          <p className={label()}>2. From your own copy</p>
+          <p className={label()}>2. One skill, or all of a contributor's</p>
 
           <p className={description()}>
-            Point it at the zip of all skills you downloaded from the Skills
-            page, or the folder you unzipped it into. Nothing is fetched.
+            Ask for a skill as <code>@owner/skill</code>, or for everything a
+            contributor has as <code>@owner</code>; everything has its @. It
+            stops, with nothing installed, if you name two skills with one name,
+            or one that is already installed from another contributor: remove
+            that one first with <code>unlink.sh &lt;name&gt;</code>.
           </p>
 
           <CopyCommand
-            command={`${linkCommand} -s -- --path=~/Downloads/skills.zip`}
+            command={link(
+              "@synasapmob/frontend-convention @oso95/scroll-world",
+            )}
+          />
+
+          <CopyCommand command={link("@oso95")} />
+        </div>
+
+        <div className={section()}>
+          <p className={label()}>3. See what there is</p>
+
+          <CopyCommand command={link("--list")} />
+        </div>
+
+        <div className={section()}>
+          <p className={label()}>4. From your own computer</p>
+
+          <p className={description()}>
+            Point it at a <code>SKILL.md</code>, a folder with skills in it, or
+            a zip. Each skill needs a <code>name</code> and a{" "}
+            <code>description</code> in its front matter, and is installed under
+            that name. Nothing is fetched.
+          </p>
+
+          <CopyCommand command={link("--path=~/skills/my-skill.md")} />
+
+          <CopyCommand command={link("--path=~/skills")} />
+        </div>
+
+        <div className={section()}>
+          <p className={label()}>5. Remove one</p>
+
+          <CopyCommand
+            command={`curl -fsSL ${catalogService.linkSkillsScriptUrl("unlink.sh", siteOrigin)} | bash -s -- frontend-convention`}
           />
         </div>
       </div>

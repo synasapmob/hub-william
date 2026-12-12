@@ -63,7 +63,7 @@ first.
    in your shell history.
 
    ```sh
-   curl -fsSL https://hub-william.site/opencode.py | python3 - \
+   curl -fsSL https://hub-william.site/tools/@default/opencode.py | python3 - \
      --url=https://hub-william.site/api \
      --key=YOUR_GATEWAY_KEY
    ```
@@ -83,19 +83,24 @@ Create a Hub key under **Agents**, then run:
 ```sh
 # Point Codex, Claude Code, Grok and Antigravity at Hub William.
 # Prompts for your Hub key without echoing it.
-curl -fsSL https://hub-william.site/gateway.py | python3 - \
+curl -fsSL https://hub-william.site/tools/@default/gateway.py | python3 - \
   --url=https://hub-william.site/api
 
-# Install the shared skills into ~/.agents.
+# Install every skill of Hub William into ~/.agents.
 # Existing skills are backed up first; unlink.sh undoes it.
 curl -fsSL \
-  https://hub-william.site/catalog/contributors/synasapmob/tools/link-skills/link.sh | bash
+  https://hub-william.site/tools/@synasapmob/link-skills/link.sh | bash
+
+# Or only the ones you name, everything with its @: a skill as @owner/skill, a contributor as @owner.
+curl -fsSL \
+  https://hub-william.site/tools/@synasapmob/link-skills/link.sh \
+  | bash -s -- @synasapmob/frontend-convention @oso95/scroll-world
 ```
 
-`link.sh` runs a script fetched from Hub William. To read it first, download the
-skills zip from the Skills page and run `link.sh --path=~/Downloads/skills.zip`,
-which fetches nothing. OpenCode, OMP and Memory have their own instructions on
-the Tools page.
+`link.sh --list` shows the skills there are, and `--path` installs a `SKILL.md`,
+a folder of skills or a zip from your own computer. Two skills with one name
+cannot be installed together: it stops and installs nothing. OpenCode, OMP and
+Memory have their own instructions on the Tools page.
 
 ## Stack
 

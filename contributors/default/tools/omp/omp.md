@@ -7,7 +7,7 @@ installer refreshes the Hub provider block while preserving unrelated config.
 ## Install
 
 ```sh
-curl -fsSL https://hub.example/omp.py | python3 - --url=https://api.hub.example
+curl -fsSL https://hub.example/tools/@default/omp.py | python3 - --url=https://api.hub.example
 ```
 
 Enter the key in the hidden prompt to keep it out of shell history. The

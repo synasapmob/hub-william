@@ -49,7 +49,7 @@ const COLLECTION_PRESENTATION: Record<string, CatalogCollectionPresentation> = {
   "link-skills": {
     label: "Link skills",
     summary:
-      "Install the skills from the Skills page into ~/.agents with one command, or from a zip you downloaded.",
+      "Install skills from the Skills page into ~/.agents with one command: every one, one as @owner/skill, or all of a contributor's as @owner. Or install a SKILL.md, a folder or a zip from your own computer.",
   },
   memory: {
     label: "Memory",

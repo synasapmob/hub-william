@@ -16,7 +16,7 @@ what it describes.
 | `infra/nginx`    | nginx                                        | Public edge. Serves the static build and proxies `/api/` to the private API, except `/api/internal` and `/api/internal/*`, which answer 404.           |
 | `apps/api`       | Rust, PostgreSQL                             | Authentication, provider connections, pools, organizations, usage, Tools backends (reel, text to audio) and the streaming gateway, all in one process. |
 | `apps/telegram`  | Rust                                         | Telegram shop webhook adapter. Has no database and calls the API under `/internal/telegram/*`.                                                         |
-| `contributors/`  | Markdown and scripts                         | Tool sources. The frontend build reads them and publishes them under `/catalog/`.                                                                      |
+| `contributors/`  | Markdown and scripts                         | Tool sources. The frontend build reads them and publishes them under what they are and their owner, `/<kind>/@<owner>/`.                               |
 | Browser workers  | Whisper, Silero, Piper, Vosk                 | Speech recognition, voice activity detection and speech output run on the user's machine and upload no audio.                                          |
 | Local agents     | Codex, Claude Code, AGY, Grok, OpenCode, OMP | Configured by the installers to call the gateway with a Hub key.                                                                                       |
 

@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { Link } from "react-router";
 
+import CatalogueCardOwner from "@/components/catalogue-card-owner";
 import Center from "@/components/ui/center";
 import Flex from "@/components/ui/flex";
 import type { Extension } from "@/services/extensions/extensions-service";
@@ -47,9 +48,11 @@ export default function ExtensionsCatalogCard({
           {extension.title.toUpperCase()}
         </h3>
 
-        <p className="mt-0.5 text-muted-foreground text-xs">
+        <p className="mt-0.5 line-clamp-2 text-muted-foreground text-xs">
           {extension.summary}
         </p>
+
+        <CatalogueCardOwner contributor={extension.contributor} />
       </Link>
     </li>
   );
