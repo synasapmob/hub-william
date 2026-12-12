@@ -1,4 +1,4 @@
-"""End-to-end tests for the server-rendered bash install.sh gateway installer."""
+"""End-to-end tests for the server-rendered bash gateway.sh gateway installer."""
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -13,7 +13,7 @@ import threading
 import unittest
 
 
-INSTALL_SH = Path(__file__).resolve().parent / "install.sh"
+GATEWAY_SH = Path(__file__).resolve().parent / "gateway.sh"
 
 
 class MockGatewayHandler(BaseHTTPRequestHandler):
@@ -63,7 +63,7 @@ class MockGatewayHandler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
 
-class InstallShTest(unittest.TestCase):
+class GatewayShTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.server = ThreadingHTTPServer(("127.0.0.1", 0), MockGatewayHandler)
@@ -77,13 +77,13 @@ class InstallShTest(unittest.TestCase):
         cls.server.server_close()
 
     def setUp(self):
-        self.home = tempfile.TemporaryDirectory(prefix="hub-install-sh-")
+        self.home = tempfile.TemporaryDirectory(prefix="hub-gateway-sh-")
         self.addCleanup(self.home.cleanup)
         MockGatewayHandler.requests_seen = []
 
     def rendered_script(self, base_url=None):
         target = base_url or f"http://127.0.0.1:{self.port}"
-        return INSTALL_SH.read_text(encoding="utf-8").replace(
+        return GATEWAY_SH.read_text(encoding="utf-8").replace(
             "__HUB_WILLIAM_BASE_URL__", target
         )
 
@@ -277,7 +277,7 @@ class InstallShTest(unittest.TestCase):
         )
         Path(self.home.name, ".config/opencode").mkdir(parents=True)
 
-        script_file = Path(self.home.name, "install.sh")
+        script_file = Path(self.home.name, "gateway.sh")
         script_file.write_text(self.rendered_script(), encoding="utf-8")
 
         master, slave = pty.openpty()

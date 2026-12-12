@@ -402,7 +402,7 @@ describe("AgentsRoute", () => {
 
     expect(screen.getByRole("link", { name: /install/i })).toHaveAttribute(
       "href",
-      "/tools?node=gateway",
+      "/tools?node=default/gateway",
     );
     expect(await screen.findByText("du**y@exa**.com")).toBeVisible();
     expect(

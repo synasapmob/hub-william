@@ -10,8 +10,10 @@ import assetPath from "@/utils/utils.asset-path";
 import WorkspaceShellAccount from "./workspace-shell-account";
 import { useWorkspaceSession } from "./workspace-shell-session-context";
 import {
-  navigationItems,
   organizationNavigationItems,
+  thirdPartyNavigationItems,
+  workspaceNavigationItems,
+  type NavigationItem,
 } from "./workspace-shell-navigation-items";
 
 const navigationLinkVariants = tv({
@@ -68,19 +70,47 @@ function WorkspaceBrand({ onNavigate }: WorkspaceBrandProps) {
   );
 }
 
-interface WorkspaceNavigationProps {
+interface DisabledNavigationItemProps {
+  item: NavigationItem;
+}
+
+function DisabledNavigationItem({ item }: DisabledNavigationItemProps) {
+  const Icon = item.icon;
+
+  return (
+    <button
+      className={navigationLinkVariants({ active: false, disabled: true })}
+      disabled
+      type="button"
+    >
+      <Icon
+        aria-hidden={true}
+        className={navigationIconVariants({ active: false, disabled: true })}
+      />
+      <span>{item.label}</span>
+    </button>
+  );
+}
+
+interface NavigationSectionProps {
+  items: NavigationItem[];
+  label: string;
   onNavigate?: () => void;
 }
 
-function WorkspaceNavigation({ onNavigate }: WorkspaceNavigationProps) {
+function NavigationSection({
+  items,
+  label,
+  onNavigate,
+}: NavigationSectionProps) {
   return (
-    <nav aria-label="Workspace">
+    <nav aria-label={label}>
       <div className="space-y-1">
         <p className="px-2 pb-2 font-mono text-[10px] tracking-widest text-muted-foreground uppercase">
-          Workspace
+          {label}
         </p>
 
-        {navigationItems.map((item) => {
+        {items.map((item) => {
           const Icon = item.icon;
 
           return (
@@ -138,26 +168,7 @@ function OrganizationNavigation({ onNavigate }: OrganizationNavigationProps) {
           const Icon = item.icon;
 
           if (item.href !== "/organization" && !canOpenSections) {
-            return (
-              <button
-                key={item.href}
-                className={navigationLinkVariants({
-                  active: false,
-                  disabled: true,
-                })}
-                disabled
-                type="button"
-              >
-                <Icon
-                  aria-hidden={true}
-                  className={navigationIconVariants({
-                    active: false,
-                    disabled: true,
-                  })}
-                />
-                <span>{item.label}</span>
-              </button>
-            );
+            return <DisabledNavigationItem key={item.href} item={item} />;
           }
 
           return (
@@ -210,9 +221,19 @@ export default function WorkspaceShellSidebar({
       </div>
 
       <div className="flex-1 space-y-7 overflow-y-auto">
-        <WorkspaceNavigation onNavigate={onNavigate} />
+        <NavigationSection
+          items={workspaceNavigationItems}
+          label="Workspace"
+          onNavigate={onNavigate}
+        />
 
         <OrganizationNavigation onNavigate={onNavigate} />
+
+        <NavigationSection
+          items={thirdPartyNavigationItems}
+          label="Third-party"
+          onNavigate={onNavigate}
+        />
       </div>
 
       <WorkspaceShellAccount onNavigate={onNavigate} />

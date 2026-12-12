@@ -23,6 +23,8 @@ const SILVER = "text-[#8b93a1]";
 const ORANGE = "text-[#ea6a00]";
 /** The Option, the Action and the Times of a step. */
 const STEP_COLUMNS = "grid-cols-[62px_80px_1fr]";
+/** The name and the controls of a row of the Click tab: wide enough for "Click every" and "Extensions" on one line. */
+const CLICK_COLUMNS = "grid-cols-[68px_1fr]";
 
 interface WindowProps {
   scene: Scene;
@@ -256,7 +258,7 @@ function ClickPane({ scene }: { scene: Scene }) {
 
   return (
     <>
-      <div className="grid grid-cols-[62px_1fr] items-center gap-1.5">
+      <div className={cn("grid items-center gap-1.5", CLICK_COLUMNS)}>
         <span>Click every</span>
         <div className="flex items-center gap-1.5">
           <Segments group="mode" options={["Timer", "Always"]} scene={scene} />
@@ -273,7 +275,7 @@ function ClickPane({ scene }: { scene: Scene }) {
         </div>
       </div>
 
-      <div className="grid grid-cols-[62px_1fr] items-center gap-1.5">
+      <div className={cn("grid items-center gap-1.5", CLICK_COLUMNS)}>
         <span>Click type</span>
         <Segments
           group="type"
@@ -282,8 +284,8 @@ function ClickPane({ scene }: { scene: Scene }) {
         />
       </div>
 
-      <div className="grid grid-cols-[62px_1fr] items-center gap-1.5">
-        <span />
+      <div className={cn("grid items-center gap-1.5", CLICK_COLUMNS)}>
+        <span>Extensions</span>
         <div className="flex items-center gap-3 text-[11.5px] text-zinc-700">
           <CheckBox label="Click" />
           <CheckBox checked label="Camera" />

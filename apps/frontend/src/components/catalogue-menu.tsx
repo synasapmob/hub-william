@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Boxes, Check, ChevronDown, Search } from "lucide-react";
+import { Boxes, Check, ChevronDown, Search, Users } from "lucide-react";
 import { Link } from "react-router";
 import { tv } from "tailwind-variants";
 
@@ -11,6 +11,8 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { SYSTEM_OWNER } from "@/services/catalog/catalog-owners";
+import assetPath from "@/utils/utils.asset-path";
 
 const menuItem = tv({
   base: "flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden",
@@ -23,16 +25,16 @@ const menuItem = tv({
 });
 
 export interface CatalogueContributor {
-  /** Their GitHub login. */
+  /** Their GitHub login, or `default` for what Hub William ships. */
   name: string;
   /** How many entries of this catalogue are theirs. */
   count: number;
 }
 
 export interface CatalogueMenuProps {
-  /** The address of the shared catalogue; a contributor's is `${base}/<login>`. */
+  /** The address of everyone's catalogue; a contributor's is `${base}/<login>`. */
   base: string;
-  /** Whose catalogue is open, or null for the shared one. */
+  /** Whose catalogue is open, or null for everyone's. */
   contributor: string | null;
   contributors: readonly CatalogueContributor[];
 }
@@ -50,6 +52,10 @@ export interface CatalogueMenuProps {
  * an API call or a stored file. The initial stays as the fallback, which is
  * what shows when the login is wrong, the image is blocked, or the reader is
  * offline.
+ *
+ * `default` is a contributor like the others, the one Hub William itself
+ * ships under, and has no account to take an avatar from: its avatar is the
+ * logo of Hub William. "All Contributors" is everyone's, `default` included.
  */
 export default function CatalogueMenu({
   base,
@@ -109,7 +115,7 @@ export default function CatalogueMenu({
         </div>
 
         <div className="mt-2 max-h-80 overflow-y-auto">
-          {/* The shared catalogue is always reachable, and is not filtered out
+          {/* Everyone's catalogue is always reachable, and is not filtered out
               by a search for somebody's name — it is the way back. */}
           <Link
             to={base}
@@ -118,16 +124,11 @@ export default function CatalogueMenu({
           >
             <Avatar size="sm">
               <AvatarFallback className="bg-indigo-50 text-indigo-600">
-                <Boxes aria-hidden="true" className="size-3" />
+                <Users aria-hidden="true" className="size-3" />
               </AvatarFallback>
             </Avatar>
 
-            <span className="flex-1">
-              All
-              <span className="ml-1 font-mono text-[11px] text-muted-foreground">
-                by system
-              </span>
-            </span>
+            <span className="flex-1">All Contributors</span>
 
             {contributor === null ? (
               <Check aria-hidden="true" className="size-3.5 text-indigo-600" />
@@ -149,7 +150,11 @@ export default function CatalogueMenu({
             >
               <Avatar size="sm">
                 <AvatarImage
-                  src={`https://github.com/${name}.png?size=64`}
+                  src={
+                    name === SYSTEM_OWNER
+                      ? assetPath("logo.png")
+                      : `https://github.com/${name}.png?size=64`
+                  }
                   alt=""
                 />
                 <AvatarFallback className="bg-zinc-100 text-zinc-700">

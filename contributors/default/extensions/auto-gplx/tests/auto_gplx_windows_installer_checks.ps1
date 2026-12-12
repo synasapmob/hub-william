@@ -12,16 +12,16 @@ function Check([string]$Name, [bool]$Condition) {
 $temp = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString())
 New-Item -ItemType Directory -Path $temp | Out-Null
 $env:AUTO_GPLX_HOME = Join-Path $temp "home"
-$script = Join-Path $Public "auto-gplx-windows.ps1"
+$script = Join-Path $Public "extensions/@default/auto-gplx-windows.ps1"
 
 $errors = $null
 $tokens = $null
 [void][System.Management.Automation.Language.Parser]::ParseFile($script, [ref]$tokens, [ref]$errors)
 Check "the script parses" ($errors.Count -eq 0)
 
-. $script -Source (Join-Path $Public "auto-gplx") -NoOpen
+. $script -Source (Join-Path $Public "extensions/@default/auto-gplx") -NoOpen
 Check "dot-sourcing installs nothing" (-not (Test-Path $HomeDir))
-Check "every file it installs is published" (@($Files | Where-Object { -not (Test-Path (Join-Path $Public "auto-gplx/$_")) }).Count -eq 0)
+Check "every file it installs is published" (@($Files | Where-Object { -not (Test-Path (Join-Path $Public "extensions/@default/auto-gplx/$_")) }).Count -eq 0)
 
 New-Item -ItemType Directory -Force -Path $HomeDir | Out-Null
 Set-Content -Path $LogFile -Value "start"

@@ -7,11 +7,11 @@ use axum::{
 use crate::core::{AppConfig, AppState};
 
 const BASE_URL_PLACEHOLDER: &str = "__HUB_WILLIAM_BASE_URL__";
-const INSTALL_SCRIPT: &str = include_str!("install.sh");
+const GATEWAY_SCRIPT: &str = include_str!("gateway.sh");
 
-pub(crate) async fn install_script(State(state): State<AppState>, headers: HeaderMap) -> Response {
+pub(crate) async fn gateway_script(State(state): State<AppState>, headers: HeaderMap) -> Response {
     let base_url = resolve_gateway_base_url(&state.config, &headers);
-    let body = INSTALL_SCRIPT.replace(BASE_URL_PLACEHOLDER, &base_url);
+    let body = GATEWAY_SCRIPT.replace(BASE_URL_PLACEHOLDER, &base_url);
 
     let mut response = (StatusCode::OK, body).into_response();
     response.headers_mut().insert(
@@ -146,11 +146,11 @@ mod tests {
 
     use crate::core::AppConfig;
 
-    use super::{BASE_URL_PLACEHOLDER, INSTALL_SCRIPT, resolve_gateway_base_url};
+    use super::{BASE_URL_PLACEHOLDER, GATEWAY_SCRIPT, resolve_gateway_base_url};
 
     #[test]
-    fn install_script_embeds_base_url_placeholder() {
-        assert!(INSTALL_SCRIPT.contains(BASE_URL_PLACEHOLDER));
+    fn gateway_script_embeds_base_url_placeholder() {
+        assert!(GATEWAY_SCRIPT.contains(BASE_URL_PLACEHOLDER));
     }
 
     #[test]

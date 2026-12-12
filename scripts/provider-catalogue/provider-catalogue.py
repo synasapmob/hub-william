@@ -230,7 +230,7 @@ def artifacts(catalogue):
         text = (ROOT / filename).read_text()
         yield filename, replace_block(text, "# provider-catalogue: begin (generated)", "# provider-catalogue: end", body)
 
-    install_sh = "apps/api/src/api/gateway/install.sh"
+    gateway_sh = "apps/api/src/api/gateway/gateway.sh"
     oc_data = installer_data(catalogue, "opencode")
     omp_data = installer_data(catalogue, "omp")
     native_data = {p["native_cli"]["id"]: p["native_cli"] for p in providers if "native_cli" in p}
@@ -261,8 +261,8 @@ def artifacts(catalogue):
         "GROK_MODEL_KEY=" + bash_single_quoted(native_data["grok"]["model_key"]),
         "OPENCODE_CODEX_METADATA=" + bash_single_quoted("\n".join(codex_meta_lines)),
     ]
-    sh_text = (ROOT / install_sh).read_text()
-    yield install_sh, replace_block(sh_text, "# provider-catalogue: begin (generated)", "# provider-catalogue: end", "\n".join(sh_lines))
+    sh_text = (ROOT / gateway_sh).read_text()
+    yield gateway_sh, replace_block(sh_text, "# provider-catalogue: begin (generated)", "# provider-catalogue: end", "\n".join(sh_lines))
 
     rows = ["| Provider | Chat models in the reviewed catalogue | Call | Client protocol |", "|---|---|---|---|"]
     by_id = {p["id"]: p for p in providers}

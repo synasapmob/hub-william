@@ -5,11 +5,11 @@ import { describe, expect, it } from "vitest";
 import { extensionsService } from "./extensions-service";
 
 describe("extensionsService", () => {
-  it("lists the shared extensions from their Markdown, Jobs first", () => {
+  it("lists the extensions from their Markdown, Jobs first, each under its owner", () => {
     expect(extensionsService.extensions()).toEqual([
       {
         id: "jobs",
-        contributor: null,
+        contributor: "default",
         title: "Jobs",
         summary:
           "IT jobs collected every hour from job boards and company career pages, with filters for source, role, location and salary.",
@@ -17,7 +17,7 @@ describe("extensionsService", () => {
       },
       {
         id: "auto-gplx",
-        contributor: null,
+        contributor: "default",
         title: "Auto GPLX",
         summary:
           "An app for macOS and Windows that clicks spots you save, and clicks the answers you choose by their number, on a schedule you set. One command installs it.",
@@ -27,11 +27,7 @@ describe("extensionsService", () => {
   });
 
   it("has a page of its own for every extension it lists", () => {
-    const everyone = [null, ...extensionsService.contributors()].flatMap(
-      (contributor) => extensionsService.extensions(contributor),
-    );
-
-    for (const { id } of everyone) {
+    for (const { id } of extensionsService.extensions()) {
       expect(
         existsSync(join(process.cwd(), "src/routes", `_app.extensions.${id}`)),
         id,
@@ -39,8 +35,14 @@ describe("extensionsService", () => {
     }
   });
 
-  it("keeps the shared extensions apart from those of a contributor", () => {
-    expect(extensionsService.contributors()).not.toContain("default");
+  it("lists default as a contributor, first, and keeps the extensions of each apart", () => {
+    expect(extensionsService.contributors()[0]).toBe("default");
+    expect(extensionsService.extensions("default")).toEqual(
+      extensionsService
+        .extensions()
+        .filter(({ contributor }) => contributor === "default"),
+    );
+    expect(extensionsService.extensions("default").length).toBeGreaterThan(0);
     expect(extensionsService.extensions("nobody")).toEqual([]);
   });
 

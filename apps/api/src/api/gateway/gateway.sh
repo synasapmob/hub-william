@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Hub William unified gateway CLI installer.
 #
-#   curl -fsSL https://hub-william.site/install.sh | bash -s -- 'YOUR_GATEWAY_KEY'
+#   curl -fsSL https://hub-william.site/tools/@default/gateway.sh | bash -s -- 'YOUR_GATEWAY_KEY'
 
 set -euo pipefail
 
@@ -63,7 +63,7 @@ Hub William gateway installer
 Configure Codex, Claude Code, Antigravity (AGY), Grok, OpenCode, and OMP to
 route through your Hub William gateway key.
 
-Usage: install.sh [OPTIONS] [GATEWAY_KEY]
+Usage: gateway.sh [OPTIONS] [GATEWAY_KEY]
 
 Options:
   --key KEY       Gateway API key (omit to enter it in a hidden prompt)

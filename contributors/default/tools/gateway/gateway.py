@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Install Hub William as the upstream gateway for supported agent CLIs.
 
-    curl -fsSL https://<hub-william-origin>/gateway.py | python3 - --url=https://<hub-william-origin>/api
+    curl -fsSL https://<hub-william-origin>/tools/@default/gateway.py | python3 - --url=https://<hub-william-origin>/api
 """
 
 import argparse

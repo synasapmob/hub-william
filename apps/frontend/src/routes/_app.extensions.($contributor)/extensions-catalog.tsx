@@ -9,7 +9,7 @@ interface ExtensionsCatalogProps {
   contributor?: string | null;
 }
 
-/** The shared extensions, or those of one contributor, laid out as the Tools page is. */
+/** The extensions of every contributor, or of one, laid out as the Tools page is. */
 export default function ExtensionsCatalog({
   contributor = null,
 }: ExtensionsCatalogProps) {

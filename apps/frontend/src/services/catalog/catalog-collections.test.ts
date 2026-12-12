@@ -19,10 +19,10 @@ describe("collectionIdForPath", () => {
     ).toBe("link-skills");
   });
 
-  it("leaves out the installers of the default tools: the site serves them at its root", () => {
+  it("leaves out the installers of the tools that the site serves at its root", () => {
     for (const path of [
       "contributors/default/tools/gateway/gateway.py",
-      "contributors/default/tools/download-reel/download-reel.sh",
+      "contributors/synasapmob/tools/download-reel/download-reel.sh",
       "contributors/default/tools/omp/omp.py",
       "contributors/default/tools/opencode/opencode.py",
     ]) {
