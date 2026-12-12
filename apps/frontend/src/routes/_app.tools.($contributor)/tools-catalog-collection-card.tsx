@@ -8,6 +8,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+import CatalogueCardOwner from "@/components/catalogue-card-owner";
 import Center from "@/components/ui/center";
 import Flex from "@/components/ui/flex";
 import { catalogService } from "@/services/catalog/catalog-service";
@@ -55,9 +56,11 @@ export default function ToolsCatalogCollectionCard({
           {collection.label.toUpperCase()}
         </h3>
 
-        <p className="mt-0.5 text-muted-foreground text-xs">
+        <p className="mt-0.5 line-clamp-2 text-muted-foreground text-xs">
           {collection.summary}
         </p>
+
+        <CatalogueCardOwner contributor={collection.contributor} />
       </button>
     </li>
   );

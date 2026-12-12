@@ -1,0 +1,34 @@
+{
+  "session": [
+    {
+      "kind": "prompt",
+      "text": "Add a users list to the dashboard page. Use mock data for now."
+    },
+    { "kind": "skill", "name": "mock-data" },
+    {
+      "kind": "message",
+      "text": "I'll keep the mock data in the component that renders it, shaped like the real /users response."
+    },
+    {
+      "kind": "tool",
+      "name": "Write",
+      "target": "src/routes/dashboard/user-list.tsx",
+      "result": "Wrote 24 lines to src/routes/dashboard/user-list.tsx",
+      "code": [
+        "const USERS = [",
+        "  {",
+        "    id: \"u_1\",",
+        "    name: \"Linh Tran\",",
+        "    email: \"linh@example.com\",",
+        "    avatarUrl: \"https://picsum.photos/seed/u_1/96\",",
+        "  },",
+        "  // …"
+      ],
+      "more": "… +16 lines"
+    },
+    {
+      "kind": "message",
+      "text": "Done. The users are inline in user-list.tsx with picsum avatars. When the API exists, replace USERS with the real query."
+    }
+  ]
+}

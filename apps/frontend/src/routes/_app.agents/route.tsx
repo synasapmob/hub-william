@@ -227,7 +227,7 @@ export default function AgentsRoute() {
 
           <Flex className="flex-wrap items-center gap-2">
             <Button asChild className="h-10 px-4" variant="outline">
-              <Link to="/tools?node=gateway">
+              <Link to="/tools?node=default/gateway">
                 <Download aria-hidden="true" />
                 Install
               </Link>

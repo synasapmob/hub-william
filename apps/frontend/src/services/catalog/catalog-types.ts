@@ -9,7 +9,8 @@ export interface CatalogCollectionFile {
 
 export interface CatalogCollection {
   id: string;
-  contributor: string | null;
+  /** The GitHub login of whoever contributed it, or `default` for what Hub William ships. */
+  contributor: string;
   label: string;
   summary: string;
   files: CatalogCollectionFile[];

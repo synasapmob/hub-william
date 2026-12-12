@@ -1,3 +1,5 @@
+import { catalogAddress, toolArchiveAddress } from "./catalog-addresses";
+import { matchesEntryKey, sortedOwners } from "./catalog-owners";
 import {
   collectionIdForPath,
   collectionPresentation,
@@ -15,12 +17,13 @@ export const GITHUB_REPOSITORY_URL =
   "https://github.com/synasapmob/hub-william";
 const PUBLISHED_SITE_ORIGIN = "https://hub-william.site";
 
-// Every file of a tool folder, but not what sits there for the repository and not for the catalogue: the installers of the default tools (the site
-// serves them at its root, see collectionIdForPath), the tests of any script, and what Python leaves behind.
+// Every file of a tool folder, but not what sits there for the repository and not for the catalogue: the installers of the tools that the site
+// serves at its root (see collectionIdForPath), the tests of any script, and what Python leaves behind.
 const sources = import.meta.glob(
   [
     "../../../../../contributors/*/tools/**/*",
-    "!../../../../../contributors/default/tools/{gateway,omp,opencode,download-reel}/**/*.{py,sh}",
+    "!../../../../../contributors/default/tools/{gateway,omp,opencode}/**/*.{py,sh}",
+    "!../../../../../contributors/synasapmob/tools/download-reel/**/*.{py,sh}",
     "!../../../../../contributors/*/tools/**/*_test.py",
     "!../../../../../contributors/*/tools/**/__pycache__/**",
   ],
@@ -31,7 +34,7 @@ const sources = import.meta.glob(
   },
 ) as Record<string, string>;
 
-function siteAssetUrl(path: string, requestedOrigin?: string) {
+export function siteAssetUrl(path: string, requestedOrigin?: string) {
   const origin =
     requestedOrigin ??
     (typeof window === "undefined"
@@ -80,7 +83,7 @@ const toolFiles: CatalogCollectionFile[] = Object.entries(sources)
       : scriptComment(source);
     return {
       path: normalized,
-      url: siteAssetUrl(`catalog/${normalized}`),
+      url: siteAssetUrl(catalogAddress(normalized) ?? normalized),
       name,
       title,
       description,
@@ -106,7 +109,7 @@ const tools: CatalogCollection[] = [...collectionFilesByOwner.entries()]
     const [owner, id] = key.split("/");
     return {
       id,
-      contributor: owner === "default" ? null : owner,
+      contributor: owner,
       ...collectionPresentation(id),
       files,
     };
@@ -117,38 +120,37 @@ class CatalogService {
   readonly publishedSiteOrigin = PUBLISHED_SITE_ORIGIN;
 
   /**
-   * List the tool collections of the shared catalogue, or of one contributor
+   * List the tool collections of every contributor, or of one: `default` is the
+   * owner of what Hub William ships, and is one like the others
    */
   collections(contributor: string | null = null) {
+    if (contributor === null) return tools;
+
     return tools.filter((tool) => tool.contributor === contributor);
   }
 
   /**
-   * Find a collection by id, case-insensitively
+   * Find a collection by `<owner>/<id>`, or by a bare id, case-insensitively
    */
-  findCollection(id: string | null, contributor: string | null = null) {
+  findCollection(key: string | null, contributor: string | null = null) {
+    if (key === null) return null;
+
     return (
-      this.collections(contributor).find(
-        (tool) => tool.id === id?.toLowerCase(),
+      this.collections(contributor).find((tool) =>
+        matchesEntryKey(tool, key),
       ) ?? null
     );
   }
 
   /**
-   * List the contributors that published at least one collection
+   * List the contributors that published at least one collection, `default` first
    */
   contributors() {
-    return [
-      ...new Set(
-        tools
-          .map((tool) => tool.contributor)
-          .filter((name): name is string => name !== null),
-      ),
-    ].sort();
+    return sortedOwners(tools.map((tool) => tool.contributor));
   }
 
   /**
-   * Count the Markdown documents of the shared catalogue, or of one contributor
+   * Count the Markdown documents of every contributor, or of one
    */
   documentCount(contributor: string | null = null) {
     return this.collections(contributor)
@@ -186,39 +188,39 @@ class CatalogService {
     return {
       name: `${collection.id}.zip`,
       url: siteAssetUrl(
-        `catalog/collections/${collection.contributor ?? "default"}/tools/${collection.id}.zip`,
+        toolArchiveAddress(collection.contributor, collection.id),
       ),
     };
   }
 
   gatewayInstallerUrl(origin?: string) {
-    return siteAssetUrl("install.sh", origin);
+    return siteAssetUrl("tools/@default/gateway.sh", origin);
   }
 
   openCodeInstallerUrl(origin?: string) {
-    return siteAssetUrl("opencode.py", origin);
+    return siteAssetUrl("tools/@default/opencode.py", origin);
   }
 
   ompInstallerUrl(origin?: string) {
-    return siteAssetUrl("omp.py", origin);
+    return siteAssetUrl("tools/@default/omp.py", origin);
   }
 
   downloadReelScriptUrl(origin?: string) {
-    return siteAssetUrl("download-reel.sh", origin);
+    return siteAssetUrl("tools/@synasapmob/download-reel.sh", origin);
   }
 
   /**
    * The published script that builds the Auto GPLX app on a Mac
    */
   autoGplxInstallerUrl(origin?: string) {
-    return siteAssetUrl("auto-gplx.sh", origin);
+    return siteAssetUrl("extensions/@default/auto-gplx.sh", origin);
   }
 
   /**
    * The published script that installs the Auto GPLX app on Windows
    */
   autoGplxWindowsInstallerUrl(origin?: string) {
-    return siteAssetUrl("auto-gplx-windows.ps1", origin);
+    return siteAssetUrl("extensions/@default/auto-gplx-windows.ps1", origin);
   }
 
   /**
@@ -231,33 +233,24 @@ class CatalogService {
   }
 
   /**
-   * The published script that installs, or removes, the shared skills
+   * The published script that installs, or removes, the skills of every contributor
    */
   linkSkillsScriptUrl(script: "link.sh" | "unlink.sh", origin?: string) {
-    return siteAssetUrl(
-      `catalog/contributors/synasapmob/tools/link-skills/${script}`,
-      origin,
-    );
+    return siteAssetUrl(`tools/@synasapmob/link-skills/${script}`, origin);
   }
 
   /**
    * The published script that browses and manages the agents' memory
    */
   memoryScriptUrl(origin?: string) {
-    return siteAssetUrl(
-      "catalog/contributors/synasapmob/tools/memory/memory.py",
-      origin,
-    );
+    return siteAssetUrl("tools/@synasapmob/memory/memory.py", origin);
   }
 
   /**
    * The published script that collects IT jobs into a spreadsheet
    */
   jobCrawlerScriptUrl(origin?: string) {
-    return siteAssetUrl(
-      "catalog/contributors/default/tools/job-crawler/job-crawler.py",
-      origin,
-    );
+    return siteAssetUrl("tools/@default/job-crawler/job-crawler.py", origin);
   }
 }
 

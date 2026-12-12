@@ -40,6 +40,26 @@ if (!HTMLElement.prototype.scrollIntoView) {
   HTMLElement.prototype.scrollIntoView = () => {};
 }
 
+// jsdom has no media query, so a page that asks for reduced motion gets "no".
+if (!window.matchMedia) {
+  window.matchMedia = (query: string) =>
+    ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => false,
+    }) satisfies MediaQueryList;
+}
+
+// jsdom does not play media: `play()` only logs that it is not implemented and
+// returns nothing, where a browser returns a promise.
+HTMLMediaElement.prototype.play = () => Promise.resolve();
+HTMLMediaElement.prototype.pause = () => {};
+
 afterEach(async () => {
   cleanup();
   // Radix defers unmount autofocus to a zero-delay timer. Finish it before

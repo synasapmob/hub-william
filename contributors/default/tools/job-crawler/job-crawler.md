@@ -32,7 +32,7 @@ check in the tests of 2026-11-27, so on a Mac leave your own Chrome on.
 Replace `~/Documents/jobs` with the folder where you want the results:
 
 ```sh
-curl -fsSL https://hub-william.site/catalog/contributors/default/tools/job-crawler/job-crawler.py | python3 - --output-dir=~/Documents/jobs
+curl -fsSL https://hub-william.site/tools/@default/job-crawler/job-crawler.py | python3 - --output-dir=~/Documents/jobs
 ```
 
 `curl` has its own `--output` option, so the tool's options go after

@@ -1,0 +1,35 @@
+{
+  "session": [
+    {
+      "kind": "prompt",
+      "text": "Add loading and error states to the user list."
+    },
+    { "kind": "skill", "name": "frontend-convention" },
+    {
+      "kind": "message",
+      "text": "One early return for each render state, with all the logic above the first guard."
+    },
+    {
+      "kind": "tool",
+      "name": "Edit",
+      "target": "src/routes/dashboard/user-list.tsx",
+      "result": "Updated src/routes/dashboard/user-list.tsx with 14 additions",
+      "code": [
+        "const { data, status } = useUsers();",
+        "",
+        "if (status === \"loading\") {",
+        "  return <UserListSkeleton />;",
+        "}",
+        "",
+        "if (status === \"error\") {",
+        "  return <UserListError />;",
+        "}"
+      ],
+      "more": "… +5 lines"
+    },
+    {
+      "kind": "message",
+      "text": "Done. Each render state returns on its own, and the hooks sit above the first guard."
+    }
+  ]
+}

@@ -8,8 +8,11 @@ import { catalogEndpoint } from "./scripts/vite/catalog-endpoint.ts";
 import { siteFiles } from "./scripts/vite/site-files.ts";
 
 const INSTALL_SCRIPT_PATH = fileURLToPath(
-  new URL("../api/src/api/gateway/install.sh", import.meta.url),
+  new URL("../api/src/api/gateway/gateway.sh", import.meta.url),
 );
+
+/** Where the site names the gateway installer, which the API serves at /gateway.sh. */
+const INSTALL_SCRIPT_ADDRESS = "/tools/@default/gateway.sh";
 
 function localInstallScriptPlugin(devApiTarget?: string): Plugin {
   const serveLocalInstallScript = (
@@ -21,7 +24,7 @@ function localInstallScriptPlugin(devApiTarget?: string): Plugin {
     },
     next: () => void,
   ) => {
-    if (req.url?.split("?")[0] !== "/install.sh") {
+    if (req.url?.split("?")[0] !== INSTALL_SCRIPT_ADDRESS) {
       next();
       return;
     }
@@ -77,9 +80,10 @@ export default defineConfig(({ mode }) => {
       host: "127.0.0.1",
       proxy: devApiTarget
         ? {
-            "/install.sh": {
+            [INSTALL_SCRIPT_ADDRESS]: {
               target: devApiTarget,
               changeOrigin: true,
+              rewrite: () => "/gateway.sh",
             },
             "/api": {
               target: devApiTarget,

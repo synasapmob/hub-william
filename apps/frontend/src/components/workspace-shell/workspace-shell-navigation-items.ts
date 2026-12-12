@@ -6,6 +6,7 @@ import {
   House,
   LayoutDashboard,
   Puzzle,
+  Sparkles,
   Users,
   Wrench,
 } from "lucide-react";
@@ -26,21 +27,11 @@ export interface NavigationItem {
  * `react/only-export-components` is right about the cost: a component file that
  * also exports a value loses fast refresh for everything in it.
  */
-export const navigationItems: NavigationItem[] = [
+export const workspaceNavigationItems: NavigationItem[] = [
   {
     href: "/",
     icon: House,
     label: "Home",
-  },
-  {
-    href: "/tools",
-    icon: Wrench,
-    label: "Tools",
-  },
-  {
-    href: "/extensions",
-    icon: Puzzle,
-    label: "Extensions",
   },
   {
     href: "/agents",
@@ -51,6 +42,24 @@ export const navigationItems: NavigationItem[] = [
     href: "/playground",
     icon: FlaskConical,
     label: "Playground",
+  },
+];
+
+export const thirdPartyNavigationItems: NavigationItem[] = [
+  {
+    href: "/extensions",
+    icon: Puzzle,
+    label: "Extensions",
+  },
+  {
+    href: "/tools",
+    icon: Wrench,
+    label: "Tools",
+  },
+  {
+    href: "/skills",
+    icon: Sparkles,
+    label: "Skills",
   },
 ];
 

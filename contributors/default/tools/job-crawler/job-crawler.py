@@ -13,7 +13,7 @@
 # your computer; nothing is uploaded anywhere.
 #
 # Run it from Hub William (macOS or Linux, Python 3.9 or newer, Google Chrome recommended):
-#   curl -fsSL https://hub-william.site/catalog/contributors/default/tools/job-crawler/job-crawler.py | python3 - --output-dir=~/Documents/jobs
+#   curl -fsSL https://hub-william.site/tools/@default/job-crawler/job-crawler.py | python3 - --output-dir=~/Documents/jobs
 # Or run a downloaded copy: python3 job-crawler.py --output-dir=~/Documents/jobs
 # Narrow it: --keyword=python --sources=itviec --max-pages=5 (see --help for the rest).
 #

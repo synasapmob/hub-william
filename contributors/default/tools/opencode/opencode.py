@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Install a live Hub William provider catalogue into OpenCode.
 
-    curl -fsSL https://<hub>/opencode.py | python3 - --url=https://<api>
+    curl -fsSL https://<hub>/tools/@default/opencode.py | python3 - --url=https://<api>
 """
 
 import argparse

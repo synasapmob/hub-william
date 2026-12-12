@@ -99,7 +99,7 @@ describe("AgentsGatewayKeyDialog", () => {
     expect(screen.getByText("hw_live_********abcd")).toBeVisible();
     expect(
       screen.getByRole("link", { name: "Tools → Gateway" }),
-    ).toHaveAttribute("href", "/tools?node=gateway");
+    ).toHaveAttribute("href", "/tools?node=default/gateway");
 
     await user.click(
       screen.getByRole("button", { name: "Create gateway key" }),

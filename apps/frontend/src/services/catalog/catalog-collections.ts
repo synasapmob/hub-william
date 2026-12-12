@@ -3,22 +3,21 @@ export const TOOL_IDS = [
   "download-reel",
   "edge-tts",
   "vosk",
-  "skills",
   "link-skills",
   "memory",
   "job-crawler",
 ] as const;
 
 /**
- * The default tools whose script is an installer, served at the root of the
- * site. `catalog-service.ts` leaves the same four out of its glob, which can
- * only take literal patterns, so change both together.
+ * The tools whose script is an installer, served at the root of the site, as
+ * `<owner>/<id>`. `catalog-service.ts` leaves the same four out of its glob,
+ * which can only take literal patterns, so change both together.
  */
-const INSTALLER_TOOL_IDS: readonly string[] = [
-  "gateway",
-  "omp",
-  "opencode",
-  "download-reel",
+const INSTALLER_TOOLS: readonly string[] = [
+  "default/gateway",
+  "default/omp",
+  "default/opencode",
+  "synasapmob/download-reel",
 ];
 
 interface CatalogCollectionPresentation {
@@ -47,15 +46,10 @@ const COLLECTION_PRESENTATION: Record<string, CatalogCollectionPresentation> = {
     summary:
       "Transcribe your voice or an audio file into text in your browser with Vosk speech recognition. Nothing is uploaded.",
   },
-  skills: {
-    label: "Skills",
-    summary:
-      "Frontend conventions, operator CLI, mock-data, Linear task scope and scroll-world skills, plus the shared agent rules. Download the zip, or install it with Link skills.",
-  },
   "link-skills": {
     label: "Link skills",
     summary:
-      "Install the Skills into ~/.agents with one command, or copy them by hand.",
+      "Install skills from the Skills page into ~/.agents with one command: every one, one as @owner/skill, or all of a contributor's as @owner. Or install a SKILL.md, a folder or a zip from your own computer.",
   },
   memory: {
     label: "Memory",
@@ -85,14 +79,12 @@ export function collectionIdForPath(path: string): string | null {
   const id = segments[3];
   const name = segments[segments.length - 1];
   // What sits in a tool folder for the repository, not for the catalogue: what Python leaves behind, the tests of a script (*_test.py), and the installers of the
-  // default tools, which the site serves at its root (scripts/served/served-site-files.json) and which are not published here. The other scripts of
-  // `default` (job-crawler.py) are published like any script of a contributor.
+  // tools that the site serves at its root (scripts/served/served-site-files.json) and which are not published here. The other scripts (job-crawler.py of
+  // `default`) are published like any script of a contributor.
   if (
     segments.includes("__pycache__") ||
     /_test\.py$/.test(name) ||
-    (owner === "default" &&
-      INSTALLER_TOOL_IDS.includes(id) &&
-      /\.(py|sh)$/.test(name))
+    (INSTALLER_TOOLS.includes(`${owner}/${id}`) && /\.(py|sh)$/.test(name))
   )
     return null;
   if (

@@ -3,7 +3,7 @@ name: operator-cli
 description: "CLI and tooling conventions — use git for local repository work and gh for GitHub operations such as pull requests, issues and CI runs; choose the right browser tool for verification (agent-browser by default, Playwright when a case requires it, Chrome DevTools for network debugging); use sui for Move packages and Sui networks, with testnet and devnet used freely and mainnet only when the user says so."
 ---
 
-# Operator CLI conventions
+# CLI conventions
 
 CLI and tooling conventions shared by every agent. Add new tools here as they come up.
 

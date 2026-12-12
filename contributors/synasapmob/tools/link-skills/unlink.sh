@@ -1,12 +1,18 @@
 #!/usr/bin/env bash
-# unlink-skills: remove the Hub William skills that link.sh installed
+# unlink-skills: remove the skills that link.sh installed
 #
 # Removes the links that link.sh made for Claude Code, Codex and agy, then moves the
 # installed skills to ~/.agents/.backups so nothing is lost. Your own skills and
 # ~/.agents/AGENTS.md are left alone.
 #
+# With no names it removes every skill link.sh installed. With names, only those:
+# for one that has to give way to another contributor's skill of the same name, as
+# `deploy` or `@alice/deploy`, which are the same here. The shared rules and their
+# links are left as they are then.
+#
 # Run it from the site, or from your own copy with `bash unlink.sh`:
-#   curl -fsSL https://hub-william.site/catalog/contributors/synasapmob/tools/link-skills/unlink.sh | bash
+#   curl -fsSL https://hub-william.site/tools/@synasapmob/link-skills/unlink.sh | bash
+#   curl -fsSL https://hub-william.site/tools/@synasapmob/link-skills/unlink.sh | bash -s -- deploy
 #
 # AGENTS_HOME overrides the folder that link.sh installed into.
 
@@ -36,10 +42,32 @@ remove_link() {
   fi
 }
 
+# The names that were asked for, with the owner left off, between spaces.
+asked=" "
+for argument in "$@"; do
+  asked="$asked${argument##*/} "
+done
+
+kept="$(mktemp)"
+trap 'rm -f "$kept"' EXIT
+
 stamp="$(date +%Y%m%d-%H%M%S)"
-while IFS= read -r name; do
+removed=" "
+while IFS=$'\t' read -r name source _; do
   [ -n "$name" ] || continue
 
+  # What was not asked for stays, as it was.
+  if [ $# -gt 0 ]; then
+    case "$asked" in
+      *" $name "*) ;;
+      *)
+        printf '%s\t%s\n' "$name" "$source" >>"$kept"
+        continue
+        ;;
+    esac
+  fi
+
+  removed="$removed$name "
   remove_link "$HOME/.claude/skills/$name" "$skills_home/$name"
   remove_link "$HOME/.gemini/config/skills/$name" "$skills_home/$name"
 
@@ -49,6 +77,24 @@ while IFS= read -r name; do
     echo "unlink-skills: moved $name to $AGENTS_HOME/.backups/$stamp/$name"
   fi
 done <"$manifest"
+
+for argument in "$@"; do
+  case "$removed" in
+    *" ${argument##*/} "*) ;;
+    *) echo "unlink-skills: $argument was not installed by link.sh" ;;
+  esac
+done
+
+if [ $# -gt 0 ]; then
+  if [ -s "$kept" ]; then
+    sort -u "$kept" >"$manifest"
+  else
+    rm "$manifest"
+  fi
+
+  echo "unlink-skills: done; the shared rules were left in place"
+  exit 0
+fi
 
 remove_link "$HOME/.claude/CLAUDE.md" "$rules"
 remove_link "$HOME/.codex/AGENTS.md" "$rules"

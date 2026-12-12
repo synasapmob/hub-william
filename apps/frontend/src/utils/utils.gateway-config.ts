@@ -4,7 +4,7 @@ import { providerCatalogueService } from "@/services/provider-catalogue/provider
  * Agent config the gateway installer writes, as copyable snippets.
  *
  * The Python installer is what actually mutates the files. These strings exist
- * so `/tools?node=gateway` can show the same blocks for someone who already
+ * so `/tools?node=default/gateway` can show the same blocks for someone who already
  * has a key and wants to paste them by hand.
  */
 

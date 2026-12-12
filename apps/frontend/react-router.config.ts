@@ -32,18 +32,30 @@ function hasExtensionDocuments(directory: string) {
   );
 }
 
-/** The page of each contributor, other than `default`, who has something in `section`. */
+/** A skill is `<category>/<skill>/SKILL.md` in its owner's `skills` folder. */
+function hasSkillDocuments(directory: string) {
+  if (!existsSync(directory)) return false;
+  return readdirSync(directory, { withFileTypes: true }).some(
+    (category) =>
+      category.isDirectory() &&
+      !category.name.startsWith(".") &&
+      readdirSync(join(directory, category.name), {
+        withFileTypes: true,
+      }).some(
+        (skill) =>
+          skill.isDirectory() &&
+          existsSync(join(directory, category.name, skill.name, "SKILL.md")),
+      ),
+  );
+}
+
+/** The page of each contributor, `default` among them, who has something in `section`. */
 function contributorPages(
-  section: "tools" | "extensions",
+  section: "tools" | "extensions" | "skills",
   hasEntries: (directory: string, relativePath: string) => boolean,
 ) {
   return readdirSync(contributorsRoot, { withFileTypes: true })
-    .filter(
-      (entry) =>
-        entry.isDirectory() &&
-        entry.name !== "default" &&
-        !entry.name.startsWith("."),
-    )
+    .filter((entry) => entry.isDirectory() && !entry.name.startsWith("."))
     .filter((entry) =>
       hasEntries(
         join(contributorsRoot, entry.name, section),
@@ -64,9 +76,11 @@ export default {
     "/extensions",
     "/extensions/jobs",
     "/extensions/auto-gplx",
+    "/skills",
     "/agents",
     "/playground",
     ...contributorPages("tools", hasToolDocuments),
     ...contributorPages("extensions", hasExtensionDocuments),
+    ...contributorPages("skills", hasSkillDocuments),
   ],
 } satisfies Config;

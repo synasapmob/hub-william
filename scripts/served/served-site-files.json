@@ -1,12 +1,12 @@
 {
-  "description": "Files that the site serves at its root, at the address the key gives. A key that ends in / is a folder: every file in it is served under that address. The value is where the file is in the repository. Read by the build of the frontend (apps/frontend/scripts/vite/site-files.ts) and by scripts/served/served.py.",
+  "description": "Files that the site serves, each under what it is (tools or extensions), its owner and their @, at the address the key gives: <kind>/@<owner>/<name>, where <kind> and <owner> are the folders of contributors/ that hold the file. A key that ends in / is a folder: every file in it is served under that address. The value is where the file is in the repository. Read by the build of the frontend (apps/frontend/scripts/vite/site-files.ts) and by scripts/served/served.py.",
   "files": {
-    "gateway.py": "contributors/default/tools/gateway/gateway.py",
-    "omp.py": "contributors/default/tools/omp/omp.py",
-    "opencode.py": "contributors/default/tools/opencode/opencode.py",
-    "download-reel.sh": "contributors/default/tools/download-reel/download-reel.sh",
-    "auto-gplx.sh": "contributors/default/extensions/auto-gplx/auto-gplx.sh",
-    "auto-gplx-windows.ps1": "contributors/default/extensions/auto-gplx/auto-gplx-windows.ps1",
-    "auto-gplx/": "contributors/default/extensions/auto-gplx/app/"
+    "tools/@default/gateway.py": "contributors/default/tools/gateway/gateway.py",
+    "tools/@default/omp.py": "contributors/default/tools/omp/omp.py",
+    "tools/@default/opencode.py": "contributors/default/tools/opencode/opencode.py",
+    "tools/@synasapmob/download-reel.sh": "contributors/synasapmob/tools/download-reel/download-reel.sh",
+    "extensions/@default/auto-gplx.sh": "contributors/default/extensions/auto-gplx/auto-gplx.sh",
+    "extensions/@default/auto-gplx-windows.ps1": "contributors/default/extensions/auto-gplx/auto-gplx-windows.ps1",
+    "extensions/@default/auto-gplx/": "contributors/default/extensions/auto-gplx/app/"
   }
 }

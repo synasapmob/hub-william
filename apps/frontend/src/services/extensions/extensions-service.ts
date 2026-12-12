@@ -1,3 +1,4 @@
+import { sortedOwners } from "@/services/catalog/catalog-owners";
 import {
   markdownSummary,
   markdownTitle,
@@ -6,8 +7,8 @@ import {
 /** One extension: a small app of its own that lives beside the tools. */
 export interface Extension {
   id: string;
-  /** The GitHub login of whoever contributed it, or null for a shared one, which `contributors/default` holds. */
-  contributor: string | null;
+  /** The GitHub login of whoever contributed it, or `default` for one Hub William ships, which `contributors/default` holds. */
+  contributor: string;
   title: string;
   /** What it does, in a sentence or two. */
   summary: string;
@@ -15,7 +16,7 @@ export interface Extension {
   href: string;
 }
 
-/** The order the shared extensions are listed in; the others follow, by name. */
+/** The order the first extensions are listed in; the others follow, by name. */
 const EXTENSION_IDS: readonly string[] = ["jobs", "auto-gplx"];
 
 // An extension is one Markdown file, `contributors/<owner>/extensions/<id>/<id>.md`: its first heading is the title and its first paragraph the
@@ -55,7 +56,7 @@ const extensions: Extension[] = Object.entries(sources)
     return [
       {
         id,
-        contributor: owner === "default" ? null : owner,
+        contributor: owner,
         title: markdownTitle(source) ?? id,
         summary: markdownSummary(source, "An extension."),
         href: `/extensions/${id}`,
@@ -66,25 +67,21 @@ const extensions: Extension[] = Object.entries(sources)
 
 class ExtensionsService {
   /**
-   * List the shared extensions, or those of one contributor
+   * List the extensions of every contributor, or of one
    */
   extensions(contributor: string | null = null) {
+    if (contributor === null) return extensions;
+
     return extensions.filter(
       (extension) => extension.contributor === contributor,
     );
   }
 
   /**
-   * List the contributors that have at least one extension
+   * List the contributors that have at least one extension, `default` first
    */
   contributors() {
-    return [
-      ...new Set(
-        extensions
-          .map((extension) => extension.contributor)
-          .filter((name): name is string => name !== null),
-      ),
-    ].sort();
+    return sortedOwners(extensions.map((extension) => extension.contributor));
   }
 
   /**

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Runs the Python tests of the repository, one folder at a time.
 
-A test sits beside what it tests: in the folder of a tool or of an extension in contributors/, beside the nginx templates in infra/, beside install.sh in the API. `unittest
+A test sits beside what it tests: in the folder of a tool or of an extension in contributors/, beside the nginx templates in infra/, beside gateway.sh in the API. `unittest
 discover` does not go down into a folder that is not a package: from the top it finds no test and says OK. So each folder that holds a *_test.py is run by its own discover, and
 a folder where no test ran is a failure, so that a test that is not found cannot pass unseen.
 

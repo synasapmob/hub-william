@@ -11,6 +11,47 @@ import WorkspaceShellSidebar from "./workspace-shell-sidebar";
 
 afterEach(() => vi.restoreAllMocks());
 
+describe("Navigation sections", () => {
+  it("lists Extensions, Tools and Skills under Third-party, apart from Workspace", () => {
+    vi.spyOn(organizationsService, "list").mockResolvedValue([]);
+    vi.spyOn(organizationsService, "invitations").mockResolvedValue([]);
+
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <WorkspaceShellSessionContext.Provider
+          value={{
+            openAuth: vi.fn(),
+            signOut: vi.fn(),
+            status: "guest",
+            user: null,
+          }}
+        >
+          <MemoryRouter>
+            <WorkspaceShellSidebar />
+          </MemoryRouter>
+        </WorkspaceShellSessionContext.Provider>
+      </QueryClientProvider>,
+    );
+
+    const workspace = screen.getByRole("navigation", { name: "Workspace" });
+    const thirdParty = screen.getByRole("navigation", { name: "Third-party" });
+    for (const name of ["Home", "Agents", "Playground"]) {
+      expect(within(workspace).getByRole("link", { name })).toBeVisible();
+    }
+    for (const [name, href] of [
+      ["Extensions", "/extensions"],
+      ["Tools", "/tools"],
+      ["Skills", "/skills"],
+    ]) {
+      expect(within(thirdParty).getByRole("link", { name })).toHaveAttribute(
+        "href",
+        href,
+      );
+      expect(within(workspace).queryByRole("link", { name })).toBeNull();
+    }
+  });
+});
+
 describe("Organization navigation", () => {
   it("keeps only Overview available when the user has no organization", async () => {
     vi.spyOn(organizationsService, "list").mockResolvedValue([]);

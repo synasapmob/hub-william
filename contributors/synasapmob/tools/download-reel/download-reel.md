@@ -22,13 +22,13 @@ than separate video/audio streams.
 Replace `REEL_URL` with your TikTok video link, keep the quotes, and run:
 
 ```sh
-curl -fsSL https://hub-william.site/download-reel.sh | bash -s -- --platform=tiktok --url='REEL_URL'
+curl -fsSL https://hub-william.site/tools/@synasapmob/download-reel.sh | bash -s -- --platform=tiktok --url='REEL_URL'
 ```
 
 ## Facebook
 
 ```sh
-curl -fsSL https://hub-william.site/download-reel.sh | bash -s -- --platform=facebook --url='https://www.facebook.com/reel/28447394274902429'
+curl -fsSL https://hub-william.site/tools/@synasapmob/download-reel.sh | bash -s -- --platform=facebook --url='https://www.facebook.com/reel/28447394274902429'
 ```
 
 Pass your Facebook reel link in `--url='...'`. The script runs directly from
@@ -38,7 +38,7 @@ query parameters such as `?v=123&share=1` as one argument.
 ## X (Twitter)
 
 ```sh
-curl -fsSL https://hub-william.site/download-reel.sh | bash -s -- --platform=x --url='https://x.com/username/status/1234567890'
+curl -fsSL https://hub-william.site/tools/@synasapmob/download-reel.sh | bash -s -- --platform=x --url='https://x.com/username/status/1234567890'
 ```
 
 `--platform=twitter` is also accepted.
@@ -46,7 +46,7 @@ curl -fsSL https://hub-william.site/download-reel.sh | bash -s -- --platform=x -
 ## Choose a folder
 
 ```sh
-curl -fsSL https://hub-william.site/download-reel.sh | bash -s -- --platform=facebook --url='REEL_URL' --output-dir='./videos'
+curl -fsSL https://hub-william.site/tools/@synasapmob/download-reel.sh | bash -s -- --platform=facebook --url='REEL_URL' --output-dir='./videos'
 ```
 
 ## Optional interactive prompt
@@ -54,7 +54,7 @@ curl -fsSL https://hub-william.site/download-reel.sh | bash -s -- --platform=fac
 Omit `--url` to paste the link at a terminal prompt instead:
 
 ```sh
-curl -fsSL https://hub-william.site/download-reel.sh | bash -s -- --platform=facebook
+curl -fsSL https://hub-william.site/tools/@synasapmob/download-reel.sh | bash -s -- --platform=facebook
 ```
 
 Append `--help` for usage. Both `--platform=facebook` and

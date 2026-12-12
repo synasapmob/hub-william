@@ -1,7 +1,8 @@
 import { useState, useSyncExternalStore } from "react";
-import { useSearchParams } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 
 import CatalogueToolbar from "@/components/catalogue-toolbar";
+import { entryKey, readableSearch } from "@/services/catalog/catalog-owners";
 import { catalogService } from "@/services/catalog/catalog-service";
 import type { CatalogCollection } from "@/services/catalog/catalog-types";
 
@@ -24,7 +25,8 @@ export default function ToolsCatalog({
 }: ToolsCatalogProps) {
   const collections = catalogService.collections(contributor);
   const [searchQuery, setSearchQuery] = useState("");
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
   const hydrated = useSyncExternalStore(
     subscribeToNothing,
     () => true,
@@ -42,12 +44,12 @@ export default function ToolsCatalog({
     const next = new URLSearchParams(searchParams);
 
     if (collection) {
-      next.set(NODE_PARAM, collection.id);
+      next.set(NODE_PARAM, entryKey(collection.contributor, collection.id));
     } else {
       next.delete(NODE_PARAM);
     }
 
-    setSearchParams(next);
+    navigate({ search: readableSearch(next) });
   }
 
   return (
