@@ -4,7 +4,7 @@
       "kind": "prompt",
       "text": "Open a pull request for this branch and check that CI passes."
     },
-    { "kind": "skill", "name": "operator-cli" },
+    { "kind": "skill", "name": "cli-conventions" },
     {
       "kind": "message",
       "text": "git for the local branch, gh for the pull request and its CI run."

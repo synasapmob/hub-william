@@ -80,7 +80,7 @@ class LinkSkillsTest(unittest.TestCase):
                 "frontend-convention",
                 "linear-task-scope",
                 "mock-data",
-                "operator-cli",
+                "cli-conventions",
             ],
         )
 
@@ -435,7 +435,7 @@ def publish(root, site):
 
 NO_CLASH = (
     ("synasapmob", "frontend", "mock-data"),
-    ("synasapmob", "devops", "operator-cli"),
+    ("synasapmob", "devops", "cli-conventions"),
     ("alice", "devops", "deploy"),
     ("alice", "devops", "lint"),
 )
@@ -522,7 +522,7 @@ class HubSkillsTest(unittest.TestCase):
         result = self.link(self.hub())
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.installed(), ["deploy", "lint", "mock-data", "operator-cli"])
+        self.assertEqual(self.installed(), ["deploy", "lint", "mock-data", "cli-conventions"])
         self.assertEqual(
             (self.agents / "AGENTS.md").read_text(),
             (SKILLS / "rules" / "AGENTS.md").read_text(),
@@ -551,7 +551,7 @@ class HubSkillsTest(unittest.TestCase):
         result = self.link(self.hub(), "--list")
 
         names = [line.split()[0] for line in result.stdout.splitlines()]
-        self.assertEqual(names, ["@alice/deploy", "@alice/lint", "@synasapmob/operator-cli", "@synasapmob/mock-data"])
+        self.assertEqual(names, ["@alice/deploy", "@alice/lint", "@synasapmob/cli-conventions", "@synasapmob/mock-data"])
 
     def test_what_hub_william_does_not_have_is_refused_and_nothing_is_installed(self):
         site = self.hub()
@@ -661,8 +661,8 @@ class HubSkillsTest(unittest.TestCase):
         result = run(UNLINK, self.home, "@alice/deploy")
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.installed(), ["lint", "mock-data", "operator-cli"])
-        self.assertEqual(self.manifest(), ["lint\talice", "mock-data\tsynasapmob", "operator-cli\tsynasapmob"])
+        self.assertEqual(self.installed(), ["lint", "mock-data", "cli-conventions"])
+        self.assertEqual(self.manifest(), ["lint\talice", "mock-data\tsynasapmob", "cli-conventions\tsynasapmob"])
         self.assertTrue((self.agents / "AGENTS.md").is_file())
         self.assertTrue(list((self.agents / ".backups").glob("*/deploy/SKILL.md")))
 
