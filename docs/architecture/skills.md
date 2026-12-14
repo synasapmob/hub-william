@@ -13,7 +13,7 @@ contributors/<owner>/skills/rules/AGENTS.md       # beside the categories, not a
 
 | Folder                                                        | Category   | Skill                 |
 | ------------------------------------------------------------- | ---------- | --------------------- |
-| `contributors/synasapmob/skills/devops/operator-cli`          | `devops`   | `operator-cli`        |
+| `contributors/synasapmob/skills/devops/cli-conventions`          | `devops`   | `cli-conventions`        |
 | `contributors/synasapmob/skills/frontend/frontend-convention` | `frontend` | `frontend-convention` |
 | `contributors/synasapmob/skills/frontend/mock-data`           | `frontend` | `mock-data`           |
 | `contributors/synasapmob/skills/workflow/linear-task-scope`   | `workflow` | `linear-task-scope`   |
