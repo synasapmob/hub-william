@@ -205,12 +205,6 @@ function prefersReducedMotion() {
 interface SkillsCatalogSessionProps {
   steps: readonly SessionStep[];
   variant?: Variant;
-  /**
-   * Whether it plays, again and again, from the start when it appears. A card
-   * that is not hovered shows the finished session as a still; give it a new
-   * `key` to start it.
-   */
-  autoplay?: boolean;
 }
 
 /**
@@ -222,13 +216,12 @@ interface SkillsCatalogSessionProps {
 export default function SkillsCatalogSession({
   steps,
   variant = "sheet",
-  autoplay = true,
 }: SkillsCatalogSessionProps) {
   const { timed, total } = schedule(steps);
   const { root, header, body } = terminal({ variant });
 
   const bodyRef = useRef<HTMLDivElement>(null);
-  const animated = autoplay && !prefersReducedMotion();
+  const animated = !prefersReducedMotion();
   const [elapsed, setElapsed] = useState(() =>
     animated ? 0 : Number.POSITIVE_INFINITY,
   );
