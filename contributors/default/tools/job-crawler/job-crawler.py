@@ -3,7 +3,7 @@
 #
 # Opens windows in your own Chrome (on a Mac; it finds the profile that has View > Developer > Allow JavaScript
 # from Apple Events turned on), loads the job lists of ITviec, TopCV, CareerViet, Indeed, Startup.jobs, Jobfound,
-# Employment Hero and the career pages of WorldQuant, Topicus Vietnam, Symbotic, Lecle Vietnam, Luce and Axon and reads
+# Employment Hero, JobCube, JobStreet and the career pages of WorldQuant, Topicus Vietnam, Symbotic, Lecle Vietnam, Luce and Axon and reads
 # the job cards each page renders: title, company, location, salary, experience, work model, posted
 # age, skills and the link. It writes a dated folder with jobs.xlsx (click a job's title to open it),
 # jobs.csv (the same jobs as plain text, with a url column) and report.json, which says for each site
@@ -94,6 +94,11 @@ STATE_MESSAGES = {
     "crashed": "the page showed its own error page (its script crashed) and kept doing so after being loaded again",
 }
 PAGE_RELOADS = 3  # how many times a page that crashed is loaded again
+# Seconds to rest before a page that Chrome could not load is loaded again, once for each number: a Wi-Fi or VPN change
+# ("ERR_NETWORK_CHANGED") or a failed DNS lookup ("DNS_PROBE_FINISHED_NXDOMAIN") passes in a minute or two, and used to end the
+# site. A fifth failure is reported as the error itself.
+NETWORK_PAUSES = (5, 15, 30, 60)
+NETWORK_ERROR = re.compile(r"\b(?:ERR|DNS_PROBE)_[A-Z0-9_]+\b")
 CLOSED_MESSAGE = "the Chrome window was closed"
 CLOSED_MARKERS = ("has been closed", "target closed")
 
@@ -574,6 +579,104 @@ def employmenthero_start(keyword):
     return "https://employmenthero.com/jobs/%s/" % category
 
 
+# JobCube (jobcube.sg) is a search of Singapore jobs; the search is the path, /<Role-Words>-jobs-in-Singapore, and a page is
+# ?pg=N (page 1 has none). robots.txt (the * rules, read on 2026-12-14) disallows /api/, /jb/ and /rd/ (a job's page and its
+# apply redirect), so the tool never opens them: it reads the list and links each job as /jb/<id>, which you open yourself.
+# A card has no link to its job, only the id in the <li>, and the page draws its cards with a script. A page holds 20 cards,
+# of which the ones the site files under another with the same title and company (s-jobPanelForcus_grouped) are the same job
+# posted again, so they are left out. The page says "1,702 jobs found" but serves 25 pages of a search at most: a 26th answers 404.
+JOBCUBE_PAGE_SIZE = 20
+JOBCUBE_MAX_PAGES = 25
+
+JOBCUBE_EXTRACT = """() => {
+  const clean = (el) => (el ? el.textContent.replace(/\\s+/g, " ").trim() : "");
+  return [...document.querySelectorAll("li.p-job--search:not(.s-jobPanelForcus_grouped)")].map((card) => {
+    const id = card.id.replace(/^s-jobPanel-/, "");
+    const salary = card.querySelector(".p-job_salary");
+    return {
+      title: clean(card.querySelector(".p-job_title_btn")),
+      url: id ? location.origin + "/jb/" + id : "",
+      company: clean(card.querySelector(".p-job_companyName")),
+      location: clean(card.querySelector(".p-job_location .c-more_list")),
+      // "$65 - $105" and "an hour" are two nodes with no space between them
+      salary: salary ? [...salary.childNodes].map(clean).filter(Boolean).join(" ") : "",
+      work_model: card.querySelector(".p-job_remote") ? "Remote" : "",
+      posted: clean(card.querySelector(".p-job_date")),
+      tags: [...card.querySelectorAll(".p-job_tag")].map(clean),
+    };
+  });
+}"""
+
+JOBCUBE_NEXT = """() => {
+  const link = document.querySelector("a.c-pagination--next");
+  if (!link) return null;
+  const url = new URL(link.href);
+  return Number(url.searchParams.get("pg")) > %(max)d ? null : url.href;
+}""" % {"max": JOBCUBE_MAX_PAGES}
+
+JOBCUBE_TOTAL_PAGES = """() => {
+  const found = document.body.innerText.match(/([\\d,]+)\\s+jobs?\\s+found/i);
+  if (!found) return null;
+  return Math.min(%(max)d, Math.max(1, Math.ceil(Number(found[1].replace(/,/g, "")) / %(size)d)));
+}""" % {"max": JOBCUBE_MAX_PAGES, "size": JOBCUBE_PAGE_SIZE}
+
+
+def jobcube_start(keyword):
+    return "https://jobcube.sg/%s-jobs-in-Singapore" % quote("-".join(str(keyword).split()), safe="-")
+
+
+# JobStreet Singapore (sg.jobstreet.com). A search is the path /<role-words>-jobs/in-Singapore and its page N is ?page=N, 30
+# jobs a page. Its robots.txt (the * rules, read on 2026-12-14) has `Disallow: *?` (Allow only for ?keywords and
+# ?advertiserid), which disallows the pager's ?page=N, and the allowed /jobs?keywords=...&page=N is sent on by the server to
+# that same address, so there is no way to page within the rules. The owner of the tool asked for the pages to be read
+# anyway, so they are; page 1 alone would be within the rules. The site answered 429 from page 4 (once from page 5) even
+# with 6 seconds between requests, so a search is read for 3 pages at most, and a search per role gives the rest. Job pages
+# (/job/<id>?type=...) are not opened: a job is linked as /job/<id>. A card says how long ago it was listed as "5d ago",
+# "9h ago" or "30d+ ago" (more than 30 days: counted as 31, so --date=30 drops it), and the site is Singapore's, so a place
+# such as "Central Region" or "Braddell, Central Region" gets ", Singapore" after it, and --location=Singapore keeps it.
+JOBSTREET_PAGE_SIZE = 30
+JOBSTREET_MAX_PAGES = 3
+
+JOBSTREET_NEXT = """() => {
+  if (!document.querySelector("a[aria-label='Next']")) return null;
+  const url = new URL(location.href);
+  const page = Number(url.searchParams.get("page") || 1);
+  if (page >= %(max)d) return null;
+  url.searchParams.set("page", String(page + 1));
+  return url.href;
+}""" % {"max": JOBSTREET_MAX_PAGES}
+
+JOBSTREET_TOTAL_PAGES = """() => {
+  const heading = document.querySelector("h1");
+  const total = Number(((heading ? heading.textContent : "").match(/[\\d.,]+/) || ["0"])[0].replace(/[.,]/g, ""));
+  return total ? Math.min(%(max)d, Math.max(1, Math.ceil(total / %(size)d))) : null;
+}""" % {"max": JOBSTREET_MAX_PAGES, "size": JOBSTREET_PAGE_SIZE}
+JOBSTREET_EXTRACT = """() => {
+  const clean = (el) => (el ? el.textContent.replace(/\\s+/g, " ").trim() : "");
+  const units = {m: "minutes", h: "hours", d: "days"};
+  return [...document.querySelectorAll("article[data-automation='normalJob']")].map((card) => {
+    const id = card.getAttribute("data-job-id");
+    const listed = clean(card.querySelector("[data-automation='jobListingDate']")).replace(/\\u2022.*$/, "").trim();
+    const age = listed.match(/^(\\d+)\\s*([mhd])(\\+)?\\s*ago$/i);
+    const place = clean(card.querySelector("[data-automation='jobLocation']"));
+    const type = [...card.querySelectorAll("p")].map(clean).map((text) => (text.match(/^This is an? (.+) job$/) || [])[1]).find(Boolean);
+    return {
+      title: clean(card.querySelector("[data-automation='jobTitle']")),
+      url: id ? location.origin + "/job/" + id : "",
+      company: clean(card.querySelector("[data-automation='jobCompany']")),
+      location: place && !/singapore/i.test(place) ? place + ", Singapore" : place,
+      salary: clean(card.querySelector("[data-automation='jobSalary']")),
+      posted: age ? (Number(age[1]) + (age[3] ? 1 : 0)) + " " + units[age[2].toLowerCase()] + " ago" : listed,
+      tags: [type, clean(card.querySelector("[data-automation='jobSubClassification']"))].filter(Boolean),
+    };
+  });
+}"""
+
+
+def jobstreet_start(keyword):
+    return "https://sg.jobstreet.com/%s-jobs/in-Singapore" % quote("-".join(str(keyword).lower().split()), safe="-")
+
+
 def startup_start(keyword):
     place = getattr(keyword, "place", "")
     base = "https://startup.jobs/remote-jobs" if place == "remote" else "https://startup.jobs/locations/%s" % place if place else "https://startup.jobs/"
@@ -630,6 +733,25 @@ SOURCES = {
         EMPLOYMENTHERO_EXTRACT, EMPLOYMENTHERO_NEXT, False, total_pages=EMPLOYMENTHERO_TOTAL_PAGES,
         searchable=False, default_terms=("it", "software-developer"), max_windows=3, home_group="Asia-Pacific",
         place_of=lambda term: "au", default_places=("au",),
+    ),
+    # JobCube lists Singapore jobs and is searched in the address: each --role (else "software engineer" and "developer";
+    # --keyword replaces them). It serves 25 pages of 20 jobs for a search at most, so search for each role. Singapore only,
+    # so --location filters what came back. Its robots.txt has no Crawl-delay: three windows, as for Jobfound.
+    "jobcube": Source(
+        "jobcube", "JobCube", "jobcube.sg", jobcube_start, "li.p-job--search", "",
+        JOBCUBE_EXTRACT, JOBCUBE_NEXT, False, total_pages=JOBCUBE_TOTAL_PAGES,
+        default_terms=("software engineer", "developer"), max_windows=3, home_group="Asia-Pacific",
+        place_of=lambda term: "singapore", default_places=("singapore",),
+    ),
+    # JobStreet Singapore: up to 3 pages of 30 jobs for each search (see JOBSTREET_EXTRACT: the pager's ?page=N is disallowed
+    # by its robots.txt, and is read because the owner of the tool asked for it). It is searched for each --role (else the
+    # roles below), with two windows at most and a pause between two searches, because the site answers 429 to a fast run.
+    "jobstreet": Source(
+        "jobstreet", "JobStreet", "sg.jobstreet.com", jobstreet_start, "article[data-automation='normalJob']", "",
+        JOBSTREET_EXTRACT, JOBSTREET_NEXT, False, total_pages=JOBSTREET_TOTAL_PAGES,
+        default_terms=("software engineer", "frontend developer", "fullstack developer", "backend developer", "developer"),
+        max_windows=2, search_pause=3.0, home_group="Asia-Pacific",
+        place_of=lambda term: "singapore", default_places=("singapore",),
     ),
     # Companies' own career pages.
     "worldquant": Source(
@@ -1236,6 +1358,7 @@ def visible_columns(names, jobs):
 EXCEL_EPOCH = date(1899, 12, 30)  # day 0 of Excel's dates
 MILLION_DONG_PER_USD = 0.025  # 25,000 dong to the dollar; only used to put dollar and dong salaries in one order
 HOURS_PER_YEAR = 2080  # 40 hours, 52 weeks: an hourly dollar rate in the order of the monthly salaries
+DAYS_PER_YEAR = 260  # 5 days, 52 weeks: a daily dollar rate likewise
 # Excel keeps about 206 custom number formats in a workbook and shows General for the others (measured on
 # 2026-11-27 with 288 in a sheet of 1304 jobs: 99 salary cells lost their text), so the sheet stays under this.
 # The levels, the experience texts and the two date formats come to about 30.
@@ -1269,9 +1392,13 @@ def salary_amount(text):
         return 0.0
     top = max(amounts)
     if dollars:
-        if re.search(r"/\s*(?:hr|hour)\b|per hour|hourly", folded):  # US boards write pay by the hour or the year
+        if re.search(r"/\s*(?:hr|hour)\b|per hour|hourly|\ban? hour\b", folded):  # US boards write pay by the hour or the year
             top *= HOURS_PER_YEAR / 12
-        elif thousands or re.search(r"/\s*(?:yr|year)\b|per year|annual", folded):
+        elif re.search(r"/\s*day\b|per day|daily|\ban? day\b", folded):  # JobCube: "$120 - $180 a day"
+            top *= DAYS_PER_YEAR / 12
+        elif re.search(r"/\s*(?:wk|week)\b|per week|weekly|\ban? week\b", folded):
+            top *= 52 / 12
+        elif thousands or re.search(r"/\s*(?:yr|year)\b|per year|annual|\ban? year\b", folded):
             top /= 12
         top *= MILLION_DONG_PER_USD
     elif top >= 100000:  # dong written in full
@@ -1589,11 +1716,31 @@ def _wait_for_cards(page, source, options, status, brought_forward):
         time.sleep(1)
 
 
-def open_page(page, source, url, options):
+def network_problem(page):
+    """What Chrome's own error page says when it could not load the page ("ERR_NETWORK_CHANGED", "DNS_PROBE_FINISHED_NXDOMAIN"),
+    or "" for a page of the site. Seen on 2026-12-14 on a connection that was losing packets: both sites at once."""
     try:
-        response = page.goto(url, wait_until="domcontentloaded", timeout=60000)
-    except PlaywrightError as error:
-        return "error", CLOSED_MESSAGE if is_closed(error) else first_line(error)
+        if urlparse(page.url).scheme != "chrome-error":
+            return ""
+        found = NETWORK_ERROR.search(page.evaluate("() => document.body.innerText") or "")
+    except PlaywrightError:
+        return ""
+    return found.group(0) if found else "the page could not be loaded"
+
+
+def open_page(page, source, url, options):
+    for attempt in range(len(NETWORK_PAUSES) + 1):
+        try:
+            response = page.goto(url, wait_until="domcontentloaded", timeout=60000)
+        except PlaywrightError as error:
+            return "error", CLOSED_MESSAGE if is_closed(error) else first_line(error)
+        problem = network_problem(page)
+        if not problem:
+            break
+        if attempt == len(NETWORK_PAUSES):
+            return "error", "Chrome could not load the page: %s (the connection was down or changing)" % problem
+        log("[%s] Chrome could not load the page (%s); trying again in about %d s" % (source.name, problem, NETWORK_PAUSES[attempt]))
+        pause(NETWORK_PAUSES[attempt])
     asked, landed = urlparse(url).hostname or "", urlparse(page.url).hostname or ""
     if landed.removeprefix("www.") != asked.removeprefix("www."):
         # Seen when the page before this one asks "leave this page?" and the answer is no.
@@ -1767,6 +1914,7 @@ def page_template(url):
     """From the address of page 2, a function that makes the address of page N; None if it has no number."""
     for pattern, offset in (
         (r"([?&]page=)2(?=&|#|$)", lambda number: number),  # ?page=2 (ITviec, TopCV)
+        (r"([?&]pg=)2(?=&|#|$)", lambda number: number),  # ?pg=2 (JobCube)
         (r"(-trang-)2(?=-)", lambda number: number),  # -trang-2- (CareerViet)
         (r"([?&]start=)10(?=&)", lambda number: (number - 1) * 10),  # &start=10& (Indeed): ten jobs on from a page
         (r"([?&]page=)1(?=&|#|$)", lambda number: number - 1),  # ?page=1 (Jobfound): the first page is page=0

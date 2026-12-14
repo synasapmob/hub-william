@@ -1,8 +1,8 @@
 # JOB CRAWLER
 
-Collect IT job listings from the job boards ITviec, TopCV, CareerViet, Indeed, Startup.jobs, Jobfound and
-Employment Hero and from the career pages of WorldQuant, Topicus Vietnam, Symbotic, Lecle Vietnam, Luce
-and Axon into a spreadsheet on your computer. It opens a real Chrome window,
+Collect IT job listings from the job boards ITviec, TopCV, CareerViet, Indeed, Startup.jobs, Jobfound,
+Employment Hero, JobCube and JobStreet and from the career pages of WorldQuant, Topicus Vietnam, Symbotic,
+Lecle Vietnam, Luce and Axon into a spreadsheet on your computer. It opens a real Chrome window,
 reads the job cards each page renders and writes `jobs.xlsx`, `jobs.csv` and a
 `report.json` to a dated folder, with the jobs of the companies or places you ask
 for. The pages are read from the sites and the files stay on your computer;
@@ -47,7 +47,7 @@ tags, name the folder, and copy the command it builds.
 | Option             | Default                  | What it does                                                                                                                                                                                 |
 | ------------------ | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `--output-dir`     | `~/Documents/jobs`       | Where the dated run folder is created                                                                                                                                                        |
-| `--sources`        | all                      | Comma-separated sites: `itviec`, `topcv`, `careerviet`, `indeed`, `startupjobs`, `jobfound`, `employmenthero`, `worldquant`, `topicus`, `symbotic`, `lecle`, `luce`, `axon`                                  |
+| `--sources`        | all                      | Comma-separated sites: `itviec`, `topcv`, `careerviet`, `indeed`, `startupjobs`, `jobfound`, `employmenthero`, `jobcube`, `jobstreet`, `worldquant`, `topicus`, `symbotic`, `lecle`, `luce`, `axon`    |
 | `--keyword`        | none                     | Search a job board for a word such as `python`; on a company page, keep titles and tags that contain it                                                                                      |
 | `--role`           | none                     | Keep only jobs whose title has one of these roles (see Filters)                                                                                                                              |
 | `--date`           | `30`                     | Keep only jobs posted or edited in the last this many days, such as `60` or `90`; `0` keeps every date (see Filters)                                                                         |
@@ -224,6 +224,67 @@ search it: it reads two categories, `it` and `software-developer`, and a job tha
   draws. The job pages are not opened.
 - Tried on 2026-12-02, this source alone, in a headless Chrome inside a Linux container (`linux/amd64`) on a Mac:
   `--max-pages=10` read 155 jobs in 69 seconds, and the API stored all 155.
+
+## JobCube
+
+`jobcube` reads `jobcube.sg`, a board of Singapore jobs. Like Indeed it is searched, in the address
+(`/Frontend-Developer-jobs-in-Singapore`): each `--role` (else "software engineer" and "developer";
+`--keyword` replaces them) is one search, and the page number is `?pg=2`, `?pg=3`, and so on.
+
+- It only has Singapore jobs, so `--location` does not change what is searched; it filters the jobs that came
+  back, as for every site (`--location=Singapore` or `--location=Asia-Pacific` keeps them, `--location=HCM` none).
+- A page holds 20 jobs and says "1,702 jobs found", so the pages are read side by side, up to 3 windows at once.
+  The site serves 25 pages (500 jobs) of a search at most: page 26 answers 404 (checked on 2026-12-14 for one
+  search). So run a search per role rather than expect every job.
+- Its search is loose: a made-up word still returned 20 related jobs. `--role` keeps the titles that match;
+  `--keyword` only searches.
+- A card gives the title, the company, the place, a salary (`$65 - $105 an hour`, `$120 - $180 a day`,
+  `$6,900 - $10,800 a month`, `$65,000 - $105,000 a year`), a Remote mark, how long ago it was posted ("Today",
+  "2 days ago") and tags (the job type and skills). It gives no experience. The salary is in dollars, and a
+  dollar is counted as a US dollar, as for Jobfound: the order is right, the level is rough. A salary by the
+  hour or the day is turned into a month (2,080 hours and 260 days a year); the CSV keeps the exact text.
+- A card has no link of its own: the job's id is on the card, so the tool links it as `/jb/<id>`. `robots.txt`
+  disallows `/jb/`, `/rd/` (the apply link, which also expires) and `/api/` for a generic crawler, so the tool
+  never opens them: it reads the list and you open a job yourself from the sheet, as with Indeed.
+- A card the site files under another one with the same title and company (`s-jobPanelForcus_grouped`) is the
+  same job posted again, and is left out (2 of the 20 cards on the first page of the "Frontend Developer" search
+  were such repeats, with different ids, on 2026-12-14).
+- Tried on 2026-12-14 in your own Chrome, this source alone: the default searches with `--max-pages=3` read 6
+  pages and 92 jobs, every link `/jb/<id>` and distinct, every job with a company, a place and a posted day.
+
+## JobStreet
+
+`jobstreet` reads `sg.jobstreet.com`, the Singapore board of SEEK's JobStreet. It is searched in the address
+(`/frontend-developer-jobs/in-Singapore`): each `--role` (else "software engineer", "frontend developer",
+"fullstack developer", "backend developer" and "developer"; `--keyword` replaces them) is one search.
+
+- **A search is read for 3 pages of 30 jobs (90 jobs), and the pages after the first are against `robots.txt`.**
+  `robots.txt` (read on 2026-12-14, the `*` rules) has `Disallow: *?`, so every address with a query string is
+  disallowed except `?keywords` and `?advertiserid`; that includes the pager's `?page=2`. The allowed
+  `/jobs?keywords=...&page=2` is sent on by the server to the disallowed `/<words>-jobs/in-Singapore?page=2`
+  (checked in your own Chrome), so there is no way to read page 2 within the rules. Page 1 (the path with no
+  query) is allowed. The tool reads pages 2 and 3 anyway because the person who owns it asked for them; to stay
+  within the rules, use `--max-pages=1`.
+- **Why 3 pages.** The site answered 429 from page 4 in a probe with a 6-second pause (from page 5 in an earlier
+  one, 2026-12-14); it may be a limit that builds up as you read, not a fixed depth. A block ends the site, with
+  the searches after it unread, so the tool stops before it. That is why there are five default searches: a
+  search per role is the way to read more. Two windows at most read the pages at once.
+- It is Singapore only, so `--location` filters what came back. The place on a card is a region or an area
+  ("Central Region", "Braddell, Central Region"), and the tool writes ", Singapore" after it, so
+  `--location=Singapore` and `--location=Asia-Pacific` keep it.
+- A card gives the title, the company, the place, the job type ("Full time", "Contract/Temp"), the field
+  ("Engineering - Software"), a salary on some (`$6,000 – $8,000 per month`; 92 of 306 jobs in the test below) and how
+  long ago it was listed ("5d ago", "9h ago"), which is counted back from the day of the run. "30d+ ago" means
+  more than 30 days and is counted as 31, so the default `--date=30` drops it. It gives no experience and no work model.
+- A job is linked as `/job/<id>`. The job pages the site links to carry `?type=...`, which `robots.txt`
+  disallows (`*/job/*?*type=`), and the tool never opens a job page.
+- JobStreet sits behind Cloudflare. It showed a "security verification" once in the test below; the run
+  waited and it cleared without a click. It answers 429 when pages come too fast, so the tool rests three times `--delay`
+  between two searches. Two automated browsers (Playwright and a Chrome driven by DevTools) were stopped by that check
+  on 2026-12-14 and only your own Chrome, the default on a Mac, read the page; `--own-browser` was not tried here.
+- Tried on 2026-12-14 in your own Chrome, this source alone: the five default searches read 15 pages and 306
+  different jobs (450 cards; the later searches repeat the earlier ones), with no 429; every link `/job/<id>` and
+  distinct.
 
 ## Company career pages
 
@@ -633,6 +694,12 @@ and read `report.json` to see what was missed.
 - If you close the Chrome window during a run, that site ends with the message
   "the Chrome window was closed", the sites not yet read are marked `skipped`,
   and the jobs already read are still saved.
+- **A connection that drops.** When Chrome cannot load a page and shows its own error page
+  (`ERR_NETWORK_CHANGED` after a Wi-Fi or VPN change, `DNS_PROBE_FINISHED_NXDOMAIN` when the lookup of the
+  site's name failed), the tool rests 5, 15, 30 and then 60 seconds (a little longer each time) and loads the
+  page again, and only the fifth failure ends that site, with the error in the message
+  (`Chrome could not load the page: ERR_NETWORK_CHANGED`). Before this, the first failure ended the site: four of
+  six runs on 2026-12-14 lost JobCube or JobStreet that way on a connection that lost 35% of its packets.
 - The tool does not hide that it is automated and does not try to get past a
   check or a block. If a site blocks it, try again later, with a larger
   `--delay`, or leave that site out with `--sources`.
@@ -676,7 +743,11 @@ profile pages, and carries a content signal `ai-train=no` (this tool builds a
 spreadsheet for you and trains nothing). Employment Hero's `robots.txt` (read on 2026-12-02)
 does not disallow `/jobs/` for a generic crawler, disallows `/wp-json/` and `/wp-admin/`
 (which the tool never opens), and sets no `Crawl-delay` for it (the only one, 10 seconds,
-is for Facebook's and Meta's bots).
+is for Facebook's and Meta's bots). JobCube's `robots.txt` (read on 2026-12-14) allows the list
+pages and `?pg=N` and disallows `/api/`, `/jb/` and `/rd/`, which the tool never opens, with no
+`Crawl-delay`. JobStreet's (read the same day) disallows every address with a query string and a job
+page with `?type=`: the tool never opens a job, but it does read the `?page=2` and `?page=3` of a
+search, against those rules, because its owner asked for it (see JobStreet; `--max-pages=1` stays within them). The terms of use of JobCube and JobStreet were not read.
 
 ## Exit status
 
