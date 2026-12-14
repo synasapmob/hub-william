@@ -7,6 +7,13 @@ again when upstream moves, and the folder follows: files that are new appear,
 files that changed are replaced, and files that are gone are removed, so nobody
 has to find them by hand. The sources are listed in `sources.json`.
 
+A source that is a library of references (a folder of cards, each a recipe with its own clip) can say so with `library`: the script then writes the
+index the pages read, `gallery/api/library.json`, from the cards it has just copied, so that it follows upstream like the rest.
+
+A source whose repository is not a skill yet (it has no `SKILL.md`) can say what to add with `overlay`: a folder of this repository whose files are copied
+over the vendored ones, so the skill has the file it lacks and still follows upstream. The index of a library can also be made from a data file of
+the repository (`library.data`) when it has no folder of cards.
+
 What is not copied: hidden files, symlinks, images, audio and video (the
 repository keeps no binary), and what a source lists under `exclude`. The folder
 `preview/` is the site's own and is left alone, and `SOURCE.md` says which commit
@@ -35,6 +42,8 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[2]
 SOURCES = Path(__file__).with_name("sources.json")
 SOURCE_FILE = "SOURCE.md"
+# The index of a library of references, which the pages read (`skills-shots-service.ts`); it is made here when upstream does not have one.
+LIBRARY_FILE = "gallery/api/library.json"
 # The site's own files of a skill: the page reads them, the zip does not carry them.
 KEPT = ("preview",)
 MEDIA = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".avif", ".ico", ".mp3", ".wav", ".ogg", ".mp4", ".webm", ".mov"}
@@ -73,6 +82,143 @@ def files_of(archive, exclude=()):
     return files
 
 
+def frontmatter(text):
+    """The `key: value` lines between the two `---` of a markdown file, by key. A value is the rest of the line, unquoted if it is wholly in quotes."""
+    head = text.split("\n---", 1)[0].removeprefix("---").strip("\n")
+    fields = {}
+
+    for line in head.split("\n"):
+        found = re.match(r"^([^\s:]+):\s*(.*)$", line)
+
+        if found:
+            value = found.group(2).strip()
+
+            if len(value) > 1 and value[0] == value[-1] and value[0] in "\"'" and value[0] not in value[1:-1]:
+                value = value[1:-1]
+
+            fields[found.group(1)] = value
+
+    return fields
+
+
+def library_index(files, library):
+    """The index of a library of references, from its cards: `gallery/api/library.json`, as the pages read it.
+
+    A card is `<cards>/<name>.md`; its fields are the ones its frontmatter names in `fields`, and what the English file of the same name has (`english`)
+    replaces the summary and the use. A card that lacks a field, or is in a category the source does not name, stops the script and is named."""
+    if "data" in library:
+        return films_index(files, library)
+
+    folder = library["cards"].rstrip("/") + "/"
+    fields = library["fields"]
+    categories = library["categories"]
+    cards = []
+
+    for path in sorted(files):
+        if not (path.startswith(folder) and path.endswith(".md") and "/" not in path[len(folder):]):
+            continue
+
+        name = path[len(folder):-3]
+        card = frontmatter(files[path][0].decode("utf-8"))
+        english = files.get(f"{library['english'].rstrip('/')}/{name}.md") if library.get("english") else None
+        translated = frontmatter(english[0].decode("utf-8")) if english else {}
+        missing = [field for field in fields.values() if not card.get(field)]
+
+        if missing:
+            raise SystemExit(f"{path} has no {', '.join(missing)} in its frontmatter.")
+        if card[fields["category"]] not in categories:
+            raise SystemExit(f"{path} is in the category {card[fields['category']]!r}, which `library.categories` does not name.")
+
+        cards.append({
+            "name": name,
+            "category": categories[card[fields["category"]]]["id"],
+            "summary": translated.get("title") or card[fields["summary"]],
+            "use": translated.get("usage") or card[fields["use"]],
+            "duration": card[fields["duration"]],
+            "energy": card[fields["energy"]],
+            "source": path,
+            "styles": [{"key": name}],
+        })
+
+    if not cards:
+        raise SystemExit(f"{folder} has no card.")
+
+    index = {
+        "generatedBy": "scripts/contributors/fetch-skill.py",
+        "categories": {value["id"]: {"en": value["en"]} for value in categories.values()},
+        "cards": cards,
+    }
+
+    return (json.dumps(index, ensure_ascii=False, indent=2) + "\n").encode()
+
+
+def overlay_files(source):
+    """The files of this repository that a source adds to its folder, by path in it: a folder of `ROOT`, as `overlay` names it."""
+    folder = ROOT / source["overlay"]
+
+    if not folder.is_dir():
+        raise SystemExit(f"{source['overlay']} is not a folder of this repository.")
+
+    return {
+        path.relative_to(folder).as_posix(): (path.read_bytes(), bool(path.stat().st_mode & 0o100))
+        for path in sorted(folder.rglob("*"))
+        if path.is_file()
+    }
+
+
+def films_index(files, library):
+    """The index of a library whose references are listed by a data file of the repository, `window.X = [ … ]`, one object each.
+
+    Each field of a card is a template over the keys of the object (`{name_en} — {about_en}`). A reference that lacks a key, or whose `source` is not
+    a file of the repository, stops the script and is named."""
+    path = library["data"]
+
+    if path not in files:
+        raise SystemExit(f"{path} is not in the repository.")
+
+    text = files[path][0].decode("utf-8")
+
+    try:
+        films = json.loads(text[text.index("["): text.rindex("]") + 1])
+    except ValueError as cause:
+        raise SystemExit(f"{path} has no list I can read: {cause}") from cause
+
+    templates = library["fields"]
+    category = library["category"]
+    cards = []
+
+    for film in films:
+        try:
+            card = {field: template.format(**film) for field, template in templates.items()}
+        except KeyError as cause:
+            raise SystemExit(f"{path}: {film.get('slug', film)!r} has no {cause} for the fields of `library`.") from cause
+
+        if card["source"] not in files:
+            raise SystemExit(f"{path}: {card['name']} names {card['source']}, which is not in the repository.")
+
+        cards.append({
+            "name": card["name"],
+            "category": category["id"],
+            "summary": card["summary"],
+            "use": card["use"],
+            "duration": card["duration"],
+            "energy": card["energy"],
+            "source": card["source"],
+            "styles": [{"key": card["key"]}],
+        })
+
+    if not cards:
+        raise SystemExit(f"{path} lists nothing.")
+
+    index = {
+        "generatedBy": "scripts/contributors/fetch-skill.py",
+        "categories": {category["id"]: {"en": category["en"]}},
+        "cards": sorted(cards, key=lambda card: card["name"]),
+    }
+
+    return (json.dumps(index, ensure_ascii=False, indent=2) + "\n").encode()
+
+
 def source_text(name, source, commit):
     left_out = ", ".join(["hidden files", "symlinks", "images, audio and video", *(f"`{pattern}`" for pattern in source.get("exclude", []))])
 
@@ -85,6 +231,16 @@ def source_text(name, source, commit):
         f"- License: {source['license']} (`LICENSE`, unmodified)\n"
         f"- Left out: {left_out}.\n"
         "- Kept as it is here: `preview/`, which the site reads and the zip does not carry.\n"
+        + (
+            f"- Made here: `{LIBRARY_FILE}`, the index of its cards, from `{source['library'].get('cards') or source['library']['data']}`; not upstream's.\n"
+            if source.get("library")
+            else ""
+        )
+        + (
+            f"- Added by this repository, not upstream's: {', '.join(f'`{path}`' for path in sorted(overlay_files(source)))} (from `{source['overlay']}`).\n"
+            if source.get("overlay")
+            else ""
+        )
     )
 
 
@@ -191,6 +347,16 @@ def update(name, source, ref, check, dry_run, force=False, resolve=resolve, down
         return behind
 
     files = files_of(download(source["repository"], commit), source.get("exclude", []))
+    if source.get("overlay"):
+        for path, entry in overlay_files(source).items():
+            if path in files:
+                print(f"{name}: {path} of the overlay replaces the one of upstream")
+
+            files[path] = entry
+
+    if source.get("library"):
+        files[LIBRARY_FILE] = (library_index(files, source["library"]), False)
+
     files[SOURCE_FILE] = (source_text(name, source, commit).encode(), False)
     changes = plan(destination, files)
     print(f"{name}: {summary(changes)} (commit {commit[:7]}, {len(files)} files, {sum(len(content) for content, _ in files.values()) // 1024} KiB)")
