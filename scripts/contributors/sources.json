@@ -1,0 +1,8 @@
+{
+  "vincentwei1021/video-shotcraft": {
+    "repository": "Vincentwei1021/video-shotcraft",
+    "destination": "contributors/vincentwei1021/skills/video/video-shotcraft",
+    "license": "Apache-2.0",
+    "exclude": ["package-lock.json", "README_*.md"]
+  }
+}

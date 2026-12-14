@@ -1,0 +1,8 @@
+{
+  "library": {
+    "repository": "synasapmob/video-shotcraft",
+    "commit": "16e66b021d9d33096c06a45afcfe5615e581dc72",
+    "index": "gallery/api/library.json",
+    "clips": "https://vincentwei1021.github.io/video-shotcraft/media"
+  }
+}
