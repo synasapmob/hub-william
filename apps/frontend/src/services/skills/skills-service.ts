@@ -35,6 +35,8 @@ export interface Skill {
   /** The GitHub login of whoever contributed it, or `default` for one Hub William ships, which `contributors/default` holds. */
   contributor: string;
   title: string;
+  /** What the choice of skills of an owner calls it: its folder name, unless `preview/preview.json` gives another. */
+  label: string;
   /** What it does and when an agent should use it. */
   summary: string;
   /** Its `SKILL.md`. */
@@ -111,6 +113,7 @@ const skills: Skill[] = Object.entries(sources)
         categoryLabel: skillCategoryLabel(category),
         contributor: owner,
         title,
+        label: preview?.label ?? id,
         summary,
         video: preview?.video,
         session: preview?.session,

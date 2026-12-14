@@ -69,14 +69,31 @@ export default function SkillsCatalog({
     contributor !== null &&
     skills.length > 0 &&
     skills.every((skill) => skill.library);
-  // One for each folder the skills are filed under, or for each category of the shots on their owner's page.
+  // An owner whose skills are all in one folder has no category to choose among: they choose among the skills.
+  const bySkill =
+    contributor !== null &&
+    !showsShots &&
+    skills.length > 1 &&
+    skillsService.categories(skills).length === 1;
+  // One for each folder the skills are filed under, for each skill of an owner with a single folder, or for each category of the shots on their owner's page.
   const tabs = showsShots
     ? library.categories.map(({ id, label }) => ({
         id,
         label,
         count: matchingShots.filter((shot) => shot.category === id).length,
       }))
-    : skillsService.categories(skills).map(({ id, label }) => ({
+    : bySkill
+      ? skills
+          .map(({ id, label }) => ({
+            id,
+            label,
+            // A library is its shots, and any other skill is its card.
+            count:
+              cardSkills.filter((skill) => skill.id === id).length +
+              matchingShots.filter((shot) => shot.skill.id === id).length,
+          }))
+          .sort((left, right) => left.label.localeCompare(right.label))
+      : skillsService.categories(skills).map(({ id, label }) => ({
         id,
         label,
         count:
@@ -101,13 +118,19 @@ export default function SkillsCatalog({
     ...tabs,
   ];
   const visibleSkills = category
-    ? cardSkills.filter((skill) => skill.category === category)
+    ? cardSkills.filter(
+        (skill) => (bySkill ? skill.id : skill.category) === category,
+      )
     : cardSkills;
-  // A shot is filed under the category of its skill, except on the page of an owner of libraries, where it has its own.
+  // A shot is filed under the category of its skill, except on the page of an owner of libraries, where it has its own, and where the owner is chosen among by skill, where it is its skill.
   const visibleShots = matchingShots.filter(
     (shot) =>
       !category ||
-      (showsShots ? shot.category : shot.skill.category) === category,
+      (showsShots
+        ? shot.category
+        : bySkill
+          ? shot.skill.id
+          : shot.skill.category) === category,
   );
   // A new category or a new search starts from the first cards again.
   const filter = `${category}|${searchQuery}`;
@@ -151,7 +174,9 @@ export default function SkillsCatalog({
   }
 
   function selectShot(shot: Shot | null) {
-    updateParams({ [REFERENCE_PARAM]: shot ? shot.name : null });
+    updateParams({
+      [REFERENCE_PARAM]: shot ? skillsShotsService.reference(shots, shot) : null,
+    });
   }
 
   return (
@@ -180,7 +205,12 @@ export default function SkillsCatalog({
           ...(shots.length > 0
             ? [{ value: shots.length, label: "shots" }]
             : []),
-          { value: tabs.length, label: "categories" },
+          {
+            value: bySkill
+              ? skillsService.categories(skills).length
+              : tabs.length,
+            label: "categories",
+          },
         ]}
         searchQuery={searchQuery}
         onSearchQueryChange={setSearchQuery}
@@ -227,7 +257,7 @@ export default function SkillsCatalog({
 
               {shownShots.map((shot) => (
                 <SkillsCatalogShotCard
-                  key={shot.name}
+                  key={`${shot.skill.id}/${shot.name}`}
                   shot={shot}
                   onSelect={selectShot}
                 />

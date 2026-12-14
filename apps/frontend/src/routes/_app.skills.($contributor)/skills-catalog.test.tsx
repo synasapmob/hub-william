@@ -51,7 +51,7 @@ function renderSkills(
 }
 
 /** Ten cards are shown at a time, so reading the whole list is many renders. */
-const READ_ALL = { timeout: 10_000 };
+const READ_ALL = { timeout: 30_000 };
 
 const categoryTrigger = () => screen.getByRole("button", { name: /^Category/ });
 
@@ -296,9 +296,9 @@ describe("SkillsCatalog", () => {
     renderSkills("/skills", null);
 
     expect(screen.queryByRole("link", { name: "Download all" })).toBeNull();
-    // Five skills, and the 124 shots that stand for video-shotcraft.
-    await waitFor(() => expect(cards()).toHaveLength(5 + 124), READ_ALL);
-  });
+    // Six skills, and the 124 + 108 + 15 shots that stand for video-shotcraft, video-talkcraft and mg-styles-15.
+    await waitFor(() => expect(cards()).toHaveLength(6 + 247), READ_ALL);
+  }, 45_000);
 
   it("says so when a contributor has no skills yet", () => {
     renderSkills("/skills/nobody", "nobody");
@@ -326,11 +326,10 @@ describe("SkillsCatalog pictures", () => {
       'video:not([src*="vincentwei1021.github.io"])',
     );
 
-    expect(videos).toHaveLength(1);
-    expect(videos[0]).toHaveAttribute(
-      "src",
+    expect([...videos].map((video) => video.getAttribute("src"))).toEqual([
+      "https://github.com/user-attachments/assets/e2771c68-a28c-4459-ac5a-a5b685181eeb",
       "https://github.com/user-attachments/assets/b08e641e-985b-4bd4-83ff-6750272d0c37",
-    );
+    ]);
   });
 
   it("plays the video of a card on its own, muted so that the browser lets it, and again and again", () => {
@@ -396,28 +395,51 @@ describe("SkillsCatalog pictures", () => {
 });
 
 describe("SkillsCatalog of the owner of a library of shots", () => {
-  it("lists the shots under All, with each category of them to choose, and not the skill they belong to", async () => {
+  it("offers a choice of the skills of an owner whose skills are all in one folder, and the shots of a library under its own", async () => {
     const user = userEvent.setup();
     renderSkills("/skills/vincentwei1021", "vincentwei1021");
 
-    const options = await categoryOptions(user);
-
-    expect(options[0]).toBe("All124");
-    expect(options).toContain("Interaction & Feature Demo11");
-    expect(options.some((option) => /^Video/.test(option ?? ""))).toBe(false);
+    // One skill of their own and the shots, 124 + 108 + 15, that stand for the other three.
+    await waitFor(() => expect(cards()).toHaveLength(1 + 247), READ_ALL);
+    expect(await categoryOptions(user)).toEqual([
+      "All248",
+      "anything2-explainer1",
+      "mg-styles-1515",
+      "video-shotcraft124",
+      "video-talkcraft108",
+    ]);
     await user.keyboard("{Escape}");
-    await waitFor(() => expect(cards()).toHaveLength(124), READ_ALL);
     expect(cards()).toContain("AUTOLAYOUT-GAP-DIAL");
+    // The card of the library skill is not listed; its shots are.
     expect(cards().some((card) => /VIDEO-SHOTCRAFT/i.test(card ?? ""))).toBe(
       false,
     );
     expect(screen.queryByRole("button", { name: "Install skill" })).toBeNull();
-    // Their skill is a folder here like any other, so its zip is offered.
+
+    await chooseCategory(user, /^video-shotcraft/);
+
+    expect(categoryTrigger()).toHaveTextContent("video-shotcraft");
+    await waitFor(() => expect(cards()).toHaveLength(124), READ_ALL);
+
+    await chooseCategory(user, /^video-talkcraft/);
+
+    await waitFor(() => expect(cards()).toHaveLength(108), READ_ALL);
+    expect(cards()).toContain("HAND-DRAWN-ELLIPSE");
+
+    await chooseCategory(user, /^mg-styles-15/);
+
+    await waitFor(() => expect(cards()).toHaveLength(15), READ_ALL);
+    expect(cards()).toContain("05-CEL-BOIL");
+
+    await chooseCategory(user, /^anything2-explainer/);
+
+    await waitFor(() => expect(cards()).toHaveLength(1), READ_ALL);
+    // Their skills are folders here like any other, so their zip is offered.
     expect(screen.getByRole("link", { name: "Download all" })).toHaveAttribute(
       "href",
       `${window.location.origin}/skills/@vincentwei1021.zip`,
     );
-  });
+  }, 45_000);
 
   it("opens the skill of a library on its own sheet, where it is installed as any skill is", () => {
     renderSkills(
@@ -454,28 +476,28 @@ describe("SkillsCatalog of the owner of a library of shots", () => {
     const user = userEvent.setup();
     renderSkills("/skills", null);
 
-    await waitFor(() => expect(cards()).toHaveLength(5 + 124), READ_ALL);
+    await waitFor(() => expect(cards()).toHaveLength(6 + 247), READ_ALL);
     expect(cards()).toContain("SCROLL-WORLD");
     expect(cards()).toContain("AUTOLAYOUT-GAP-DIAL");
     expect(cards().some((card) => /VIDEO-SHOTCRAFT/i.test(card ?? ""))).toBe(
       false,
     );
-    // A shot is a card of the same list, owned by whoever owns its skill.
+    // A shot is a card of the same list, owned by whoever owns its skill, beside the skill of the same owner.
     expect(
       within(screen.getByRole("list")).getAllByText("@vincentwei1021"),
-    ).toHaveLength(124);
+    ).toHaveLength(1 + 247);
 
-    // The shots are filed under the category of their skill.
-    expect(await categoryOptions(user)).toContain("Video125");
+    // The shots are filed under the category of their skill, `video`, with the skills of everyone else in it.
+    expect(await categoryOptions(user)).toContain("Video249");
     await user.keyboard("{Escape}");
     await chooseCategory(user, /^Video/);
 
-    expect(cards()).toHaveLength(1 + 124);
+    expect(cards()).toHaveLength(249);
 
     await chooseCategory(user, /^Devops/);
 
     expect(cards()).toEqual(["CLI CONVENTIONS"]);
-  });
+  }, 45_000);
 
   it("shows ten cards at first, and asks for the clips and sessions of none that is not on the screen", async () => {
     stubScreen(false);
@@ -514,7 +536,28 @@ describe("SkillsCatalog of the owner of a library of shots", () => {
     renderSkills("/skills", null);
 
     // The test screen reaches the end of every ten, so it reads the whole list.
-    await waitFor(() => expect(cards()).toHaveLength(5 + 124), READ_ALL);
+    await waitFor(() => expect(cards()).toHaveLength(6 + 247), READ_ALL);
+  }, 45_000);
+
+  it("opens the shot of the second library when two libraries have a shot of the one name", async () => {
+    renderSkills(
+      "/skills/vincentwei1021?reference=video-talkcraft/flying-words",
+      "vincentwei1021",
+    );
+
+    const sheet = within(await screen.findByRole("dialog"));
+
+    expect(sheet.getByText("flying-words")).toBeVisible();
+    expect(
+      sheet.getByText(/bash -s -- @vincentwei1021\/video-talkcraft$/),
+    ).toBeVisible();
+    expect(
+      sheet.getByText(
+        new RegExp(
+          `^Read ${window.location.origin}/skills/@vincentwei1021/video/video-talkcraft/references/cards/flying-words.md`,
+        ),
+      ),
+    ).toBeVisible();
   });
 
   it("opens the shot named in the address, with what it is for and prompts that name it", async () => {
