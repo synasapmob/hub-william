@@ -17,7 +17,7 @@ import {
   toggledChoice,
   type JobCrawlerOption,
 } from "@/utils/utils.job-crawler-command";
-import useSiteOrigin from "@/utils/utils.site-origin";
+import useSiteOrigin from "@/hooks/use-site-origin";
 
 const jobCrawler = tv({
   slots: {

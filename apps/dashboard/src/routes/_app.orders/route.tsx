@@ -24,7 +24,7 @@ import type {
   PaymentMethod,
   SaleOrder,
 } from "@/services/sales/sales-types";
-import useDebouncedValue from "@/utils/utils.debounced-value";
+import useDebouncedValue from "@/hooks/use-debounced-value";
 
 import OrderCancelDialog from "./order-cancel-dialog";
 import OrderPayDialog from "./order-pay-dialog";

@@ -9,7 +9,7 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
-import useSiteOrigin from "@/utils/utils.site-origin";
+import useSiteOrigin from "@/hooks/use-site-origin";
 
 import AutoGplxInstall from "./auto-gplx-install";
 import AutoGplxSimulator from "./auto-gplx-simulator";
