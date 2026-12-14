@@ -53,9 +53,9 @@ describe("skills shots service", () => {
       "video-talkcraft/flying-words",
     );
     expect(skillsShotsService.find(shots, "flying-words")).toBe(first);
-    expect(
-      skillsShotsService.find(shots, "video-talkcraft/flying-words"),
-    ).toBe(second);
+    expect(skillsShotsService.find(shots, "video-talkcraft/flying-words")).toBe(
+      second,
+    );
     expect(
       skillsShotsService.find(shots, "video-talkcraft/flying-words.md"),
     ).toBe(second);

@@ -94,12 +94,12 @@ export default function SkillsCatalog({
           }))
           .sort((left, right) => left.label.localeCompare(right.label))
       : skillsService.categories(skills).map(({ id, label }) => ({
-        id,
-        label,
-        count:
-          cardSkills.filter((skill) => skill.category === id).length +
-          matchingShots.filter((shot) => shot.skill.category === id).length,
-      }));
+          id,
+          label,
+          count:
+            cardSkills.filter((skill) => skill.category === id).length +
+            matchingShots.filter((shot) => shot.skill.category === id).length,
+        }));
   const requestedCategory = hydrated ? searchParams.get(CATEGORY_PARAM) : null;
   const category = tabs.some(({ id }) => id === requestedCategory)
     ? requestedCategory
@@ -175,7 +175,9 @@ export default function SkillsCatalog({
 
   function selectShot(shot: Shot | null) {
     updateParams({
-      [REFERENCE_PARAM]: shot ? skillsShotsService.reference(shots, shot) : null,
+      [REFERENCE_PARAM]: shot
+        ? skillsShotsService.reference(shots, shot)
+        : null,
     });
   }
 

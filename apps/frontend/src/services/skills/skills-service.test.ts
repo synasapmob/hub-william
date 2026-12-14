@@ -134,7 +134,9 @@ describe("skills catalogue", () => {
     expect(
       skills.filter((skill) => skill.video).map((skill) => skill.id),
     ).toEqual(["anything2explainer", "scroll-world"]);
-    expect(skillsService.findSkill("anything2explainer", "vincentwei1021")?.video).toBe(
+    expect(
+      skillsService.findSkill("anything2explainer", "vincentwei1021")?.video,
+    ).toBe(
       "https://github.com/user-attachments/assets/e2771c68-a28c-4459-ac5a-a5b685181eeb",
     );
     expect(skillsService.findSkill("scroll-world", "oso95")?.video).toBe(

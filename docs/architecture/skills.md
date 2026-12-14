@@ -11,17 +11,17 @@ contributors/<owner>/skills/<category>/<skill>/SKILL.md
 contributors/<owner>/skills/rules/AGENTS.md       # beside the categories, not a skill
 ```
 
-| Folder                                                                      | Category              | Skill                 |
-| --------------------------------------------------------------------------- | --------------------- | --------------------- |
-| `contributors/synasapmob/skills/devops/cli-conventions`                     | `devops`              | `cli-conventions`     |
-| `contributors/synasapmob/skills/frontend/frontend-convention`               | `frontend`            | `frontend-convention` |
-| `contributors/synasapmob/skills/frontend/mock-data`                         | `frontend`            | `mock-data`           |
-| `contributors/synasapmob/skills/workflow/linear-task-scope`                 | `workflow`            | `linear-task-scope`   |
-| `contributors/oso95/skills/video/scroll-world`                              | `video`               | `scroll-world`        |
-| `contributors/vincentwei1021/skills/video/video-shotcraft`                  | `video`               | `video-shotcraft`     |
-| `contributors/vincentwei1021/skills/video/video-talkcraft`                  | `video`               | `video-talkcraft`     |
-| `contributors/vincentwei1021/skills/video/anything2explainer`               | `video`               | `anything2explainer`  |
-| `contributors/vincentwei1021/skills/video/mg-styles-15`                     | `video`               | `mg-styles-15`        |
+| Folder                                                        | Category   | Skill                 |
+| ------------------------------------------------------------- | ---------- | --------------------- |
+| `contributors/synasapmob/skills/devops/cli-conventions`       | `devops`   | `cli-conventions`     |
+| `contributors/synasapmob/skills/frontend/frontend-convention` | `frontend` | `frontend-convention` |
+| `contributors/synasapmob/skills/frontend/mock-data`           | `frontend` | `mock-data`           |
+| `contributors/synasapmob/skills/workflow/linear-task-scope`   | `workflow` | `linear-task-scope`   |
+| `contributors/oso95/skills/video/scroll-world`                | `video`    | `scroll-world`        |
+| `contributors/vincentwei1021/skills/video/video-shotcraft`    | `video`    | `video-shotcraft`     |
+| `contributors/vincentwei1021/skills/video/video-talkcraft`    | `video`    | `video-talkcraft`     |
+| `contributors/vincentwei1021/skills/video/anything2explainer` | `video`    | `anything2explainer`  |
+| `contributors/vincentwei1021/skills/video/mg-styles-15`       | `video`    | `mg-styles-15`        |
 
 The owner is a GitHub login, as for tools, and `default` is the owner of what Hub William itself ships, a contributor like the others (it has no skill yet). `scroll-world` is the skill of `oso95`, who wrote it (its `LICENSE` is in its folder), so it is theirs here too. `video-shotcraft`, `video-talkcraft`, `anything2explainer` and `mg-styles-15` are skills of `vincentwei1021`, each kept in a repository of its own and vendored here by a script, which also keeps them up to date (see the end of this page). `video-shotcraft` is Apache-2.0 and `mg-styles-15` is MIT; `video-talkcraft` and `anything2explainer` are PolyForm Noncommercial 1.0.0, whose `LICENSE` stays in their folder, as does the required notice of the author. `mg-styles-15` is not a skill upstream (it has no `SKILL.md`), so the `SKILL.md` of its folder is Hub William's, kept in `scripts/contributors/overlays/mg-styles-15/` and added by the script. They are all in the folder `video`, each in a folder named as its repository names it, which an agent installs it as; on the page of the owner the popover is a choice among them and not among categories (see **Category** below). The category is the name of its folder: put a skill in `contributors/<owner>/skills/security/<skill>/` and **Security** is a choice in the popover; nothing else registers it.
 
@@ -145,11 +145,11 @@ python3 scripts/contributors/fetch-skill.py --force        copy again at the com
 
 The repository of `mg-styles-15` is over 500 MB, most of it the films (about 440 MB, hosted on GitHub Pages, so never copied). What a skill needs to make a film is its prompt, so the source is vendored in the smallest form that makes every prompt, the template, the review rubric, the renderer and the sound toolkit work: **level 1, 10 MB**. Take more only for the reason in the table.
 
-| Level | Also takes | Adds | Take it when |
-| ----- | ---------- | ---- | ------------ |
-| 1 (now) | nothing: text, code, the HDRI, `lib/audio/samples/index.json` | 10 MB | an agent makes a film from a prompt, which is what the repository is for |
-| 2 | the 102 `.flac` instrument samples of `lib/audio/samples` and the four `.ply` meshes of the 3D film | +70 MB | the soundtrack toolkit must run with no network, or the 3D film must be rebuilt as it is |
-| 3 | the images and `.wav` the films use (about 60 MB, in `assets/textures` and in three of `demos/`), but not `videos/` and `docs/` | +60 MB more | the source of an original film must run from this folder, such as `node harness/render.mjs demos/06-collage` |
+| Level   | Also takes                                                                                                                      | Adds        | Take it when                                                                                                 |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------ |
+| 1 (now) | nothing: text, code, the HDRI, `lib/audio/samples/index.json`                                                                   | 10 MB       | an agent makes a film from a prompt, which is what the repository is for                                     |
+| 2       | the 102 `.flac` instrument samples of `lib/audio/samples` and the four `.ply` meshes of the 3D film                             | +70 MB      | the soundtrack toolkit must run with no network, or the 3D film must be rebuilt as it is                     |
+| 3       | the images and `.wav` the films use (about 60 MB, in `assets/textures` and in three of `demos/`), but not `videos/` and `docs/` | +60 MB more | the source of an original film must run from this folder, such as `node harness/render.mjs demos/06-collage` |
 
 Notes on what is not in level 1, each checked in the upstream repository:
 
