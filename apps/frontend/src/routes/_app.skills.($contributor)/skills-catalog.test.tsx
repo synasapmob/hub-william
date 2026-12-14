@@ -1,7 +1,17 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { QueryClientProvider } from "@tanstack/react-query";
+import {
+  act,
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, type NavigateOptions, type To } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import createQueryClient from "@/utils/utils.query-client";
 
 import SkillsCatalog from "./skills-catalog";
 
@@ -32,17 +42,22 @@ function renderSkills(
   contributor: string | null = "synasapmob",
 ) {
   return render(
-    <MemoryRouter initialEntries={[initialUrl]}>
-      <SkillsCatalog contributor={contributor} />
-    </MemoryRouter>,
+    <QueryClientProvider client={createQueryClient()}>
+      <MemoryRouter initialEntries={[initialUrl]}>
+        <SkillsCatalog contributor={contributor} />
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
 }
+
+/** Ten cards are shown at a time, so reading the whole list is many renders. */
+const READ_ALL = { timeout: 10_000 };
 
 const categoryTrigger = () => screen.getByRole("button", { name: /^Category/ });
 
 /** What the popover of categories offers, as it reads: each name with its count. */
 async function categoryOptions(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(categoryTrigger());
+  await user.click(await screen.findByRole("button", { name: /^Category/ }));
 
   return within(screen.getByRole("dialog"))
     .getAllByRole("button")
@@ -53,7 +68,7 @@ async function chooseCategory(
   user: ReturnType<typeof userEvent.setup>,
   name: RegExp,
 ) {
-  await user.click(categoryTrigger());
+  await user.click(await screen.findByRole("button", { name: /^Category/ }));
   await user.click(
     within(screen.getByRole("dialog")).getByRole("button", { name }),
   );
@@ -120,6 +135,9 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  // Before the stubs go: a page that is still there would read the library, and
+  // show its cards, when they are gone.
+  cleanup();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -266,7 +284,7 @@ describe("SkillsCatalog", () => {
     expect(screen.getByRole("heading", { name: "Mock data" })).toBeVisible();
   });
 
-  it("offers one zip of every skill of a contributor, and none without one", () => {
+  it("offers one zip of every skill of a contributor, and none without one", async () => {
     const { unmount } = renderSkills();
 
     expect(screen.getByRole("link", { name: "Download all" })).toHaveAttribute(
@@ -279,7 +297,7 @@ describe("SkillsCatalog", () => {
 
     expect(screen.queryByRole("link", { name: "Download all" })).toBeNull();
     // Five skills, and the 124 shots that stand for video-shotcraft.
-    expect(cards()).toHaveLength(5 + 124);
+    await waitFor(() => expect(cards()).toHaveLength(5 + 124), READ_ALL);
   });
 
   it("says so when a contributor has no skills yet", () => {
@@ -385,21 +403,58 @@ describe("SkillsCatalog of the owner of a library of shots", () => {
     const options = await categoryOptions(user);
 
     expect(options[0]).toBe("All124");
-    expect(options).toContain("Opening & Brand11");
+    expect(options).toContain("Interaction & Feature Demo11");
     expect(options.some((option) => /^Video/.test(option ?? ""))).toBe(false);
     await user.keyboard("{Escape}");
-    expect(cards()).toHaveLength(124);
+    await waitFor(() => expect(cards()).toHaveLength(124), READ_ALL);
     expect(cards()).toContain("AUTOLAYOUT-GAP-DIAL");
     expect(cards().some((card) => /VIDEO-SHOTCRAFT/i.test(card ?? ""))).toBe(
       false,
     );
     expect(screen.queryByRole("button", { name: "Install skill" })).toBeNull();
+    // Their skill is a folder here like any other, so its zip is offered.
+    expect(screen.getByRole("link", { name: "Download all" })).toHaveAttribute(
+      "href",
+      `${window.location.origin}/skills/@vincentwei1021.zip`,
+    );
+  });
+
+  it("opens the skill of a library on its own sheet, where it is installed as any skill is", () => {
+    renderSkills(
+      "/skills/vincentwei1021?skill=vincentwei1021/video-shotcraft",
+      "vincentwei1021",
+    );
+
+    const sheet = within(screen.getByRole("dialog"));
+
+    expect(sheet.getByText("SKILL.md")).toBeVisible();
+    expect(sheet.getByRole("link", { name: "Download zip" })).toHaveAttribute(
+      "href",
+      `${window.location.origin}/skills/@vincentwei1021/video-shotcraft.zip`,
+    );
+    expect(
+      sheet.getByText(/bash -s -- @vincentwei1021\/video-shotcraft$/),
+    ).toBeVisible();
+  });
+
+  it("lists them among the contributors", async () => {
+    const user = userEvent.setup();
+    renderSkills("/skills/oso95", "oso95");
+
+    await user.click(screen.getByRole("button", { name: /^Catalogue/ }));
+
+    expect(
+      within(screen.getByRole("dialog")).getByRole("link", {
+        name: /vincentwei1021/,
+      }),
+    ).toHaveAttribute("href", "/skills/vincentwei1021");
   });
 
   it("lists the shots as cards among the skills on the page of everyone, in place of the skill they belong to", async () => {
     const user = userEvent.setup();
     renderSkills("/skills", null);
 
+    await waitFor(() => expect(cards()).toHaveLength(5 + 124), READ_ALL);
     expect(cards()).toContain("SCROLL-WORLD");
     expect(cards()).toContain("AUTOLAYOUT-GAP-DIAL");
     expect(cards().some((card) => /VIDEO-SHOTCRAFT/i.test(card ?? ""))).toBe(
@@ -422,11 +477,11 @@ describe("SkillsCatalog of the owner of a library of shots", () => {
     expect(cards()).toEqual(["CLI CONVENTIONS"]);
   });
 
-  it("shows ten cards at first, and asks for the clips and sessions of none that is not on the screen", () => {
+  it("shows ten cards at first, and asks for the clips and sessions of none that is not on the screen", async () => {
     stubScreen(false);
     const { container } = renderSkills("/skills", null);
 
-    expect(cards()).toHaveLength(10);
+    await waitFor(() => expect(cards()).toHaveLength(10));
     expect(container.querySelectorAll("video")).toHaveLength(0);
     expect(screen.queryByText("Claude Code")).toBeNull();
   });
@@ -455,29 +510,44 @@ describe("SkillsCatalog of the owner of a library of shots", () => {
     expect(play).toHaveBeenCalledOnce();
   });
 
-  it("shows ten more cards each time the end of the list is near, until there are no more", () => {
+  it("shows ten more cards each time the end of the list is near, until there are no more", async () => {
     renderSkills("/skills", null);
 
     // The test screen reaches the end of every ten, so it reads the whole list.
-    expect(cards()).toHaveLength(5 + 124);
+    await waitFor(() => expect(cards()).toHaveLength(5 + 124), READ_ALL);
   });
 
-  it("opens the shot named in the address, with a prompt that names it", () => {
+  it("opens the shot named in the address, with what it is for and prompts that name it", async () => {
     renderSkills(
       "/skills/vincentwei1021?reference=autolayout-gap-dial.md",
       "vincentwei1021",
     );
 
-    const sheet = within(screen.getByRole("dialog"));
-    const video = screen.getByRole("dialog").querySelector("video");
+    const dialog = await screen.findByRole("dialog");
+    const sheet = within(dialog);
+    const video = dialog.querySelector("video");
 
     expect(sheet.getByText("autolayout-gap-dial")).toBeVisible();
     expect(video).toHaveAttribute("autoplay");
     expect(video).toHaveProperty("muted", true);
+    // What it is for is what the library says of it: the sheet is an introduction, and the recipe is a file.
+    expect(sheet.getByText("Introduction")).toBeVisible();
+    expect(sheet.getByText(/^间距拨盘驱动布局/)).toBeVisible();
+    expect(sheet.queryByText("意图")).toBeNull();
+    // The skill is installed as any skill is.
     expect(sheet.getByText("How to install")).toBeVisible();
+    expect(
+      sheet.getByText(/bash -s -- @vincentwei1021\/video-shotcraft$/),
+    ).toBeVisible();
     expect(
       sheet.getByText(
         /^Use the video-shotcraft skill and build the video of my product on the shot autolayout-gap-dial\./,
+      ),
+    ).toBeVisible();
+    // An agent without the skill reads the recipe where the site publishes it.
+    expect(
+      sheet.getByText(
+        `Read ${window.location.origin}/skills/@vincentwei1021/video/video-shotcraft/references/shots/interaction/autolayout-gap-dial.md and build the video of my product on that shot.`,
       ),
     ).toBeVisible();
   });

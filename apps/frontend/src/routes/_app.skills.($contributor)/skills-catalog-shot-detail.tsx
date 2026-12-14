@@ -10,24 +10,23 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import type { Skill } from "@/services/skills/skills-service";
+import {
+  skillsShotsService,
+  type Shot,
+} from "@/services/skills/skills-shots-service";
 import { copyText } from "@/utils/utils.clipboard";
 import useSiteOrigin from "@/hooks/use-site-origin";
 
 import SkillsCatalogInstall from "./skills-catalog-install";
-import type { Shot } from "./skills-catalog-shots";
 
 interface SkillsCatalogShotDetailProps {
   shot: Shot | null;
-  /** The skill the shot belongs to, which is what gets installed. */
-  skill: Skill;
   onOpenChange: (open: boolean) => void;
 }
 
-/** One sheet for a shot, in the frame of a skill's: its clip, what it is for, how to install its skill and how to ask an agent to use it. */
+/** One sheet for a shot, in the frame of a skill's: its clip, what it is for, how to install its skill and how to ask an agent to use it. Not its recipe, which is a file the agent is given the address of. */
 export default function SkillsCatalogShotDetail({
   shot,
-  skill,
   onOpenChange,
 }: SkillsCatalogShotDetailProps) {
   const [shown, setShown] = useState(shot);
@@ -43,9 +42,6 @@ export default function SkillsCatalogShotDetail({
     return <Sheet open={false} onOpenChange={onOpenChange} />;
   }
 
-  // The file of the recipe of the shot, as the site publishes it byte for byte.
-  const recipe = `${siteOrigin}/skills/@${skill.contributor}/${skill.category}/${skill.id}/references/shots/${shown.category}/${shown.name}.md`;
-
   return (
     <Sheet open={shot !== null} onOpenChange={onOpenChange}>
       <SheetContent
@@ -59,7 +55,7 @@ export default function SkillsCatalogShotDetail({
 
           <SheetDescription className="mt-1 font-mono text-xs">
             {shown.category}
-            {` · @${skill.contributor}`}
+            {` · @${shown.skill.contributor}`}
           </SheetDescription>
         </SheetHeader>
 
@@ -87,7 +83,7 @@ export default function SkillsCatalogShotDetail({
             </p>
           </CatalogueSection>
 
-          <SkillsCatalogInstall skill={skill} />
+          <SkillsCatalogInstall skill={shown.skill} />
 
           <CatalogueSection
             label="How to use"
@@ -97,7 +93,7 @@ export default function SkillsCatalogShotDetail({
                 onClick={async () =>
                   setLinkCopied(
                     await copyText(
-                      `${siteOrigin}/skills/${skill.contributor}?reference=${shown.name}`,
+                      `${siteOrigin}/skills/${shown.skill.contributor}?reference=${shown.name}`,
                     ),
                   )
                 }
@@ -122,17 +118,16 @@ export default function SkillsCatalogShotDetail({
 
             <CopyCommand
               prompt=">"
-              command={`Use the ${skill.id} skill and build the video of my product on the shot ${shown.name}.`}
+              command={`Use the ${shown.skill.id} skill and build the video of my product on the shot ${shown.name}.`}
             />
 
             <p className="text-zinc-600 text-sm/relaxed">
-              Without the skill, give your agent the link to the recipe on the
-              website:
+              Without the skill, give your agent the link to the recipe:
             </p>
 
             <CopyCommand
               prompt=">"
-              command={`Read ${recipe} and build the video of my product on that shot.`}
+              command={`Read ${skillsShotsService.recipeUrl(shown, siteOrigin)} and build the video of my product on that shot.`}
             />
           </CatalogueSection>
         </div>
