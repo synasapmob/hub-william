@@ -128,8 +128,10 @@ describe("toggledChoice", () => {
       "itviec",
       "startupjobs",
       "employmenthero",
+      "jobstreet",
       "jobfound",
       "indeed",
+      "jobcube",
       "axon",
     ];
 
@@ -145,6 +147,8 @@ describe("toggledChoice", () => {
       "startupjobs",
       "jobfound",
       "employmenthero",
+      "jobcube",
+      "jobstreet",
       "axon",
     ]);
   });

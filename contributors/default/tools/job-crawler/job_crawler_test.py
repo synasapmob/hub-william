@@ -89,6 +89,9 @@ class FakePage:
         self.state = self.site[url]
         if isinstance(self.state, list):  # one state for each visit, the last one for ever
             self.state = self.state[min(self.visited.count(url), len(self.state)) - 1]
+        if self.state.get("chrome_error"):  # Chrome's own page, with the host of the page it could not load
+            self.url = "chrome-error://chromewebdata/"
+            self.state = {**self.state, "text": "%s\n\nYour connection was interrupted\n\n%s\nReload" % (url, self.state["chrome_error"])}
         return FakeResponse(self.state.get("status", 200))
 
     def locator(self, selector):
@@ -1117,7 +1120,7 @@ class JobCrawlerTests(unittest.TestCase):
         self.assertEqual(tool.SOURCES["jobfound"].home_group, "United States")
         self.assertEqual(
             {name for name, source in tool.SOURCES.items() if source.home_group != "Other"},
-            {"jobfound", "employmenthero"})  # the board of Australia lists Australian jobs
+            {"jobfound", "employmenthero", "jobcube", "jobstreet"})  # the boards of Australia and Singapore list their own jobs
 
     def test_the_sheet_shows_the_groups_and_the_page_keeps_its_own_words(self):
         row = tool.normalize(
@@ -2253,12 +2256,12 @@ class JobCrawlerTests(unittest.TestCase):
         self.assertEqual(result["no_jobs_for"], ["react in vietnam"])  # where, not just "react"
         self.assertIn("no matching jobs for: react in vietnam", result["message"])
 
-    def test_the_page_count_readers_exist_for_the_six_boards_only(self):
-        for name in ("itviec", "topcv", "careerviet", "indeed", "jobfound", "employmenthero"):
+    def test_the_page_count_readers_exist_for_the_boards_that_can_be_paged_only(self):
+        for name in ("itviec", "topcv", "careerviet", "indeed", "jobfound", "employmenthero", "jobcube", "jobstreet"):
             self.assertTrue(tool.SOURCES[name].total_pages.lstrip().startswith("() =>"))
         self.assertEqual(
             {name for name, source in tool.SOURCES.items() if source.total_pages},
-            {"itviec", "topcv", "careerviet", "indeed", "jobfound", "employmenthero"})
+            {"itviec", "topcv", "careerviet", "indeed", "jobfound", "employmenthero", "jobcube", "jobstreet"})
         args = options(output_dir=self.root)
         self.assertEqual((args.sites_at_once, args.pages_at_once), (3, 5))  # up to 15 windows at the same time
         self.assertEqual(options("--pages-at-once=10", output_dir=self.root).pages_at_once, 10)
@@ -2370,6 +2373,42 @@ class JobCrawlerTests(unittest.TestCase):
         self.assertEqual(self.JOBFOUND.crash_text, "Application error: a client-side exception has occurred")
         self.assertEqual(tool.SOURCES["indeed"].crash_text, "")  # no other site is read this way
 
+    def test_a_page_chrome_could_not_load_because_the_network_changed_is_loaded_again(self):
+        # 2026-12-14: Chrome showed ERR_NETWORK_CHANGED and DNS_PROBE_FINISHED_NXDOMAIN on both sites at once, which ended each site
+        url = "https://jobfound.org/us-jobs?page=0&q=react"
+        working = {"cards": [card("React Dev", url="https://jobfound.org/job/react-dev-29-november-2026")], "next": None}
+        down = {"cards": [], "chrome_error": "ERR_NETWORK_CHANGED"}
+        sleeps = []
+
+        with mock.patch.object(tool.time, "sleep", sleeps.append):
+            page = FakePage({url: [down, {"cards": [], "chrome_error": "DNS_PROBE_FINISHED_NXDOMAIN"}, working]})
+            jobs, result = self.crawl(page, self.JOBFOUND, "--keyword=react")
+
+        self.assertEqual((result["status"], [job["title"] for job in jobs]), ("ok", ["React Dev"]))
+        self.assertEqual(page.visited, [url, url, url])  # loaded again twice, then it came
+        waits = [seconds for seconds in sleeps if seconds >= tool.NETWORK_PAUSES[0]]
+        self.assertGreaterEqual(waits[0], tool.NETWORK_PAUSES[0])  # a rest before each new try, longer each time
+        self.assertGreaterEqual(waits[1], tool.NETWORK_PAUSES[1])
+
+    def test_a_network_that_stays_down_ends_the_site_with_the_chrome_error_and_not_the_chromewebdata_message(self):
+        url = "https://jobfound.org/us-jobs?page=0&q=react"
+        page = FakePage({url: [{"cards": [], "chrome_error": "ERR_NETWORK_CHANGED"}]})
+
+        jobs, result = self.crawl(page, self.JOBFOUND, "--keyword=react")
+
+        self.assertEqual((result["status"], jobs), ("error", []))
+        self.assertEqual(len(page.visited), 1 + len(tool.NETWORK_PAUSES))
+        self.assertIn("ERR_NETWORK_CHANGED", result["message"])
+        self.assertNotIn("chromewebdata", result["message"])
+        self.assertEqual(tool.NETWORK_PAUSES, (5, 15, 30, 60))
+
+    def test_a_page_of_the_site_is_never_taken_for_a_network_error(self):
+        page = FakePage({"https://jobfound.org/a": {"cards": [], "text": "Error ERR_NETWORK_CHANGED in a job description"}})
+        page.goto("https://jobfound.org/a")
+        self.assertEqual(tool.network_problem(page), "")  # only Chrome's own error page counts
+        page.url = "chrome-error://chromewebdata/"
+        self.assertEqual(tool.network_problem(page), "ERR_NETWORK_CHANGED")
+
     def test_jobfound_says_no_jobs_when_the_search_finds_none(self):
         url = "https://jobfound.org/us-jobs?page=0&q=zzqxjvk"
         site = {url: {"cards": [], "none": True, "next": None}}
@@ -2413,6 +2452,119 @@ class JobCrawlerTests(unittest.TestCase):
         self.assertEqual(tool.salary_level("$130K-$153K")[0], "Over 100 triệu")
         self.assertEqual(tool.salary_level("Competitive")[0], "Cạnh tranh")
         self.assertLess(month("$58K-$68K"), month("$130K-$153K"))
+
+    JOBCUBE = tool.SOURCES["jobcube"]
+
+    def test_jobcube_is_searched_for_each_role_in_singapore_and_pages_are_pg_numbers(self):
+        def searches(*args):
+            return [(str(search), search.place) for search in tool.search_terms(self.JOBCUBE, options(*args, output_dir=self.root))]
+
+        self.assertEqual(searches(), [("software engineer", "singapore"), ("developer", "singapore")])
+        self.assertEqual(searches("--keyword=react"), [("react", "singapore")])
+        self.assertEqual(
+            searches("--role=Front-end, Fullstack", "--location=HCM"),  # one list: --location filters what came back
+            [("frontend developer", "singapore"), ("fullstack developer", "singapore")])
+        self.assertEqual(
+            self.JOBCUBE.start_url(tool.Search("Frontend Developer", "singapore")),
+            "https://jobcube.sg/Frontend-Developer-jobs-in-Singapore")
+        template = tool.page_template("https://jobcube.sg/Frontend-Developer-jobs-in-Singapore?pg=2")
+        self.assertEqual(template(7), "https://jobcube.sg/Frontend-Developer-jobs-in-Singapore?pg=7")
+        # the site serves 25 pages of 20 jobs for a search (a 26th answers 404), and a job's page and apply link are never opened
+        self.assertEqual((tool.JOBCUBE_PAGE_SIZE, tool.JOBCUBE_MAX_PAGES), (20, 25))
+        self.assertIn("> 25", self.JOBCUBE.next_page)
+        self.assertIn("Math.min(25", self.JOBCUBE.total_pages)
+        self.assertIn(":not(.s-jobPanelForcus_grouped)", self.JOBCUBE.extract)  # the same job posted again is not read twice
+        for script in (self.JOBCUBE.extract, self.JOBCUBE.next_page, self.JOBCUBE.total_pages):
+            self.assertNotIn("fetch(", script)
+            self.assertNotIn("XMLHttpRequest", script)
+        self.assertNotIn("/rd/", self.JOBCUBE.extract)  # the apply redirect is disallowed by robots.txt and expires
+
+    def test_a_jobcube_card_becomes_a_row_with_a_monthly_salary_and_a_singapore_group(self):
+        now = datetime(2026, 12, 14, 12, 0)
+        row = tool.normalize({
+            "title": "Frontend Developer (React Js / Next Js)", "url": "https://jobcube.sg/jb/07af3bc8bb446425a59bad4043abf524",
+            "company": "Uvation", "location": "Singapore", "salary": "$6,900 - $10,800 a month", "work_model": "Remote",
+            "posted": "2 days ago", "tags": ["Contract", "GraphQL"]}, "JobCube", "2026-12-14T00:00:00Z", now=now)
+        self.assertEqual((row["location"], row["work_model"], row["posted"], row["role"]), ("Asia-Pacific", "Remote", "Created at 12-12-2026", "Frontend"))
+        self.assertEqual(row["url"], "https://jobcube.sg/jb/07af3bc8bb446425a59bad4043abf524")
+        self.assertEqual(row["tags"], "Contract; GraphQL")
+        self.assertEqual(tool.salary_amount(row["salary"]), round(10800 * tool.MILLION_DONG_PER_USD, 3))
+        today = tool.normalize({"title": "Dev", "url": "https://jobcube.sg/jb/a", "posted": "Today"}, "JobCube", "now", now=now)
+        self.assertEqual(today["posted_on"], date(2026, 12, 14))
+
+    def test_a_dollar_salary_by_the_hour_day_week_or_year_in_words_sorts_with_the_monthly_ones(self):
+        month = lambda text: tool.salary_amount(text)  # noqa: E731 - millions of dong a month
+        self.assertEqual(month("$65 - $105 an hour"), round(105 * 2080 / 12 * tool.MILLION_DONG_PER_USD, 3))
+        self.assertEqual(month("$120 - $180 a day"), round(180 * 260 / 12 * tool.MILLION_DONG_PER_USD, 3))
+        self.assertEqual(month("$1,000 - $1,500 a week"), round(1500 * 52 / 12 * tool.MILLION_DONG_PER_USD, 3))
+        self.assertEqual(month("$65,000 - $105,000 a year"), round(105000 / 12 * tool.MILLION_DONG_PER_USD, 3))
+        self.assertEqual(month("$6,900 - $10,800 a month"), round(10800 * tool.MILLION_DONG_PER_USD, 3))
+        self.assertEqual(month("$6,000 – $8,000 per month"), round(8000 * tool.MILLION_DONG_PER_USD, 3))  # JobStreet's en dash
+        self.assertEqual(month("$72,000 – $96,000 per year"), round(96000 / 12 * tool.MILLION_DONG_PER_USD, 3))
+        self.assertEqual(month("$2,000 - $3,000"), 75.0)  # no period: a month, as before
+
+    JOBSTREET = tool.SOURCES["jobstreet"]
+    JOBSTREET_ROLES = ["software engineer", "frontend developer", "fullstack developer", "backend developer", "developer"]
+
+    def test_jobstreet_is_searched_for_each_role_and_its_pages_are_page_numbers_up_to_three(self):
+        def searches(*args):
+            return [(str(search), search.place) for search in tool.search_terms(self.JOBSTREET, options(*args, output_dir=self.root))]
+
+        self.assertEqual([text for text, _ in searches()], self.JOBSTREET_ROLES)
+        self.assertEqual(searches("--keyword=react", "--location=HCM"), [("react", "singapore")])
+        self.assertEqual([text for text, _ in searches("--role=Front-end, Backend")], ["frontend developer", "backend developer"])
+        for text in self.JOBSTREET_ROLES + ["C# .NET"]:
+            address = self.JOBSTREET.start_url(tool.Search(text, "singapore"))
+            self.assertTrue(address.startswith("https://sg.jobstreet.com/"), address)
+            self.assertNotIn("?", address)  # page 1 is the path alone; only the pages after it carry ?page=N
+        self.assertEqual(
+            self.JOBSTREET.start_url(tool.Search("Frontend Developer", "singapore")),
+            "https://sg.jobstreet.com/frontend-developer-jobs/in-Singapore")
+        template = tool.page_template("https://sg.jobstreet.com/frontend-developer-jobs/in-Singapore?page=2")
+        self.assertEqual(template(3), "https://sg.jobstreet.com/frontend-developer-jobs/in-Singapore?page=3")
+        # 30 jobs a page, and the site answered 429 from page 4 (once from page 5), so a search stops at page 3
+        self.assertEqual((tool.JOBSTREET_PAGE_SIZE, tool.JOBSTREET_MAX_PAGES), (30, 3))
+        self.assertIn("page >= 3", self.JOBSTREET.next_page)
+        self.assertIn("Math.min(3", self.JOBSTREET.total_pages)
+        self.assertEqual(self.JOBSTREET.max_windows, 2)
+        self.assertIn('location.origin + "/job/" + id', self.JOBSTREET.extract)  # a job is linked without ?type=, and never opened
+        for script in (self.JOBSTREET.extract, self.JOBSTREET.next_page, self.JOBSTREET.total_pages):
+            self.assertNotIn("fetch(", script)
+            self.assertNotIn("XMLHttpRequest", script)
+
+    def test_jobstreet_reads_three_pages_of_a_search_and_not_more(self):
+        first = self.JOBSTREET.start_url(tool.Search("developer", "singapore"))
+        later = first + "?page=%d"
+        site = {first: {"cards": [card("Dev 1", url="https://sg.jobstreet.com/job/1")], "next": later % 2, "total_pages": 3}}
+        for number in (2, 3):
+            site[later % number] = {
+                "cards": [card("Dev %d" % number, url="https://sg.jobstreet.com/job/%d" % number)],
+                "next": later % (number + 1) if number < 3 else None, "total_pages": 3}
+        context = FakeContext(site)
+        jobs, result = self.crawl(
+            FakePage(site), self.JOBSTREET, "--my-chrome", "--keyword=developer", "--date=0", "--pages-at-once=5", context=context)
+        self.assertEqual(sorted(job["title"] for job in jobs), ["Dev 1", "Dev 2", "Dev 3"])
+        self.assertEqual(result["status"], "ok")
+        self.assertTrue(1 <= len(context.windows) <= 2)  # max_windows: the site answers 429 to a fast read
+        self.assertEqual({address for window in context.windows for address in window.visited}, {later % 2, later % 3})
+
+    def test_a_jobstreet_card_becomes_a_row_with_the_day_it_was_listed_and_singapore_as_the_place(self):
+        now = datetime(2026, 12, 14, 12, 0)
+        row = tool.normalize({
+            "title": "AI Application Frontend Development Engineer (Token Platform)", "url": "https://sg.jobstreet.com/job/96165783",
+            "company": "Nusabase Digital Pte. Ltd.", "location": "Braddell, Central Region, Singapore",
+            "salary": "$6,000 – $8,000 per month", "posted": "5 days ago", "tags": ["Full time", "Engineering - Software"]},
+            "JobStreet", "2026-12-14T00:00:00Z", now=now)
+        self.assertEqual((row["location"], row["posted"], row["posted_on"]), ("Asia-Pacific", "Created at 09-12-2026", date(2026, 12, 9)))
+        self.assertEqual(row["role"], "Frontend")
+        self.assertEqual(row["tags"], "Full time; Engineering - Software")
+        # "30d+ ago" is more than 30 days: the card script writes it as 31 days, so --date=30 drops it
+        old = tool.normalize({"title": "Dev", "url": "https://sg.jobstreet.com/job/1", "posted": "31 days ago"}, "JobStreet", "now", now=now)
+        self.assertEqual(old["posted_on"], date(2026, 11, 13))
+        for script in (self.JOBSTREET.extract,):
+            self.assertIn("(age[3] ? 1 : 0)", script)
+            self.assertNotIn("fetch(", script)
+            self.assertNotIn("XMLHttpRequest", script)
 
     EMPLOYMENTHERO = tool.SOURCES["employmenthero"]
     EH_IT = "https://employmenthero.com/jobs/it/"
