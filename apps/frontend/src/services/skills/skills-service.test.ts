@@ -10,7 +10,7 @@ describe("skills catalogue", () => {
       .map((skill) => `${skill.category}/${skill.id}`);
 
     expect(filed).toEqual([
-      "devops/operator-cli",
+      "devops/cli-conventions",
       "frontend/frontend-convention",
       "frontend/mock-data",
       "workflow/linear-task-scope",
@@ -20,7 +20,16 @@ describe("skills catalogue", () => {
         .skills("oso95")
         .map((skill) => `${skill.category}/${skill.id}`),
     ).toEqual(["video/scroll-world"]);
-    expect(skillsService.contributors()).toEqual(["oso95", "synasapmob"]);
+    expect(
+      skillsService
+        .skills("vincentwei1021")
+        .map((skill) => `${skill.category}/${skill.id}`),
+    ).toEqual(["video/video-shotcraft"]);
+    expect(skillsService.contributors()).toEqual([
+      "oso95",
+      "synasapmob",
+      "vincentwei1021",
+    ]);
     expect(skillsService.skills("missing-contributor")).toEqual([]);
   });
 
@@ -108,7 +117,7 @@ describe("skills catalogue", () => {
     expect(
       skills.filter((skill) => skill.session).map((skill) => skill.id),
     ).toEqual([
-      "operator-cli",
+      "cli-conventions",
       "frontend-convention",
       "mock-data",
       "linear-task-scope",

@@ -18,7 +18,7 @@ import {
   gatewayInstallCommand,
   resolveGatewayOrigin,
 } from "@/utils/utils.gateway-config";
-import useSiteOrigin from "@/utils/utils.site-origin";
+import useSiteOrigin from "@/hooks/use-site-origin";
 
 const toolUsage = tv({
   slots: {

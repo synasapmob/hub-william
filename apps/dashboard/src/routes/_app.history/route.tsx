@@ -21,7 +21,7 @@ import {
   ORDERS_PAGE_SIZE,
   ordersService,
 } from "@/services/orders/orders-service";
-import useDebouncedValue from "@/utils/utils.debounced-value";
+import useDebouncedValue from "@/hooks/use-debounced-value";
 import { formatVnd, shopDay } from "@/utils/utils.format";
 
 import HistoryTable from "./history-table";

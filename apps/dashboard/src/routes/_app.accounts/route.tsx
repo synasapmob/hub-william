@@ -29,7 +29,7 @@ import {
   type AccountStatusFilter,
   type StockAccount,
 } from "@/services/stock/stock-service";
-import useDebouncedValue from "@/utils/utils.debounced-value";
+import useDebouncedValue from "@/hooks/use-debounced-value";
 import { productTitle } from "@/utils/utils.format";
 
 import AccountAddDialog from "./account-add-dialog";

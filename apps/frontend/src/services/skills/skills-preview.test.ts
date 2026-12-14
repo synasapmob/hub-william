@@ -81,4 +81,23 @@ describe("parseSkillPreview", () => {
       );
     }
   });
+
+  it("reads the clips of a library of references, and only over https", () => {
+    const library = { clips: "https://alice.github.io/motion-kit/media" };
+
+    expect(
+      parseSkillPreview(JSON.stringify({ library }), PATH).library,
+    ).toEqual(library);
+
+    for (const wrong of [
+      { clips: "http://alice.github.io/media" },
+      { clips: "media" },
+      {},
+      { ...library, repository: "alice/motion-kit" },
+    ]) {
+      expect(() =>
+        parseSkillPreview(JSON.stringify({ library: wrong }), PATH),
+      ).toThrow(/not a skill preview/);
+    }
+  });
 });

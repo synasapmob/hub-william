@@ -22,6 +22,17 @@ const sessionStepSchema = z.discriminatedUnion("kind", [
 ]);
 
 /**
+ * A skill that is a library of references, such as the shots of a video skill:
+ * its pages list them, as cards, in place of a card of the skill. They are listed
+ * by `gallery/api/library.json` of its folder, and each is the recipe in
+ * `references/shots/<category>/<shot>.md`.
+ */
+const skillLibrarySchema = z.strictObject({
+  /** Where the clips of the references are hosted: not in this repository, which keeps no binary. */
+  clips: z.url({ protocol: /^https$/ }),
+});
+
+/**
  * What a skill shows beside its text, from `preview/preview.json` in its
  * folder: a video, an example session, or both. A skill with neither is a
  * text card.
@@ -30,9 +41,13 @@ const skillPreviewSchema = z.strictObject({
   /** Where the video is hosted: not in this repository, which keeps no binary. */
   video: z.url({ protocol: /^https$/ }).optional(),
   session: z.array(sessionStepSchema).min(1).optional(),
+  /** Its references, which the cards of the pages stand for: the skill has no card of its own. */
+  library: skillLibrarySchema.optional(),
 });
 
 export type SessionStep = z.infer<typeof sessionStepSchema>;
+
+export type SkillLibrary = z.infer<typeof skillLibrarySchema>;
 
 export type SkillPreview = z.infer<typeof skillPreviewSchema>;
 

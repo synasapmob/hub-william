@@ -25,7 +25,7 @@ import type { VoskModel, VoskProgress } from "@/services/vosk/vosk-types";
 import { copyText } from "@/utils/utils.clipboard";
 import { downloadText } from "@/utils/utils.download";
 
-import useToolsCatalogVoskRecorder from "./tools-catalog-vosk-recorder";
+import useToolsCatalogVoskRecorder from "@/hooks/use-tools-catalog-vosk-recorder";
 
 const voskStyles = tv({
   slots: {
