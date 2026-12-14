@@ -89,6 +89,9 @@ class FakePage:
         self.state = self.site[url]
         if isinstance(self.state, list):  # one state for each visit, the last one for ever
             self.state = self.state[min(self.visited.count(url), len(self.state)) - 1]
+        if self.state.get("chrome_error"):  # Chrome's own page, with the host of the page it could not load
+            self.url = "chrome-error://chromewebdata/"
+            self.state = {**self.state, "text": "%s\n\nYour connection was interrupted\n\n%s\nReload" % (url, self.state["chrome_error"])}
         return FakeResponse(self.state.get("status", 200))
 
     def locator(self, selector):
@@ -2369,6 +2372,42 @@ class JobCrawlerTests(unittest.TestCase):
         self.assertIn("its script crashed", result["message"])
         self.assertEqual(self.JOBFOUND.crash_text, "Application error: a client-side exception has occurred")
         self.assertEqual(tool.SOURCES["indeed"].crash_text, "")  # no other site is read this way
+
+    def test_a_page_chrome_could_not_load_because_the_network_changed_is_loaded_again(self):
+        # 2026-12-14: Chrome showed ERR_NETWORK_CHANGED and DNS_PROBE_FINISHED_NXDOMAIN on both sites at once, which ended each site
+        url = "https://jobfound.org/us-jobs?page=0&q=react"
+        working = {"cards": [card("React Dev", url="https://jobfound.org/job/react-dev-29-november-2026")], "next": None}
+        down = {"cards": [], "chrome_error": "ERR_NETWORK_CHANGED"}
+        sleeps = []
+
+        with mock.patch.object(tool.time, "sleep", sleeps.append):
+            page = FakePage({url: [down, {"cards": [], "chrome_error": "DNS_PROBE_FINISHED_NXDOMAIN"}, working]})
+            jobs, result = self.crawl(page, self.JOBFOUND, "--keyword=react")
+
+        self.assertEqual((result["status"], [job["title"] for job in jobs]), ("ok", ["React Dev"]))
+        self.assertEqual(page.visited, [url, url, url])  # loaded again twice, then it came
+        waits = [seconds for seconds in sleeps if seconds >= tool.NETWORK_PAUSES[0]]
+        self.assertGreaterEqual(waits[0], tool.NETWORK_PAUSES[0])  # a rest before each new try, longer each time
+        self.assertGreaterEqual(waits[1], tool.NETWORK_PAUSES[1])
+
+    def test_a_network_that_stays_down_ends_the_site_with_the_chrome_error_and_not_the_chromewebdata_message(self):
+        url = "https://jobfound.org/us-jobs?page=0&q=react"
+        page = FakePage({url: [{"cards": [], "chrome_error": "ERR_NETWORK_CHANGED"}]})
+
+        jobs, result = self.crawl(page, self.JOBFOUND, "--keyword=react")
+
+        self.assertEqual((result["status"], jobs), ("error", []))
+        self.assertEqual(len(page.visited), 1 + len(tool.NETWORK_PAUSES))
+        self.assertIn("ERR_NETWORK_CHANGED", result["message"])
+        self.assertNotIn("chromewebdata", result["message"])
+        self.assertEqual(tool.NETWORK_PAUSES, (5, 15, 30, 60))
+
+    def test_a_page_of_the_site_is_never_taken_for_a_network_error(self):
+        page = FakePage({"https://jobfound.org/a": {"cards": [], "text": "Error ERR_NETWORK_CHANGED in a job description"}})
+        page.goto("https://jobfound.org/a")
+        self.assertEqual(tool.network_problem(page), "")  # only Chrome's own error page counts
+        page.url = "chrome-error://chromewebdata/"
+        self.assertEqual(tool.network_problem(page), "ERR_NETWORK_CHANGED")
 
     def test_jobfound_says_no_jobs_when_the_search_finds_none(self):
         url = "https://jobfound.org/us-jobs?page=0&q=zzqxjvk"

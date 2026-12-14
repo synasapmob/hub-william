@@ -94,6 +94,11 @@ STATE_MESSAGES = {
     "crashed": "the page showed its own error page (its script crashed) and kept doing so after being loaded again",
 }
 PAGE_RELOADS = 3  # how many times a page that crashed is loaded again
+# Seconds to rest before a page that Chrome could not load is loaded again, once for each number: a Wi-Fi or VPN change
+# ("ERR_NETWORK_CHANGED") or a failed DNS lookup ("DNS_PROBE_FINISHED_NXDOMAIN") passes in a minute or two, and used to end the
+# site. A fifth failure is reported as the error itself.
+NETWORK_PAUSES = (5, 15, 30, 60)
+NETWORK_ERROR = re.compile(r"\b(?:ERR|DNS_PROBE)_[A-Z0-9_]+\b")
 CLOSED_MESSAGE = "the Chrome window was closed"
 CLOSED_MARKERS = ("has been closed", "target closed")
 
@@ -1711,11 +1716,31 @@ def _wait_for_cards(page, source, options, status, brought_forward):
         time.sleep(1)
 
 
-def open_page(page, source, url, options):
+def network_problem(page):
+    """What Chrome's own error page says when it could not load the page ("ERR_NETWORK_CHANGED", "DNS_PROBE_FINISHED_NXDOMAIN"),
+    or "" for a page of the site. Seen on 2026-12-14 on a connection that was losing packets: both sites at once."""
     try:
-        response = page.goto(url, wait_until="domcontentloaded", timeout=60000)
-    except PlaywrightError as error:
-        return "error", CLOSED_MESSAGE if is_closed(error) else first_line(error)
+        if urlparse(page.url).scheme != "chrome-error":
+            return ""
+        found = NETWORK_ERROR.search(page.evaluate("() => document.body.innerText") or "")
+    except PlaywrightError:
+        return ""
+    return found.group(0) if found else "the page could not be loaded"
+
+
+def open_page(page, source, url, options):
+    for attempt in range(len(NETWORK_PAUSES) + 1):
+        try:
+            response = page.goto(url, wait_until="domcontentloaded", timeout=60000)
+        except PlaywrightError as error:
+            return "error", CLOSED_MESSAGE if is_closed(error) else first_line(error)
+        problem = network_problem(page)
+        if not problem:
+            break
+        if attempt == len(NETWORK_PAUSES):
+            return "error", "Chrome could not load the page: %s (the connection was down or changing)" % problem
+        log("[%s] Chrome could not load the page (%s); trying again in about %d s" % (source.name, problem, NETWORK_PAUSES[attempt]))
+        pause(NETWORK_PAUSES[attempt])
     asked, landed = urlparse(url).hostname or "", urlparse(page.url).hostname or ""
     if landed.removeprefix("www.") != asked.removeprefix("www."):
         # Seen when the page before this one asks "leave this page?" and the answer is no.

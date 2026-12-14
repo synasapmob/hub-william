@@ -694,6 +694,12 @@ and read `report.json` to see what was missed.
 - If you close the Chrome window during a run, that site ends with the message
   "the Chrome window was closed", the sites not yet read are marked `skipped`,
   and the jobs already read are still saved.
+- **A connection that drops.** When Chrome cannot load a page and shows its own error page
+  (`ERR_NETWORK_CHANGED` after a Wi-Fi or VPN change, `DNS_PROBE_FINISHED_NXDOMAIN` when the lookup of the
+  site's name failed), the tool rests 5, 15, 30 and then 60 seconds (a little longer each time) and loads the
+  page again, and only the fifth failure ends that site, with the error in the message
+  (`Chrome could not load the page: ERR_NETWORK_CHANGED`). Before this, the first failure ended the site: four of
+  six runs on 2026-12-14 lost JobCube or JobStreet that way on a connection that lost 35% of its packets.
 - The tool does not hide that it is automated and does not try to get past a
   check or a block. If a site blocks it, try again later, with a larger
   `--delay`, or leave that site out with `--sources`.
