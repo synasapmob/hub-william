@@ -1,0 +1,1540 @@
+{
+  "generatedBy": "scripts/contributors/fetch-skill.py",
+  "categories": {
+    "footage": {
+      "en": "Footage presentation"
+    },
+    "captions": {
+      "en": "Captions & kinetic text"
+    },
+    "data": {
+      "en": "Data & infographics"
+    },
+    "emphasis": {
+      "en": "Emphasis & annotation"
+    },
+    "transitions": {
+      "en": "Transitions & structure"
+    },
+    "host": {
+      "en": "Host interaction"
+    },
+    "camera": {
+      "en": "Camera moves"
+    }
+  },
+  "cards": [
+    {
+      "name": "alt-block-lines",
+      "category": "captions",
+      "summary": "Two lines of a couplet each sit on their own color block, block widths hugging their text, the two lines staggered by 0.12s — each line's block expands from the left via scaleX over 0.26s, while the text uses clip-path to shrink its right-side crop from 100% to 0 with the same curve and duration, **lagging 2 frames** so it gets \"swept\" out by the block's right edge; the couplet relationship is expressed through same-structure inverted colors (block 1 solid with white text / block 2 white with black text + 1px gray outline)",
+      "use": "Two contrasting sentences in narration — \"subtract first / then add\", \"not A / but B\", \"used to be X / now Y\"; methodology-driven, editorially toned knowledge-space narration; also works as a two-line subheading",
+      "duration": "起手静置 0.4s → 第一行块展开 0.26s（字滞后 2 帧跟随）→ 第二行错峰 0.12s 起、同样 0.26s → 收尾定格 1.8s；共约 2.58s",
+      "energy": "中",
+      "source": "references/cards/alt-block-lines.md",
+      "styles": [
+        {
+          "key": "alt-block-lines"
+        }
+      ]
+    },
+    {
+      "name": "bar-chart-growth",
+      "category": "data",
+      "summary": "After the title fades in, the baseline draws from the left over 0.24s to establish the ground; seven bars rise from the baseline in a tight 0.06s stagger (reading as one continuous action rather than seven effects), and on the frame the last bar tops out, a conclusion chip pops into the whitespace above the bars",
+      "use": "Narration covering a continuous-interval growth/decline trend (\"doubled in half a year\", \"kept climbing from January to July\"); data segments that need \"overall shape\" rather than \"item-by-item comparison\"; fast-paced narration (the whole group finishes growing within 1.0s, keeping up with speech)",
+      "duration": "静置 0.3s → 基线 0.24s → 七柱 0.06s×6 + 0.28s = 0.64s → chip 0.2s → hold 1.8s；共约 3.2s",
+      "energy": "中",
+      "source": "references/cards/bar-chart-growth.md",
+      "styles": [
+        {
+          "key": "bar-chart-growth"
+        }
+      ]
+    },
+    {
+      "name": "bed-echo-blur",
+      "category": "footage",
+      "summary": "A portrait clip (9:16) sits in a white-bordered card on the right while the very same footage — scaled 1.25, blur 26, brightness .45, saturate .8 — fills the frame as a bed at half speed; two title lines and two source lines rise on the left, the card lands then creeps 1→1.03, and at 7.2s text and card exit with the bed closing on the same frame",
+      "use": "Portrait footage in a landscape frame without black bars — vertical phone footage / vertical screen recordings / vertical interviews and viewer-submitted clips / tall images (posters, a slice of a long screenshot); shots with only one usable asset; neutral, restrained tone",
+      "duration": "7.7s（0.3 前景卡落位 → 0.8 起四行文字 0.11 错峰 → 7.2 字与卡退场 0.5s → 7.3~7.7 底床收）；成片 = 口播句长，底床缓推 duration 随镜头伸缩",
+      "energy": "低",
+      "source": "references/cards/bed-echo-blur.md",
+      "styles": [
+        {
+          "key": "bed-echo-blur"
+        }
+      ]
+    },
+    {
+      "name": "behind-text-title",
+      "category": "host",
+      "summary": "An oversized title rises from behind the subject over 0.55s, letter-spacing tightening from loose to snug, its lower edge occluded by the subject's silhouette; during the hold, title and subject drift extremely slowly ±4px in opposite directions, so a flat frame reads with faux-3D depth",
+      "use": "Opening thesis line, chapter headline, closing callback; vlog-style / cinematic on-camera narration (the subject layer requires keying; not applicable when no one is on camera)",
+      "duration": "起手延迟 0.4s + 标题升起 0.6s，小字晚 0.35s 跟进；hold 漂移周期 8s 循环，可随口播任意延长",
+      "energy": "中",
+      "source": "references/cards/behind-text-title.md",
+      "styles": [
+        {
+          "key": "behind-text-title"
+        }
+      ]
+    },
+    {
+      "name": "black-slam-transition",
+      "category": "transitions",
+      "summary": "The outgoing shot freezes for one beat (the film's only motionless moment) + an accent surges to peak; on the final frame opacity snaps to zero (zero-overlap hard cut); the incoming shot cuts in at full brightness with motion already built in — a three-stage decaying shake at the cut point + a pull-back from 1.10 that brakes to a stop",
+      "use": "The single biggest reversal/reveal in the film — **allowed only once per film**; the preceding line is a cliffhanger or a pre-conclusion pause, the following line is the answer",
+      "duration": "定格 0.34s → 重音冲顶 0.12s → 硬切（零交叠）→ 震位 0.20s + 后拉刹住 0.50s；从定格起到刹住共 0.96s（切点后 0.5s）",
+      "energy": "高",
+      "source": "references/cards/black-slam-transition.md",
+      "styles": [
+        {
+          "key": "black-slam-transition"
+        }
+      ]
+    },
+    {
+      "name": "callout-line-label",
+      "category": "emphasis",
+      "summary": "A dot pops alight on the target and rings out a ripple → a polyline grows outward along 45°/horizontal bends → a text label reveals from a mask at the line's end; three beats strictly serial, one continuous breath",
+      "use": "When narration reaches \"here / this part / these two spots\", pointing exactly where to look on a screenshot or product image; review, teardown, and map-explainer tonality — calm, professional, never stealing the scene",
+      "duration": "单个标注约 0.95s（圆点 0.2s + 折线 0.4s + 标签 0.25s、文字再滞后 0.1s）；多标注错峰 0.8s；停留 1.6s 后 0.5s 反向收回",
+      "energy": "中",
+      "source": "references/cards/callout-line-label.md",
+      "styles": [
+        {
+          "key": "callout-line-label"
+        }
+      ]
+    },
+    {
+      "name": "caret-wipe-transition",
+      "category": "transitions",
+      "summary": "A 3px text caret sweeps left to right over 1.33s to complete the scene change — wherever it has passed, the new scene shows through (settling and de-blurring, as if just typed); wherever it hasn't reached, the old scene remains (floating up and defocusing, as if being backspaced away); complementary clipping never shows a seam",
+      "use": "Shot boundaries about code/editors/documents/AI-generated content — \"done editing\", \"rewrote this section\", \"swapped versions\"; moments when the boundary itself carries meaning; not suitable for cuts between on-camera people (the caret metaphor has nothing to do with faces)",
+      "duration": "扫完全屏 1.33s（≈40 帧 @30fps）；配 hold A 0.8s + hold B 0.9s 的完整一拍约 3.0s",
+      "energy": "中",
+      "source": "references/cards/caret-wipe-transition.md",
+      "styles": [
+        {
+          "key": "caret-wipe-transition"
+        }
+      ]
+    },
+    {
+      "name": "chapter-progress-list",
+      "category": "transitions",
+      "summary": "On a dark stage, four chapter rows slide in from the right with a 0.1s stagger; once all have settled, **only the current row** switches to the accent color, a dot pops out on its left, and the whole row steps forward — on the same frame, four cinematic corner frames fade in while closing 10px inward to seal the scene",
+      "use": "Section breaks in long narration — \"next, part two\", \"let's start with the first thing\"; an opening table of contents for the whole film; \"this episode's progress\" for multi-episode series; moments when the viewer needs to know \"where we are, how many parts remain\". Not for short narration with only two sections (a two-row list can't carry a transition)",
+      "duration": "起手静置 0.35s → 四条错峰滑入 0.65s → 高亮 + 角框 0.3s → 收尾 hold 2.0s；共约 3.3s",
+      "energy": "中",
+      "source": "references/cards/chapter-progress-list.md",
+      "styles": [
+        {
+          "key": "chapter-progress-list"
+        }
+      ]
+    },
+    {
+      "name": "chapter-title-card",
+      "category": "transitions",
+      "summary": "At a section break, a full-screen color slab wipes in over 0.3s to cover the frame; a chapter number at 40% of screen height lands first, the chapter name then reveals from a mask beside it; after a 1.2s hold, the slab sweeps out in the same direction, cutting back to the narration; each chapter carries its own theme (bg / ink / accent) plus a line-art motif tied to its content, drawn in the background right after the slab covers, and an accent rule grows under the chapter name",
+      "use": "Section breaks in long narration (5 minutes and up); finance explainers, event retrospectives, documentary-style storytelling — any tonality that needs a \"page-turn feel\"",
+      "duration": "单卡约 2.5s：扫入 0.3s + 编号 0.4s + 章节名 0.35s + hold 1.2s + 扫出 0.3s；两卡示范间隔 0.7s",
+      "energy": "高",
+      "source": "references/cards/chapter-title-card.md",
+      "styles": [
+        {
+          "key": "chapter-title-card"
+        }
+      ]
+    },
+    {
+      "name": "chart-grow",
+      "category": "data",
+      "summary": "The axes fade in over 0.3s to set the stage, bars grow from 0 in a stagger with numbers popping onto each bar top, and the tallest key bar highlights and triggers a light punch",
+      "use": "Narration segments reciting data comparisons (\"revenue grew sevenfold\"); the staple of finance/science/review landscape videos, paced to match item-by-item enumeration",
+      "duration": "起手 0.2s → 轴 0.3s → 柱 0.55s 起、每柱 0.5s、错峰 0.13s（最高柱 1.57s 到顶）→ 关键柱 punch 0.3s；5 柱全程约 1.9s",
+      "energy": "中",
+      "source": "references/cards/chart-grow.md",
+      "styles": [
+        {
+          "key": "chart-grow"
+        }
+      ]
+    },
+    {
+      "name": "chat-gpt",
+      "category": "footage",
+      "summary": "ChatGPT's first-screen trio fades in staggered in reading order (greeting headline → pill input bar → suggestion chips, with parallax in the displacement); the prompt types character by character into the single-line pill, the circular voice key **morphs in place into a circular send key** while the suggestion chips fade out and shift down; after sending, the greeting exits to make way for the conversation, and the reply streams out in chunks",
+      "use": "When narration covers AI topics, performing \"here's what I asked, here's what it answered\" in the present tense — ChatGPT prompt techniques, AI tool reviews, model-capability discussions; not for scenarios needing long conversation history (the self-performance plays only one question and one answer)",
+      "duration": "三段错峰入场 0.13→1.07s → 1.40s 起打 → 打字 1.41s（12 字 @8.5 字/s）+ 0.33s → 发送 → 思考 0.52s → 流式回答 1.50s；整卡约 6.4s",
+      "energy": "中",
+      "source": "references/cards/chat-gpt.md",
+      "styles": [
+        {
+          "key": "chat-gpt"
+        }
+      ]
+    },
+    {
+      "name": "chat-message-flow",
+      "category": "footage",
+      "summary": "A chat log performs itself — our message first types out character by character in the bottom input box, pauses 0.33s, then pops onto the screen; the other side shows a \"typing\" three-dot bubble first (duration computed from reply length) before their message pops in; a reaction emoji sticks on 0.27s after the message settles; the entire schedule is auto-generated from text length",
+      "use": "The moments when narration throws down a chat log as evidence — \"here's what the client said\", \"the team's discussion at the time\", \"I asked it and this is what it answered\"; product retrospectives, workplace communication, AI conversation demos, dispute reconstructions; not for showing lots of message history (the self-performance plays only 2–4 messages)",
+      "duration": "起手静置 0.4s → 我方打字 0.6~2.6s（按字数）+ 0.33s + 上屏 0.47s → 对方 1.1~2.3s 输入气泡 + 上屏 0.47s；消息间隔 0.6s；3 条一段共约 8.8s",
+      "energy": "中",
+      "source": "references/cards/chat-message-flow.md",
+      "styles": [
+        {
+          "key": "chat-message-flow"
+        }
+      ]
+    },
+    {
+      "name": "chevron-lower-third",
+      "category": "host",
+      "summary": "The name line pushes in from the left (x -26→0, 0.26s); the title chip staggers 0.1s and expands from the left via scaleX over 0.22s with its inner text fading in 2 frames behind; three chevrons then light up in sequence as a \"the strip is still extending\" finish; after a 2.0s hold the whole strip retracts to the left",
+      "use": "The 3–5 seconds when an on-camera guest first speaks; also for remote calls, self-introductions, and attributing quoted opinions; one notch more \"show-feel/dynamic\" than lower-third-nameplate (vlogs, podcasts, sports/tech shows); for formal interviews and documentaries, use that more restrained card",
+      "duration": "起手静置 0.4s → 姓名推出 0.26s → chip 展开 0.22s（错峰 0.1s，内字滞后 0.067s）→ chevron ×3 错峰 0.07s → hold 2.0s → 整条收回 0.2s；共约 3.2s",
+      "energy": "低",
+      "source": "references/cards/chevron-lower-third.md",
+      "styles": [
+        {
+          "key": "chevron-lower-third"
+        }
+      ]
+    },
+    {
+      "name": "chip-grid-single-select",
+      "category": "data",
+      "summary": "N candidate chips spread out 3+2 and centred so the viewer can read the question (first 2s); on the pick frame a 1-frame grey press is inserted, then a 5-frame linear blackout (bg→ink, text→white) plus a 1→1.04→1 sine bounce, while the other chips drop to 18% with their positions locked; after 1.5s the rest go to zero, the black chip rises 46px, shrinks to 0.82 and shifts horizontally back to the centre line, and an equation line fades in word by word — \"pick it, and then…\"",
+      "use": "Narration's \"which of N plans / tiers / tools did I pick → what happens after\" decision-plus-consequence shot; revealing poll or survey results; elimination down to the last one. Pure text input; the presenter is not involved",
+      "duration": "6.8s（0.1 问题 → 0.5 候选逐个淡入 → 2.0 选中：1 帧灰闪 + 5 帧反黑 + 回弹、余项降 18% → 3.5 余项归零、黑 chip 上移回中线 → 3.75 算式行逐词加深 → 6.4 整体退场 0.4s）；成片把选中帧对到口播说出选项的那个字",
+      "energy": "中",
+      "source": "references/cards/chip-grid-single-select.md",
+      "styles": [
+        {
+          "key": "chip-grid-single-select"
+        }
+      ]
+    },
+    {
+      "name": "claude-code",
+      "category": "footage",
+      "summary": "A dark terminal window pops in, then three stages spread out staggered in reading order (welcome box → What's new column → prompt line); the command types into the prompt character by character, the whole line dims to gray on Enter, then the causal chain of \"tool call → result → diff → conclusion\" springs out line by line in chunks; the tool-call line's status dot breathes until its result arrives, and the diff's `+` line is the window's only semantic color",
+      "use": "Narration about AI programming — \"I asked it to change one line, and here's how it changed it\"; AI coding-tool reviews/comparisons, agent-workflow explainers, developer tutorials and pitfall retrospectives; not for soft content aimed at non-technical audiences (the terminal itself filters the audience)",
+      "duration": "窗体弹入 0.62s → 三段错峰 0.20→1.20s → 1.60s 起打 → 命令 2.18s（24 字 @11 字/s）+ 0.36s 回车 → 七行工作日志 4.9s（不等距，4.14→9.04s）→ 尾巴留白 0.9s；整卡约 9.9s",
+      "energy": "中",
+      "source": "references/cards/claude-code.md",
+      "styles": [
+        {
+          "key": "claude-code"
+        }
+      ]
+    },
+    {
+      "name": "color-slam-beat-card",
+      "category": "transitions",
+      "summary": "The full screen hard-cuts in a single frame to a high-saturation solid color (zero transition, zero wipe); on the color block, large type first \"develops\" then solidifies while an asset card with a drop shadow rises in on an offset beat, holds 1.5~5s, then hard-cuts back to the talking head — the background color jump itself is the metronome",
+      "use": "Every stressed beat in a short talking-head video (under 60s) where you throw out an opinion, pass judgment, or list items; fast-paced, opinionated tones — common for AI/tech/e-commerce/opinion channels; also works as the \"heavy-hammer sentence\" in longer narrations",
+      "duration": "单卡 2.5~6s：硬切 0 帧 + 大字显影变实 0.22s（切后 0.18s 起）+ 素材卡升入 0.42s（与大字错峰 0.2~0.5s）+ 停留 1.5~5s + 切出 0 帧（硬切）或 0.34s（色块上移让位）",
+      "energy": "高",
+      "source": "references/cards/color-slam-beat-card.md",
+      "styles": [
+        {
+          "key": "color-slam-beat-card"
+        }
+      ]
+    },
+    {
+      "name": "converging-arrows",
+      "category": "emphasis",
+      "summary": "Two hand-drawn arrows draw in from diagonal blank areas almost simultaneously toward a keyword (stagger of only 0.06s, shaft 0.26s + head 0.11s, tips stopping 16px short of the word so they never stab the text); the frame both tips land, the keyword switches to the accent color (color change only, no scaling), and the arrows hold on screen for 1.6s",
+      "use": "When the narration throws out \"remember these 3 points\" or \"the key is right here\" — moments that **pin the viewer to one word**; teaching, checklist, and methodology narrations; when you need stronger directionality than a hand-drawn circle (arrows have direction, circles don't); not suitable when the screen has multiple candidate words (twin arrows can only pinch one target)",
+      "duration": "起手静置 0.42s → 第一支画杆 0.26s（第二支 +0.06s 切入）+ 箭头须 0.11s → 关键词换色 0.1s → 收尾定格 1.6s；共约 2.6s",
+      "energy": "中",
+      "source": "references/cards/converging-arrows.md",
+      "styles": [
+        {
+          "key": "converging-arrows"
+        }
+      ]
+    },
+    {
+      "name": "corner-bracket-frame",
+      "category": "emphasis",
+      "summary": "Two L-shaped corner brackets, top-left and bottom-right, translate in 20px from their respective outer diagonal directions **on the same frame**; the frame stands still for 0.22s before the two title lines fade in and float up with a 0.1s stagger, then everything holds perfectly still",
+      "use": "The \"this episode covers exactly one thing\" topic-setting moment of a narration — opening a thesis, chapter subheadings, \"framing\" one sentence out of the narration flow; restrained, viewfinder-like tones (knowledge channels, industry analysis, documentary-style voiceover); not for punchline sentences that need a heavy hit",
+      "duration": "起手静置 0.4s → 角框进入 0.3s → 标题两行错峰 0.1s（各 0.3s）→ 收尾 hold 1.7s；共约 2.7s",
+      "energy": "低",
+      "source": "references/cards/corner-bracket-frame.md",
+      "styles": [
+        {
+          "key": "corner-bracket-frame"
+        }
+      ]
+    },
+    {
+      "name": "count-badge-title",
+      "category": "captions",
+      "summary": "The digit \"3\" first scales down alone from 1.6x into place and switches to the accent color the instant it lands; immediately after, the counter word is pushed out from its right edge via clip reveal, the second line fades in and floats up with a 0.1s stagger, and the digit closes with a 5-frame punch",
+      "use": "Narration openers that promise a count — \"three methods\", \"five pitfalls\", \"two things\"; per-section point previews inside a chapter; every moment the viewer must remember \"how many items there are\" (the screen right before a list card)",
+      "duration": "起手静置 0.4s → 数字入场 0.3s（落定换色）→「个方法」0.22s 被带出 → 第二行错峰 0.1s 后 0.28s 淡入 → 间隔 0.35s 后数字 punch 5 帧 → 定格 1.7s；共约 3.3s",
+      "energy": "中",
+      "source": "references/cards/count-badge-title.md",
+      "styles": [
+        {
+          "key": "count-badge-title"
+        }
+      ]
+    },
+    {
+      "name": "countdown-arc-scatter",
+      "category": "captions",
+      "summary": "A run of consecutive descending numbers 11 / 10 / 9 … 5 / 4 / 3 hangs tangentially on a 150px arc; the whole dial sweeps from 96° back to 0° (0.57s, power2.out hard stop) with numbers beyond ±70° fading by angle so they \"turn into view\"; the moment it stops, the chosen \"5\" sits at the top of the arc and glides 0.3s into the title's first-character slot while rotating upright, the other numbers blur out in place without moving, \"minutes / to set up / a creative system\" defocus in word by word and the last word turns accent at 1.75s; then everything rests until the 4.6s exit",
+      "use": "Titles whose number is the suspense — a time promise (\"set up a creative system in 5 minutes\"), a count reveal (\"3 principles\"), a countdown-flavoured opener, a short shot that wants dial vocabulary; the number is \"stopped\" out of a run of candidates before landing, more of a reveal than a number that simply drops in",
+      "duration": "5.0s（0.3 起扫 0.57s → 0.85 其余散去 / 0.87 选中数落位 → 0.95 / 1.10 / 1.25 三词解糊 → 1.75 末词染色 → 4.6 同收 0.4s）；成片把\"扫停\"对到口播念出数字的字锚",
+      "energy": "高",
+      "source": "references/cards/countdown-arc-scatter.md",
+      "styles": [
+        {
+          "key": "countdown-arc-scatter"
+        }
+      ]
+    },
+    {
+      "name": "crash-zoom-punch",
+      "category": "emphasis",
+      "summary": "Hold the full view for 1s so the viewer sees the whole page, then a 6-frame ease-in crash zoom onto the target text block in the screenshot (zoom 1→2.3, camera centre converging on the target centre); overshoot, then 5 frames pull back 4.5% to 2.2 and lock; the 6 zoom frames carry a short blur as motion blur, after which the picture is pinned — a one-shot accent that says \"this line, right here\"",
+      "use": "When narration says \"this line / look here\", slam the viewer's eye onto one row, cell or sentence in a screenshot (bills, settings, terms, chat logs, tables); ≤2 per video. Input is an image (or a B-roll frame); the presenter is not involved",
+      "duration": "4.4s（0～1.0 全景静置 → 1.0 急推 6 帧 → 1.2 回收 5 帧落定 → 钉死 → 4.0 退场 0.4s）；成片 hold 与落定后的静置按口播句长伸缩，急推那 11 帧不变",
+      "energy": "高",
+      "source": "references/cards/crash-zoom-punch.md",
+      "styles": [
+        {
+          "key": "crash-zoom-punch"
+        }
+      ]
+    },
+    {
+      "name": "cursor-actor-demo",
+      "category": "footage",
+      "summary": "An oversized system cursor performs \"move–hover–click\" over a UI screenshot; every target it lands on responds instantly (hover background deepens / toggle knob slides across / thumbnail pops in from the cursor's position), one action per narration word — the cursor is an actor operating on the viewer's behalf, not a screen-recorded mouse trail",
+      "use": "Narration segments demonstrating how a tool/app is used — \"just click here\", \"drag the image in\", \"turn these two switches on first\"; the standard presentation for tool reviews, AI product explainers, and tutorial narrations",
+      "duration": "起手静置约 0.45s 等口播开口 → 每个动作 = 移动 0.3~0.6s + 悬停 0.2s + 按压 0.09s + 元素响应 0.3s ≈ 1s/动作；3~4 个动作一段共 4~6s",
+      "energy": "中",
+      "source": "references/cards/cursor-actor-demo.md",
+      "styles": [
+        {
+          "key": "cursor-actor-demo"
+        }
+      ]
+    },
+    {
+      "name": "cursor-locked-zoom",
+      "category": "camera",
+      "summary": "A long command types out character by character in a grayscale terminal window while the camera, at 2.6~2.8x, stays hard-locked on the cursor (tx = W/2 − zoom·cursorX inverse solve + transform-origin 0 0); characters are \"fed\" in from the right edge of the frame with the cursor pinned dead center; after typing finishes, hold 0.75s for reading, then a 0.8s inOut pull of zoom back to 1 closes on a centered wide shot",
+      "use": "Reading out a long command, long path, long config, or long code line on a vertical/small screen — \"this is the one you need to run\"; also any segment where \"the target is moving and the camera must follow\" (a cursor, a progress dot, a form field being filled)",
+      "duration": "实拍：起手 0.4~0.6s → 打字段（长度 ÷ 15 char/s，一条 50 字符命令约 3.4s）→ 读完 hold 0.6~0.9s → 拉回全景 0.8s → 尾 0.5s；合计 5.5~7s。demo：全程 6.0s",
+      "energy": "中",
+      "source": "references/cards/cursor-locked-zoom.md",
+      "styles": [
+        {
+          "key": "cursor-locked-zoom"
+        }
+      ]
+    },
+    {
+      "name": "danmu-bubble-praise",
+      "category": "host",
+      "summary": "Four comment bubbles drift in from their nearest edge at a 0.55s stagger, each lingering only 0.75s before rising 18px and fading out — entrances and exits overlap so that by the time the 3rd enters the 1st is already leaving, and only one of the four carries the accent color",
+      "use": "When the narration says \"the comments all say this\" or \"the most common feedback is exactly this point\"; opening proof that the content has consensus; the setup before a closing call-to-interact; community-feel, light-paced narration (knowledge channels, reviews, lifestyle)",
+      "duration": "起手静置 0.4s → 四枚错峰 0.55s 依次进（每枚进 0.3s / 停 0.75s / 走 0.4s）→ 末枚走后留白 0.45s；共约 3.95s",
+      "energy": "中",
+      "source": "references/cards/danmu-bubble-praise.md",
+      "styles": [
+        {
+          "key": "danmu-bubble-praise"
+        }
+      ]
+    },
+    {
+      "name": "doc-park-left-pill-deal",
+      "category": "footage",
+      "summary": "A 700×420 document sits full-frame for 0.9s, then instead of fading it parks — anchored at its left edge (0.8s power2.inOut, translateX −514 + scale .92) so only ~35% stays visible (\"the source is still here\") — while on the right three white outlined pills are dealt slowly to the narration every 1.3s (0.2s fade + 0.37s back.out(1.7) landing: solid first, settled second), and 0.3s after each pill lands the explanatory line beneath it deepens word by word and stays; the document content auto-scrolls at −18.75 px/s the whole time (\"being read\"); three pills landed form a static list of conclusions, everything exits together at 6.6s",
+      "use": "\"I read this report / paper / long article and wrote down three things\" takeaway shots; review comments given one by one (the thing being reviewed on the left); \"this page tells me three things\"; conclusion shots in document-understanding AI topics. Input is one document / long screenshot plus three conclusions; no presenter on screen",
+      "duration": "7.0s（0.9 满幅读 → 0.9–1.7 驻留 → 1.9 / 3.2 / 4.5 三次发牌，各带说明行逐词加深 → 6.6 同收 0.4s）；成片把三次发牌对到口播念出每条结论的时刻",
+      "energy": "中",
+      "source": "references/cards/doc-park-left-pill-deal.md",
+      "styles": [
+        {
+          "key": "doc-park-left-pill-deal"
+        }
+      ]
+    },
+    {
+      "name": "douyin-follow-card",
+      "category": "host",
+      "summary": "A Douyin profile card springs in as a whole (0.62s micro-overshoot), then its avatar/nickname/Douyin-ID/stats/bio blur-in in reading order staggered 0.07s apart; a cursor arcs in and clicks \"+Follow\", and on the same frame the button cross-flips + a ripple + the secondary slot becomes \"Send DM\" (the follower count is static, like the original X source)",
+      "use": "Narration introducing a person or account — a guest's entrance, \"you should follow this person\", crediting a source when quoting someone, recommending a peer/author; the same card appears at most once per video",
+      "duration": "卡弹入 0.62s → 内容错峰（每层 0.07s 递进）→ 静置到 1.55s → 光标移入 0.95s → 2.58s 点击（翻转 + 涟漪 + 发私信；粉丝数静态）→ hold 0.85s；demo 全程 4.03s",
+      "energy": "中",
+      "source": "references/cards/douyin-follow-card.md",
+      "styles": [
+        {
+          "key": "douyin-follow-card"
+        }
+      ]
+    },
+    {
+      "name": "error-retype",
+      "category": "captions",
+      "summary": "The stem \"What makes a talking-head video good is\" is already there; the second half is typed out at typewriter pace (0.09s per character, frame-exact hard cuts) as \"model size\" → a 0.55s pause while the cursor blinks twice on a 4-frame half-period (hesitation) → the characters are deleted faster at 0.06s each → the correct half \"how you tell it\" is retyped at the same speed with zero hesitation → after finishing, the cursor blinks twice and is removed; the sentence rests ≥2.6s and exits together. The three-speed contrast is the whole drama; the cursor is the actor's face",
+      "use": "Negation copy (\"it's not X, it's Y\"), correcting a common misconception (\"people think A, actually B\"), a punchline reversal (type the wrong half first), a self-correcting hook in the opening; works on a headline / claim layer, never on the bottom subtitle",
+      "duration": "5.5s（0.7 起打 4 字 → 1.06 闪两下 → 1.61 起退 → 1.97 起重打 → 2.51 闪两下 → 3.06 光标摘除 → 5.11 同收 0.4s）；成片把\"起退\"对到口播说\"不是\"的时刻",
+      "energy": "低",
+      "source": "references/cards/error-retype.md",
+      "styles": [
+        {
+          "key": "error-retype"
+        }
+      ]
+    },
+    {
+      "name": "evidence-scroll-tour",
+      "category": "footage",
+      "summary": "A long screenshot page taller than the screen scrolls upward at steady speed (about 10% of page height/s) as the frame's sole moving element, with pre-drawn red boxes/highlights riding along; approaching the key item it decelerates early, holds 1~2s, then scrolls out — the scroll speed is the narration's pacing",
+      "use": "When the narration presents long-page evidence — documents/agreements/READMEs/search results — and needs \"let's read through from the top; the key is this one clause\"; the calm evidence-laying tone of finance breakdowns, review comparisons, and event timelines",
+      "duration": "起手静置 0.6s → 缓入起滚 0.69s → 匀速慢滚（demo 2.5s，随页高）→ 提前 1.38s 减速、关键条目停在视口中线 1.5s → 再启动 0.69s → 匀速 1.5s → 收尾减速 1.38s 停在页尾；demo 全程 10.28s（加减速段 = 2×距离/速度，随 accelDist / decelDist / scrollSpeed 变）",
+      "energy": "低",
+      "source": "references/cards/evidence-scroll-tour.md",
+      "styles": [
+        {
+          "key": "evidence-scroll-tour"
+        }
+      ]
+    },
+    {
+      "name": "filmstrip-conveyor",
+      "category": "footage",
+      "summary": "Six 240×160 white-framed cards form a conveyor belt moving left at a constant 176px/s; the card passing the centre line scales continuously up to 1.08 and brightens by its distance from centre (not triggered at a point); when the narration reaches the fourth card the belt decelerates by a position–time piecewise integral (constant → 0.5s decel → 0.25× slow for 1.4s → 0.6s accel → constant) so the deceleration ends exactly with the fourth card centred; once all six cards have passed the centre the whole thing exits",
+      "use": "Lists of ≥5 items where only one deserves a closer look — six compositions, ten apps, a year of work, recaps / round-ups / end-credit portfolio streams; \"the Nth one matters most\" is where the belt slows",
+      "duration": "7.9s（匀速 2.14 → 减速 0.5 → 慢速停靠 1.4 → 加速 0.6 → 匀速到第六格过中线 6.92 → 7.5 退场 0.4）；格数 / 关键格 / 停靠时长按口播改",
+      "energy": "中",
+      "source": "references/cards/filmstrip-conveyor.md",
+      "styles": [
+        {
+          "key": "filmstrip-conveyor"
+        }
+      ]
+    },
+    {
+      "name": "flying-words",
+      "category": "captions",
+      "summary": "On a dark stage 22 nouns are laid out by the golden angle on a flattened elliptical cross-section (radius 82–247) and fly along z at constant speed from −1750 to +800, through the camera plane and past the viewer; phases are spread i/N and two whole cycles loop seamlessly; the life curve [0,1,.5,.2,0] flares up in the first quarter, drops to half in the middle to make room for the foreground, and trails off at the end; words drift outward as they approach (drift .5→1.85) and blur when in your face (u>.86); a static central glow anchors the \"end of the tunnel\". It is a backdrop-level background layer — the foreground carries the presenter or the title",
+      "use": "The opening bed of a terminology explainer (\"the 22 concepts in this episode\"), an \"information density\" underlay for intros and outros, a moving background for capability lists (with a presenter or title in front), a depth-through-the-tunnel transition underlay; dark stage only (the whole card fails on white); ≤1 passage per video",
+      "duration": "6.0s（0–0.6 整层淡入 → 匀速两整圈 → 5.5–6.0 整层淡出）；成片时长 = 镜头时长，圈数按时长取整数（每 3s 一圈）",
+      "energy": "中",
+      "source": "references/cards/flying-words.md",
+      "styles": [
+        {
+          "key": "flying-words"
+        }
+      ]
+    },
+    {
+      "name": "focus-dim-spotlight",
+      "category": "emphasis",
+      "summary": "Wherever the narration goes, that spot lights up — the target row/card keeps its original brightness and gains a glowing outline while the rest of the screen dims 40% (or the whole page Gaussian-blurs with only the target sharp); the focus slides to the next target in 0.2s with the voice, and everything restores over 0.4s when done",
+      "use": "When the narration presents tables/lists/code/multi-card layouts and walks through \"this row → the next row\"; also for the whole screen yielding to one conclusion line. High-information-density, \"look where I'm speaking\" calm tones — finance report breakdowns, AI tool demos, spec comparisons",
+      "duration": "起手静置 0.45s → 焦点建立 0.3s（压暗缓入 + 描边撑开同帧）→ 首目标停 1.25s、其余各停 1.0s、焦点跳转 0.2s（可连续 N 次）→ 描边退、窗口撑到整卡 0.45s 停 1.5s → 整体恢复 0.4s；四目标一段 7.95s",
+      "energy": "低",
+      "source": "references/cards/focus-dim-spotlight.md",
+      "styles": [
+        {
+          "key": "focus-dim-spotlight"
+        }
+      ]
+    },
+    {
+      "name": "gallery-wall-dolly",
+      "category": "footage",
+      "summary": "Three peer case photos (430×290) hang on a 3D wall at rotateY −12° (dark-grey radial backdrop + floor reflection); the camera goes wide at z .61 → docks on each photo at z 1.15 (1.0s move + 0.9s hold; the zoom happens around the current photo, the others dim to .5 + blur 3px, the current photo micro-pushes 1→1.03 inside) → pulls back to the wide shot and exits with the text",
+      "use": "\"Let's look at three examples one at a time\", portfolio / case-study tours, three options toured then compared; three **peer** items (for stations in chronological order use timeline-photo-strip); passages that walk through items one by one and then need the whole picture",
+      "duration": "8.2s（全景 0.8 → 三站各 1.0 + 0.9 → 拉回 1.2 → 退场 0.4）；成片站数与停靠按口播改，hold = \"讲这一张要几秒\"",
+      "energy": "中",
+      "source": "references/cards/gallery-wall-dolly.md",
+      "styles": [
+        {
+          "key": "gallery-wall-dolly"
+        }
+      ]
+    },
+    {
+      "name": "glass-code-walk",
+      "category": "footage",
+      "summary": "A glass-material code block pops in and 10 lines settle one by one; the camera pushes to 1.68x and then walks the code \"read a line → glide to the next\" (a floating-point line number linePosition drives both camera and highlight band, so the band glides between lines rather than snapping), non-current lines dimmed to 0.30; when finished, a 0.85s pull back to the wide shot lifts the dimming",
+      "use": "Walking the viewer through a short piece of real code/config in narration — tech tutorials, code explainers, open-source project introductions, \"these few lines are the key\" moments; 6~10 lines where every line deserves its own spoken sentence",
+      "duration": "块弹入 0.55s → 逐行落位 1.0s → 推近 0.55s → 走读 9 句（每句 dwell 0.32s + 滑 0.26s）→ hold 0.30s → 拉回 0.85s → 尾 0.5s；demo 全程 8.24s。行数变化按「行数 × 0.58s」加减",
+      "energy": "中",
+      "source": "references/cards/glass-code-walk.md",
+      "styles": [
+        {
+          "key": "glass-code-walk"
+        }
+      ]
+    },
+    {
+      "name": "gooey-morph",
+      "category": "footage",
+      "summary": "n images each fly in from offscreen along an L-shaped path — sliding horizontally to their column first, then dropping vertically into their row slot; launch times deliberately ignore left-to-right order, and the images assemble nearly edge-to-edge into one horizontal strip — assembled is the final state",
+      "use": "Moments that lay out 3~6 parallel pieces of evidence at once — \"these cases / these four platforms / these comparison shots\"; the semantics of \"they are one set\" rather than \"one at a time\"; grouped images, grid-style assets, multi-platform rows",
+      "duration": "各张错峰起飞 0/0.13/0.27/0.43s，单张行程 1.0s ⇒ 全部到位约 1.43s → 收尾定格 1.4s；全程 2.83s",
+      "energy": "中",
+      "source": "references/cards/gooey-morph.md",
+      "styles": [
+        {
+          "key": "gooey-morph"
+        }
+      ]
+    },
+    {
+      "name": "grid-to-hero",
+      "category": "footage",
+      "summary": "A 2×2 grid lands with a 120ms stagger (parallel first); when the narration reaches one tile it grows in 0.8s into a 620×444 hero while the other three shrink on the same curve into a right-hand column of 220×132 thumbnails (they don't disappear); after 2s everything returns to the grid, then exits together",
+      "use": "\"Out of four we picked this one\" — cover candidates / the harshest of four comments / the final of four versions; any \"parallel first, then focus\" choice where the options must stay comparable",
+      "duration": "7.33s（0.3 起错峰落位 → 2.41 重排 0.8 → 停 2.0 → 5.21 回网格 0.8 → 停 0.8 → 6.81 退场 0.4）；成片网格停留与主图停留随口播伸缩",
+      "energy": "中",
+      "source": "references/cards/grid-to-hero.md",
+      "styles": [
+        {
+          "key": "grid-to-hero"
+        }
+      ]
+    },
+    {
+      "name": "hand-drawn-ellipse",
+      "category": "emphasis",
+      "summary": "A crooked ellipse drawn counterclockwise in one stroke circles the key phrase — 0.5s to draw 1.08 turns so the tail overshoots the start by 8% and crosses it; only after the circle completes does the phrase punch 1.06→1 once, then hold still for 1.8s",
+      "use": "When the narration says \"this is the point\" or \"remember this word\" — moments that **single out one phrase**; opinion, methodology, and sharp-commentary narration; the emphasis tier stronger than a double underline but more restrained than exploding type; not for circling whole sentences (the circle's semantics are \"just these few words\"; circling a full line reads as box selection)",
+      "duration": "起手静置 0.42s → 画圈 0.5s → 呼吸 0.06s → 短语 punch 0.22s → 收尾定格 1.8s；共约 3.0s",
+      "energy": "中",
+      "source": "references/cards/hand-drawn-ellipse.md",
+      "styles": [
+        {
+          "key": "hand-drawn-ellipse"
+        }
+      ]
+    },
+    {
+      "name": "highlighter-sweep",
+      "category": "emphasis",
+      "summary": "A semi-transparent yellow highlighter sweeps left to right in 0.4~0.8s across the key sentence of a quoted passage while the surrounding text dims on the same frame; when the sweep completes, the whole sentence lifts slightly — the reader's gaze is marched along",
+      "use": "When narration quotes a report/paper/news screenshot and reaches \"this is the sentence\"; the calm evidence-reading tone of documentary voiceover and knowledge-channel breakdowns",
+      "duration": "起手静置约 0.7s 等语音到位 → 扫过 0.6s（0.4~0.8s 随语速）+ 压暗 0.45s 同帧 → 扫完 0.3s 浮起定格",
+      "energy": "低",
+      "source": "references/cards/highlighter-sweep.md",
+      "styles": [
+        {
+          "key": "highlighter-sweep"
+        }
+      ]
+    },
+    {
+      "name": "host-card-glass-board",
+      "category": "host",
+      "summary": "The presenter lives in a 250×444 portrait card on the left third (radius 22, 2px translucent white border, studio backdrop); on the right two-thirds a 570×408 glass prop board swings in around its left edge from rotateY −18° to −10° with one sheen sweep; the board header lands (issue tag → title dissolving in letter by letter → spaced English line), then the props relay with the voice — three step tiles pop back.out one after another, connector lines grow left-to-right with an arrow, and a result pill lands last; at 6.1s board, presenter and decor close together",
+      "use": "Explaining a workflow / system / steps (\"script → voice → render\"); a toolchain (tiles become logos); multi-step tutorials (props swap on the board while the presenter stays); putting a vertical-phone presenter clip into a landscape video (the card is exactly 9:16). \"The presenter stays, the props change\" — one board can carry several props without cutting away",
+      "duration": "6.6s（0.2 板显影 0.7 → 0.3 人物滑入 0.5 → 0.6 sheen 0.9 → 0.9 期数 / 1.0 标题逐字 / 1.45 英文行 → 1.6 / 2.5 / 3.4 三步 tile → 2.05 / 2.95 连接线 → 4.1 结果胶囊 → 6.1 同收 0.5）；成片 tile 时刻对到口播讲到每一步的词锚，板可跨句常驻",
+      "energy": "中",
+      "source": "references/cards/host-card-glass-board.md",
+      "styles": [
+        {
+          "key": "host-card-glass-board"
+        }
+      ]
+    },
+    {
+      "name": "host-shrink-to-chip",
+      "category": "host",
+      "summary": "When a graphic takes the stage, the speaker shrinks from fullscreen into a circular avatar chip in the corner over 0.4s while continuing to talk, and the graphic enters from the opposite side with a 0.15s offset to take its place — the handoff is one-way; the lead steps aside but the person never disappears",
+      "use": "Every handoff where the narration switches from \"let me tell you\" to \"let me show you a chart/data/screenshot\"; long explainer, finance-breakdown, and tutorial narrations that need to bounce back and forth between person and graphic repeatedly",
+      "duration": "缩位 0.35~0.5s（power2.inOut）+ 图形错峰 0.15s 后入场 0.45s；角标期随口播任意长（demo 2s）；单程让台，回归交给应用侧下一节拍",
+      "energy": "中",
+      "source": "references/cards/host-shrink-to-chip.md",
+      "styles": [
+        {
+          "key": "host-shrink-to-chip"
+        }
+      ]
+    },
+    {
+      "name": "impact-open-title",
+      "category": "captions",
+      "summary": "The whole line slams out in one hit (scale 1.08→1 + opacity, 0.2s power4.out), the last word switches to the accent color 3 frames later with its own second punch; the four corner-L framing brackets start on the **same frame** as the line but take a slower 0.3s to tuck in 12px, the dot grid fades in last, offset, over 0.4s and only to 0.5 opacity, and the subtitle floats up to close — one slam per screen, everything else is backing",
+      "use": "The 3-second hook at the very start of a video (promise lines like \"get the point in three seconds\") and opening titles of major chapters; fast-paced, opinionated short narrations and knowledge-channel openers; use only 1~2 times per video",
+      "duration": "起手静置 0.4s → 整句砸出 0.2s（角框同帧起、0.3s 收完）→ 末词换色 punch 0.167s → 点阵淡入 0.4s → 副题淡入 0.28s → 收尾定格 1.6s；共约 3.14s",
+      "energy": "高",
+      "source": "references/cards/impact-open-title.md",
+      "styles": [
+        {
+          "key": "impact-open-title"
+        }
+      ]
+    },
+    {
+      "name": "info-card-assemble",
+      "category": "footage",
+      "summary": "An info card (a book / a tool / a person) assembles itself as if its fields were being extracted one by one — cover rises → title rises → three tag pills pop → price line rises → three bullet lines rise one after another with two of them swept by a marker block in 5 frames → three color swatches pop; adjacent fields are only 2 frames apart (recipe frames) while each field's travel is 0.5s, so the picture \"surges\" rather than \"ticks\", and the whole card pushes in 1→1.06 very slowly",
+      "use": "Narration introducing \"a book / a tool / a person / a course\" as an info card; demos of \"structured extraction / auto-fill / data growing itself\" in AI topics. Input is text plus one cover / avatar image; the presenter is not involved",
+      "duration": "6.8s（0 封面 → 0.33 标题 → 0.67~1.0 三标签 → 1.33 价格 → 2.5~2.83 三行要点 → 2.83 / 3.0 马克刷过 → 3.33~3.67 色卡 → 0~3.75 整卡前推 → 6.4 整体退场 0.4s）；成片按词锚把字段分成 3~4 组落（图+标题 / 标签+价格 / 要点 / 色卡）",
+      "energy": "中",
+      "source": "references/cards/info-card-assemble.md",
+      "styles": [
+        {
+          "key": "info-card-assemble"
+        }
+      ]
+    },
+    {
+      "name": "info-term-card",
+      "category": "data",
+      "summary": "The instant a technical term is spoken, a rounded info card (icon + term + two-line definition) slides in from off-screen on the host's opposite side in 0.35s with a 3% overshoot, floats on a ±6px sine wave while it stays, and slides back out the way it came once the definition is read",
+      "use": "When the narration first drops a technical term or jargon (QE, P/E ratio, Transformer); finance, popular-science, and knowledge-channel explainer tones — steady pacing, never scene-stealing",
+      "duration": "入场 0.35s + 过冲回稳 0.16s + 悬浮停留 3.2s（浮动周期 2.8s）+ 出场 0.25s，全程约 4s",
+      "energy": "中",
+      "source": "references/cards/info-term-card.md",
+      "styles": [
+        {
+          "key": "info-term-card"
+        }
+      ]
+    },
+    {
+      "name": "ink-underline",
+      "category": "emphasis",
+      "summary": "An ink ribbon — full pen pressure at the start, tapering thin at the release — grows beneath a keyword over 0.4~0.5s; the width variation isn't stroke thickness but the path's own two computed edges, the width at the moment the pen tip passes is its final width, and it holds still once drawn",
+      "use": "The moment the narration says \"the point is these three words\"; underlining 1~2 keywords within a sentence (especially contrastive arguments: underline the wrong claim first, then the right one); book-review / breakdown / teaching tones with an \"I'm annotating this for you\" register",
+      "duration": "起手静置 0.55s 等语音到位 → 单条描画 0.4~0.5s（随词长）→ 条间隔 0.75s（口播逐个点名的节拍）→ 收尾定格 1.0s",
+      "energy": "低",
+      "source": "references/cards/ink-underline.md",
+      "styles": [
+        {
+          "key": "ink-underline"
+        }
+      ]
+    },
+    {
+      "name": "keyword-pop-highlight",
+      "category": "captions",
+      "summary": "The instant the caption reaches the keyword, that word — riding a color-block backing — pops from 0 to 1.65× and settles back to a 1.15× freeze, with the whole frame giving a micro-shake in sync",
+      "use": "The information peak of each narration passage (numbers, conclusions, twist words); works with or without an on-camera host — the first default emphasis move for narration",
+      "duration": "弹出 0.18s → 停在 1.65 倍至震动结束（弹出起 0.24s）→ 回落 0.22s，总 0.46s；关键词比整句晚 0.4~0.6s 出现（demo 0.55s）",
+      "energy": "高",
+      "source": "references/cards/keyword-pop-highlight.md",
+      "styles": [
+        {
+          "key": "keyword-pop-highlight"
+        }
+      ]
+    },
+    {
+      "name": "lead-word-zoom-assemble",
+      "category": "captions",
+      "summary": "The lead word \"Efficiency\" owns the centre of the frame at 2.3× and keeps pushing in 6% during a 0.4s hold; then one power3.inOut curve does both \"shrink back to final size\" (0.4s) and \"slide the whole line left into place\" (0.8s, same start, same curve, twice the length), the following words are each pushed in from 28px right of their slot (0.4s power4.out, only 2 frames of fade), the conclusion word lands in the accent colour; once settled the line rises 28px while a sub-line surfaces in the same window, rests 3s and exits together",
+      "use": "A one-sentence claim whose subject must land first (\"Efficiency — is the only moat\"), product / person \"introducing\" cards, number-first lines (\"3× — the output, same hours\"), reversals that flash the negation first (\"Not → Not a lack of effort, the wrong direction\"); the text plane of quote / turning-point shots, lead word ≤4 characters",
+      "duration": "4.8s（0.1 首词现 → 0.5 缩回 + 左滑 → 0.7 / 0.83 / 0.96 后续词推入 → 1.4 上移 + 副行 → 4.4 同收 0.4s）；成片按口播念出首词的时刻起手，念到后续词时它们正好推入",
+      "energy": "高",
+      "source": "references/cards/lead-word-zoom-assemble.md",
+      "styles": [
+        {
+          "key": "lead-word-zoom-assemble"
+        }
+      ]
+    },
+    {
+      "name": "line-by-line-slide",
+      "category": "captions",
+      "summary": "Multi-line bullet points slide in one by one from the left (travel 0.47s / fade 0.90s, distance 78% of the type size, 0.13s line stagger), and after reading the whole stack exits rightward through the same side — enter from the left, exit to the right is not a reverse playback; the exit stagger is half the entrance's, and the horizontal travel starts 0.27s after the fade-out",
+      "use": "Putting 3~4 parallel bullet points/steps/list items on screen as one passage — \"three things\", \"two premises\", \"four steps\" narration segments; also for line-broken pull quotes (one short sentence per line); not for single lines (degenerates into a plain slide-in) or 5+ lines (the first line has long faded before the last enters — the \"stack\" is unreadable)",
+      "duration": "起手静置 0.3s → 逐行入场 0.90s / 错峰 0.133s（3 行在 1.47s 处全实）→ 停留 1.4s → 逐行出场 0.60s / 错峰 0.067s → 共约 3.6s",
+      "energy": "中",
+      "source": "references/cards/line-by-line-slide.md",
+      "styles": [
+        {
+          "key": "line-by-line-slide"
+        }
+      ]
+    },
+    {
+      "name": "line-carry-transition",
+      "category": "transitions",
+      "summary": "An accent underline is drawn under shot A's title, rests a beat, then keeps running right out of the frame; the camera follows the line 960px (2s power2.inOut — during the pan the line grows exactly as far as the camera moves, so the pen tip stays pinned at screen x≈640, never leaving the frame and never falling behind), then the line turns hard right angles up, right, down and left to enclose a 560×330 frame; on the frame the frame closes the pen tip disappears and shot B's content fades in inside it — no cut anywhere, one line stitches the two shots together",
+      "use": "The seam between chapter A and chapter B (A's title underline becomes B's frame); between two shots with a graphic kinship — progress bar → chart axis, a data line → the next shot's card border; the single \"signature transition\" slot of a film (Saul Bass / Catch Me If You Can title grammar). Acts on the two adjacent shots; B's content can be an image / screenshot",
+      "duration": "6.4s（0.1 A 标题入场 → 0.4 下划线 0.6s → 1.2 镜头横移 2.0s，线同速冲出并围框 → 3.2 框闭合笔头卸载 → 3.3 B 内容淡入 0.5s → 真静止 ≥36 帧 → 6.0 同收 0.4s）；成片 A 侧信息必须在 1.2 横移前讲完",
+      "energy": "中",
+      "source": "references/cards/line-carry-transition.md",
+      "styles": [
+        {
+          "key": "line-carry-transition"
+        }
+      ]
+    },
+    {
+      "name": "line-chart-story-draw",
+      "category": "data",
+      "summary": "The history segment is on screen from the start; when the narration reaches the hypothesis, new line segments stroke-grow rightward from the pivot over 0.4~0.8s, a ▲5% label + arced arrow pop the instant a segment completes, a dashed comparison line then forks a second future from the same pivot, and vertical color bands finally veil the relevant intervals one by one",
+      "use": "Narration doing \"if back then… then today…\" hypothetical reasoning, computing two futures from one starting point, or discussing an interval's correlation; the calm-deduction tone of finance breakdowns, policy retrospectives, and investment math",
+      "duration": "历史线静置 0.6s → 拐点亮起 + \"这里买入\"标注 0.25s + 停 0.35s → 每段生长 0.6s（段间停 0.35s）+ 段末标签 0.25s → 停 0.4s 后对比虚线 0.7s + ×2 标签 → 色带错峰 0.3s 逐个淡入；全程约 4.8s",
+      "energy": "中",
+      "source": "references/cards/line-chart-story-draw.md",
+      "styles": [
+        {
+          "key": "line-chart-story-draw"
+        }
+      ]
+    },
+    {
+      "name": "logo-enter",
+      "category": "footage",
+      "summary": "The brand roundel springs into place from 0.5× (the only overshooting beat); 0.233s later the wordmark pushes out from the roundel's side, the tagline follows one more beat behind, while a stroked ring closes around the roundel — a three-beat close, and the settled frame is the final frame",
+      "use": "Identity statements at the opening (\"I am…\") and brand close-outs at the end; the fixed opener/closer of a video series; the formal nameplate of a product or institution. Once each per video (once at the start, once at the end)",
+      "duration": "起手静置 0.35s → 圆牌弹入 0.60s → 字标推出 0.45s（错峰 0.233s / 0.466s）→ 描环合拢 0.70s → 收尾定格 1.30s；全程约 2.6s",
+      "energy": "中",
+      "source": "references/cards/logo-enter.md",
+      "styles": [
+        {
+          "key": "logo-enter"
+        }
+      ]
+    },
+    {
+      "name": "long-take-world",
+      "category": "transitions",
+      "summary": "All content is pinned to different spots on one big canvas, a single camera glides between them continuously as the story unfolds, and new content only takes shape as the lens approaches — no cuts; space itself is the narrative structure",
+      "use": "Topics with a spatial/process/map metaphor (pipelines, timelines, ecosystem landscapes); passages that want the premium feel of \"one continuous take\"",
+      "duration": "demo 三站共 6.7s（起点 hold 1.1s → 运镜 1.5s → 站 B hold 1.2s → 运镜 1.5s → 站 C hold 1.4s）；生产中一段 20s~全片，站间运镜 1~2.5s、到站讲述 5~15s",
+      "energy": "中",
+      "source": "references/cards/long-take-world.md",
+      "styles": [
+        {
+          "key": "long-take-world"
+        }
+      ]
+    },
+    {
+      "name": "lower-third-nameplate",
+      "category": "host",
+      "summary": "A color bar at the lower left expands horizontally over 0.3s, the name then reveals from the left behind a mask, the title line follows another 0.15s behind; after the hold, everything retracts in reverse order",
+      "use": "The 3~5 seconds when an on-camera person or interview guest first speaks; also for self-introductions, remote call-ins, and attributing someone else's viewpoint; news, review, and interview tones",
+      "duration": "入场三段接力重叠后共约 0.6s（色条 0.3s → 姓名在色条 70% 处起 0.25s → 头衔再延迟 0.15s）；hold 3~5s（demo 压到 2s）；出场反向收回 outDur 0.3s（文字段 ×0.7）、三段各错 0.08s 共约 0.45s",
+      "energy": "低",
+      "source": "references/cards/lower-third-nameplate.md",
+      "styles": [
+        {
+          "key": "lower-third-nameplate"
+        }
+      ]
+    },
+    {
+      "name": "magnifier-detail",
+      "category": "emphasis",
+      "summary": "A circular magnifier (1.8×, white stroke + large shadow) pops from the screenshot's target spot in 0.3s and lands in nearby empty space, the source dims in sync leaving a thin outline box on the target, and a connector line then draws back to the origin",
+      "use": "When a review/tutorial narration mentions a specific number, button, or clause inside a screenshot — \"look right here\"; a must-have for dense evidence screenshots, rational-explainer tone",
+      "duration": "截图先静置 0.45s → 弹出 0.3s（压暗同帧）→ 连接线 0.25s 接力；hold 期间镜内 1.4s 半周期轻扫视",
+      "energy": "中",
+      "source": "references/cards/magnifier-detail.md",
+      "styles": [
+        {
+          "key": "magnifier-detail"
+        }
+      ]
+    },
+    {
+      "name": "map-route-pin",
+      "category": "data",
+      "summary": "A dashed route grows across the map from city A to city B; on arrival a pin slams down from above with one squash-and-rebound, and the place-name label slides out from its side",
+      "use": "When the narration covers geographic movement, itineraries, or event chains (\"from Beijing to Shanghai, then to Shenzhen\"); documentary explainer, business analysis, and incident-retrospective tones",
+      "duration": "单段路线生长 0.8~1.5s + 落钉 0.25s + 回弹 0.28s + 标签 0.2s；两段三城全程约 4.8s",
+      "energy": "中",
+      "source": "references/cards/map-route-pin.md",
+      "styles": [
+        {
+          "key": "map-route-pin"
+        }
+      ]
+    },
+    {
+      "name": "media-pop-in",
+      "category": "footage",
+      "summary": "Screenshots/photos with white borders and shadows bounce from 80% to 100% with a rebound, randomly tilted 5~10°; multiple pieces \"slap\" on one after another at a 100~150ms stagger, stacking corner over corner",
+      "use": "The moments the narration throws down evidence (screenshots, chat logs, transfer slips, news reports); the \"one by one, look\" enumerating register; exposé, debunking, and roundup tones",
+      "duration": "起手 0.45s；单张 0.3s（0.25~0.35）；三张错峰 150ms（100~150），全组 0.6s 内拍完；落位后整组 ±0.8% 呼吸 idle（1.6s 半程）",
+      "energy": "中",
+      "source": "references/cards/media-pop-in.md",
+      "styles": [
+        {
+          "key": "media-pop-in"
+        }
+      ]
+    },
+    {
+      "name": "metric-with-sparkline",
+      "category": "data",
+      "summary": "A small label fades in first, the big number rolls 0→67 over 0.9s, the small sparkline below starts at the same instant and draws in 0.6s with four data points popping in one by one behind the line tip; only on the frame the number lands do the \"%\" and up arrow appear — the conclusion arrives half a beat after the process",
+      "use": "When the narration reads out a metric with a direction (\"efficiency improved 67%\", \"return rate dropped to 3%\"); the \"one number + how it got there\" two-layer information in finance/review/retrospective segments; not for reporting a single isolated number (use number-slab-pop for that)",
+      "duration": "静置 0.3s → 标签 0.16s → 0.5s 起计数 0.9s ‖ 折线 0.6s（同刻起跑）→ 1.4s 单位+箭头 0.2s → hold 1.8s；共约 3.4s",
+      "energy": "中",
+      "source": "references/cards/metric-with-sparkline.md",
+      "styles": [
+        {
+          "key": "metric-with-sparkline"
+        }
+      ]
+    },
+    {
+      "name": "motion-blur-slam-in",
+      "category": "footage",
+      "summary": "A card built to pair with the digital host — the asset card flies in at high speed with horizontal motion blur from off-screen beside the presenter, slams to a stop within 0.2s, the blur amount tracking velocity from heavy to clear and zeroing on the frame it stops, then overshoots 2~3px and settles back",
+      "use": "The \"throw it right in your face\" moments when the narration hits a punchline (data cards, product screenshots, comparison charts); sharp, aggressive high-energy segments; AI tool roundups, hot-take breakdowns, hard-hitting opinion pieces",
+      "duration": "起手 0.4s；单卡飞入 0.2s（0.15~0.25）+ 过冲回正 0.1s；两卡同方向连发间隔 0.4s（0.3~0.5），1.1s 全部落定",
+      "energy": "高",
+      "source": "references/cards/motion-blur-slam-in.md",
+      "styles": [
+        {
+          "key": "motion-blur-slam-in"
+        }
+      ]
+    },
+    {
+      "name": "news-card-desk",
+      "category": "footage",
+      "summary": "A news screenshot is wrapped in a white rounded card, slides onto the desk from below in 0.4s with a 1~2° tilt; 1s later a red underline sweeps across the headline's key phrase in 0.3s, a second card then stacks in from the right, and both cards run an ultra-slow 8s Ken Burns throughout",
+      "use": "Segments that interpret/comment on news or quote source reporting as evidence; the \"first, look at this story\" moments in finance, current-affairs, and roundup narration, with a calm professional tone",
+      "duration": "单卡上桌 0.4s；红线在 1.0s 处扫 0.3s；第二卡 1.9s 入场；Ken Burns 全程 8s 铺底",
+      "energy": "中",
+      "source": "references/cards/news-card-desk.md",
+      "styles": [
+        {
+          "key": "news-card-desk"
+        }
+      ]
+    },
+    {
+      "name": "number-counter",
+      "category": "data",
+      "summary": "A large number rolls from 0 to the target value over 1~1.5s, fast then slow, with a light scale pulse the instant it lands and a gain/loss arrow fading in afterward; the variant is a per-digit odometer where higher digits stop first",
+      "use": "The moments finance/science narration drops a key number (revenue, sales, growth rate); letting the number \"grow\" out rather than be pasted on; data-dense tonality",
+      "duration": "计数 1~1.5s + 落定弹一拍 0.27s + 单位淡入 0.25s；odometer 变体延后 0.5s 起、高位滚 1s、每低一位多滚 0.22s",
+      "energy": "中",
+      "source": "references/cards/number-counter.md",
+      "styles": [
+        {
+          "key": "number-counter"
+        }
+      ]
+    },
+    {
+      "name": "number-slab-pop",
+      "category": "data",
+      "summary": "A solid slab first drops into place from above in 0.24s (the number is not yet present), then once the slab settles a huge integer pops out in one shot scale 0.72→1 (back.out 1.7), the decimal and unit fade in separately 6 frames later, and the caption line finally fades in rising 6px",
+      "use": "When the narration drops a conclusion number (\"23.6% — that's last year's growth\", \"just 3 steps\"); hook numbers, cover numbers, and single-point conclusions within a chapter that must stand up in one sentence; not for numbers that need to show \"how they were computed\" (use number-counter / metric-with-sparkline for that)",
+      "duration": "静置 0.3s → 块落 0.24s → 数字弹 0.28s（小数 +0.2s 延后）→ 说明行 0.24s → hold 1.8s；共约 3.0s",
+      "energy": "中",
+      "source": "references/cards/number-slab-pop.md",
+      "styles": [
+        {
+          "key": "number-slab-pop"
+        }
+      ]
+    },
+    {
+      "name": "numbered-step-stack",
+      "category": "data",
+      "summary": "Four numbered-tile bars stack in one by one from the right with a strictly uniform 0.11s stagger; on the same frame each bar lands, its number tile punches once (1.12→1, 4 frames) as a \"landing confirmation\", and once all four are in place the whole group lifts a subtle 4px to close them into one thing",
+      "use": "The \"here's the method\" segments of narration — \"remember these four\", \"it's just three steps\", checklist-style actionable content; moments the audience should screenshot and save; bullet-point roundups in sales/tutorial narration. Not for flows with sequential dependencies (use step-timeline-vertical for that)",
+      "duration": "起手静置 0.4s → 四枚错峰堆入 0.71s → 整组收束 0.28s → 收尾 hold 1.8s；共约 3.2s",
+      "energy": "中",
+      "source": "references/cards/numbered-step-stack.md",
+      "styles": [
+        {
+          "key": "numbered-step-stack"
+        }
+      ]
+    },
+    {
+      "name": "orbit-drift",
+      "category": "camera",
+      "summary": "A small-amplitude orbit around a static page in 3D space — rotateY and rotateX ride two sine waves phase-offset by 90°, composing a closed elliptical trajectory (amplitudes ±6°/±3.4°), layered with a front-back breathing and a counter-tracking shadow; no beginning, no end — the whole thing is hold",
+      "use": "Segments where a static page must stay on screen for a long time (extended narration, point-by-point analysis, talk-while-viewing), needing a sustained undercurrent that \"never repeats too obviously\"; also for keeping the page stable as a background prop with captions/charts/data layered in front",
+      "duration": "环绕一圈 = 实拍 9~14s（demo 压缩到 5.6s 一圈）；本卡没有入场也没有出场，随讲述长度无限续",
+      "energy": "低",
+      "source": "references/cards/orbit-drift.md",
+      "styles": [
+        {
+          "key": "orbit-drift"
+        }
+      ]
+    },
+    {
+      "name": "outline-box-title",
+      "category": "captions",
+      "summary": "A rounded outline box draws itself **around in one stroke** along its path (0.42s near-constant speed, closing precisely with no overshoot); once the box closes, a solid chip expands from the left via scaleX over 0.2s with its white text fading in on a lag, and finally three chevrons light up in sequence",
+      "use": "The \"my core point is…\" moments in narration — **framing a conclusion**: stating a thesis, defining a term, marking a phrase as terminology; rational, orderly, clause-like tonality (industry analysis, product explainers, tutorials); not for emotional peaks or hand-drawn-styled pieces",
+      "duration": "起手静置 0.4s → 框画一圈 0.42s → chip 展开 0.2s（内字滞后 0.1s）→ chevron ×3 错峰 0.08s → 收尾 hold 1.6s；共约 3.0s",
+      "energy": "中",
+      "source": "references/cards/outline-box-title.md",
+      "styles": [
+        {
+          "key": "outline-box-title"
+        }
+      ]
+    },
+    {
+      "name": "overexpose-flip-transition",
+      "category": "transitions",
+      "summary": "The outgoing camera pushes toward the evidence object until 1.5x fills the frame; on the same frame an accent layer (dark background = white radial overexposure / white background = full-frame darkening) spikes and falls anchored on the cut point, and the incoming shot is pulled out of that bright core",
+      "use": "Chapter page-turns, the semantic break of \"this section is done, on to the next\"; also for jumping away after pushing into a key screenshot/chart. Solemn in tone, 2~4 uses per piece",
+      "duration": "出场推 0.55s → 交叠 0.40s（≈12 帧 @30fps）→ 入场沉降 0.55s；重音包络切前 0.26s 升、切后 0.42s 落",
+      "energy": "高",
+      "source": "references/cards/overexpose-flip-transition.md",
+      "styles": [
+        {
+          "key": "overexpose-flip-transition"
+        }
+      ]
+    },
+    {
+      "name": "parallel-items-with-host",
+      "category": "host",
+      "summary": "When the narration lists \"A, B, C\" while the presenter stays in frame, the three items pop in one by one with the voice (0.6s apart), each with a large label pressed onto its image — seven layouts switchable on one card: head-row cards / three color-recovering bands / blurred-self column / top card stack / vertical thirds / diagonal thirds / background swap with big words",
+      "use": "Any parallel sentence — \"three things / three places / three steps / three kinds\" — with the presenter on camera (matted or raw); the single most frequent shot in knowledge, lifestyle, travel and productivity narration",
+      "duration": "一式 3.1s（起手 0.4 → 三项 0.4 / 1.0 / 1.6s 逐个入场、单项 0.45 → 第三项 2.05s 落定 → 2.70s 起三项退场 0.35，实际 hold ≈0.65s）；demo 七式巡演 21.7s；成片一镜只用一式，拉长 `per` 即拉长 hold",
+      "energy": "中",
+      "source": "references/cards/parallel-items-with-host.md",
+      "styles": [
+        {
+          "key": "parallel-items-with-host"
+        }
+      ]
+    },
+    {
+      "name": "particle-weld-transition",
+      "category": "transitions",
+      "summary": "The outgoing shot's subject lifts slightly, defocuses, and shatters into a batch of particles drifting upward; the incoming shot replays the same-direction particles with **the same seed** — they keep rising from below, converge at the new subject's position, and the subject takes form in the final stretch of the gathering",
+      "use": "Shot boundaries with the semantics of \"the same thing changed form\": data becoming a chart, a concept becoming an instance, material becoming a conclusion; also for poetic seams between acts. 1~2 uses per piece",
+      "duration": "出场碎解 0.60s → 交叠 0.50s（≈15 帧 @30fps）→ 入场聚拢 0.70s；单次转场约 1.18s",
+      "energy": "中",
+      "source": "references/cards/particle-weld-transition.md",
+      "styles": [
+        {
+          "key": "particle-weld-transition"
+        }
+      ]
+    },
+    {
+      "name": "pencil-sketch-draw",
+      "category": "footage",
+      "summary": "A hand holding a pencil draws the card/graphic live along real strokes — the line appears exactly where the pencil tip travels; when finished the pencil lifts away and the line stays clean and still",
+      "use": "\"Drawing it for you on the spot\" when explaining concepts/flows; warm, handcrafted, low-tech tonality; graphics appear stroke by stroke paced to TTS narration",
+      "duration": "demo 三笔 1.1 / 1.3 / 0.45s（首笔 0.3s 起，每笔画完铅笔 0.25s 抬走、下一笔接在抬笔之后）→ 末尾标签 0.35s 跟进；共约 4.05s。多笔按语音节拍串接",
+      "energy": "中",
+      "source": "references/cards/pencil-sketch-draw.md",
+      "styles": [
+        {
+          "key": "pencil-sketch-draw"
+        }
+      ]
+    },
+    {
+      "name": "per-character-rise",
+      "category": "captions",
+      "summary": "Each character rises into place from below its own position (44% of the font size); displacement runs 0.33s and fade-in 0.70s on two different easings, with a per-character stagger of just 1 frame (0.033s) — the whole line reads as \"one surge pushing up\" rather than characters hopping in one by one, with zero blur and zero scale throughout",
+      "use": "A one-line judgment/claim/slogan planted on screen — thesis sentences opening a segment, conclusions, taglines; moments with steady pacing and short sentences (6~10 characters); when you want direction and \"pushed-up\" force without the cheapness of bouncing; not for continuous follow-along captions (every line rising would give the whole piece a bottom-up jitter)",
+      "duration": "起手静置 0.3s → 位移 0.33s（升起）→ 淡入 0.70s（位移先停、淡入后停）→ 逐字错峰 0.033s（8 字整句在 1.23s 处全实）→ 收尾定格 1.2s；共约 2.43s",
+      "energy": "中",
+      "source": "references/cards/per-character-rise.md",
+      "styles": [
+        {
+          "key": "per-character-rise"
+        }
+      ]
+    },
+    {
+      "name": "pip-zoom-box",
+      "category": "camera",
+      "summary": "A thin-stroke viewfinder frame first appears over the subject's face and holds a beat, then travels and enlarges over 0.5s — carrying the framed picture with it — to settle in an empty spot on the right; on landing it swaps to a white-bordered card + the sole drop shadow, and an arrow then sweeps from the person to it",
+      "use": "When the narration says \"let's pull this part out and look at it\" — needing to display a local detail long-term while keeping the wide shot; explaining hand movements/expressions/product details/screenshot regions; when the wide shot continues afterward (the detail stays parked at the side, not withdrawn)",
+      "duration": "起手静置 0.4s → 取景框浮现 0.2s → 瞄准停 0.15s → 平移放大 0.5s（白边卡在末段交接）→ 箭头 0.18s → 定居 hold 1.8s；共约 3.3s",
+      "energy": "中",
+      "source": "references/cards/pip-zoom-box.md",
+      "styles": [
+        {
+          "key": "pip-zoom-box"
+        }
+      ]
+    },
+    {
+      "name": "pullback-cool-transition",
+      "category": "transitions",
+      "summary": "The outgoing shot's camera settles — no push, no pull — letting the content itself dim and defocus to hand over the frame; the incoming shot starts at scale 0.90 — the only scale<1 pull-back in the whole piece — slowly pulling to 0.99 over 0.90s to settle; the slowest tempo of all six transition forms",
+      "use": "The close of an emotional passage — settling down after an intense argument, a breath before the conclusion, the \"let's step back\" moment between sections; also used at act boundaries where the color temperature shifts cooler or warmer",
+      "duration": "出场沉暗 0.50s → 交叠 0.55s（≈16 帧 @30fps，全六式最长）→ 入场后拉 0.90s；单次转场约 1.35s",
+      "energy": "低",
+      "source": "references/cards/pullback-cool-transition.md",
+      "styles": [
+        {
+          "key": "pullback-cool-transition"
+        }
+      ]
+    },
+    {
+      "name": "push-through-transition",
+      "category": "transitions",
+      "summary": "The outgoing shot's camera accelerates its push to 1.35x while blur rises; after the cut point the incoming shot settles down in the opposite direction from a blurred 1.16 high position — both sides ride the same \"push\" axis, and the audience is pushed through the shot boundary",
+      "use": "Shot boundaries advancing from concept to evidence, or from wide view to detail; the most neutral of the six forms — it can be reused repeatedly in the same piece without wearing thin",
+      "duration": "出场加速推 0.55s → 交叠 0.45s（≈14 帧 @30fps）→ 入场沉降 0.60s；单次转场约 1.05s",
+      "energy": "中",
+      "source": "references/cards/push-through-transition.md",
+      "styles": [
+        {
+          "key": "push-through-transition"
+        }
+      ]
+    },
+    {
+      "name": "quote-bracket-pull",
+      "category": "captions",
+      "summary": "Two oversized quotation marks — three times the body text — push in **on the same frame** from opposite off-screen corners, bracketing a blank area into a \"quotation zone\"; only when the marks are halfway through do the three quote lines begin fading in and rising with a 0.09s stagger, and the key phrase on the last line is finally swept by a highlighter over 0.26s",
+      "use": "Moments when a quote needs to \"be quoted\" — citing someone else's words, reading back viewer comments, elevating one of your own sentences into a quotation; quotes that must not cover the host (this card lays down no panel — the host stays in frame throughout); restrained knowledge-channel / interview-style talking-head content. Not for bombastic hot-take quotes that need a \"yielding ritual\" (use quote-card for those)",
+      "duration": "起手静置 0.35s → 双引号同帧推入 0.32s → 三行错峰淡入 0.48s → 荧光笔扫 0.26s → 收尾 hold 2.2s；共约 3.6s",
+      "energy": "中",
+      "source": "references/cards/quote-bracket-pull.md",
+      "styles": [
+        {
+          "key": "quote-bracket-pull"
+        }
+      ]
+    },
+    {
+      "name": "quote-card",
+      "category": "captions",
+      "summary": "When the quote lands, a panel covers the host in 0.25s, 3–5 lines of big type pop in top-to-bottom with a staggered cadence, keywords recolored and enlarged; after a 2–4s hold the whole card slides down and exits",
+      "use": "The opinion peaks of a talking-head piece (quotes, conclusions, hot takes); the signature closing move for business/emotional vertical talking-head videos; the Luo Xiang-style pure black-and-white variant suits serious tones",
+      "duration": "底板 0.25s（0.15s 起）+ 四行逐行入场 0.35→1.20s（行错峰 0.15s、单行 0.4s）+ hold ≈2.2s（退场起点 `outAt` 写死 3.40s；真实口播 2~4s）+ 出场 0.3s；共约 3.7s",
+      "energy": "中",
+      "source": "references/cards/quote-card.md",
+      "styles": [
+        {
+          "key": "quote-card"
+        }
+      ]
+    },
+    {
+      "name": "quote-hold-arrow",
+      "category": "emphasis",
+      "summary": "Three quote lines first fade in staggered, all in plain styling; the last line sits plainly in place for 0.34s, and only then **upgrades** — a yellow highlight box spreads from the last line's text center via scaleX over 0.24s, the text punches once after the box lands, then everything holds",
+      "use": "The \"this is where it gets important\" moment in a talking-head — two setup lines landing on a conclusion, a pivot line, the sentence before a call to action; situations where the audience must remember **which line of the passage** (not which word). Not for hook lines that must hit the instant they appear (there's no setup to upgrade from)",
+      "duration": "起手静置 0.4s → 三行错峰淡入 0.52s → 末行平淡停 0.34s → 高亮框铺开 0.24s + punch 0.17s → 收尾 hold 2.2s；共约 3.9s",
+      "energy": "中",
+      "source": "references/cards/quote-hold-arrow.md",
+      "styles": [
+        {
+          "key": "quote-hold-arrow"
+        }
+      ]
+    },
+    {
+      "name": "rack-focus-pair",
+      "category": "footage",
+      "summary": "Two white-bordered cards stacked front and back, always one sharp and one soft — when the narration turns to the other card the focus racks over in 0.7s power2.inOut (front blur 0→8 / brightness 1→.6 / scale 1.02→.97, back the reverse), racks back at 4.6s, and both exit together at 6.4s — like a lens focusing between two assets",
+      "use": "\"A and B\" mentioned back and forth (paper vs e-book, two products); two people / two viewpoints discussed alternately without cutting, only refocusing; old-vs-new; quote + rebuttal. Images or B-roll both work; the presenter is not involved",
+      "duration": "6.8s（0.2 两张入场 → 2.0 焦点前→后 0.7s → 4.6 后→前 0.7s → 6.4 两张同收 0.4s）；成片按口播提到 A / B 的时刻摆转移点，两次转移之间 ≥1.8s",
+      "energy": "低",
+      "source": "references/cards/rack-focus-pair.md",
+      "styles": [
+        {
+          "key": "rack-focus-pair"
+        }
+      ]
+    },
+    {
+      "name": "reticle-lock-on",
+      "category": "emphasis",
+      "summary": "Four L-shaped corners fly in from four off-screen directions (±700, ±500) in 10 frames toward a target on a screenshot; on arrival the frame is still 2.2× the target bbox, then shrinks past to 0.94 in 6 frames and back.out-snaps to 1 — the \"click\" of locking on comes from the overshoot; on that lock frame the target flashes white .55→.28 and stays lit, the label springs out on the right in the same frame, then everything freezes",
+      "use": "Narration's \"this button / this number / this line\" emphasis; locking a key spec in a review; target call-outs on a sound-effect hit; replaces arrow-and-circle without freezing the picture. Input is a screenshot (or a video frame); the presenter is not involved",
+      "duration": "6.0s（1.3 四角起跳 → 1.63 到位 2.2× → 1.83 咬合：回弹 + 目标微亮 + 标签弹出 → 钉死 → 5.6 整体退场 0.4s）；成片把咬合帧对到口播说出目标的那个字",
+      "energy": "高",
+      "source": "references/cards/reticle-lock-on.md",
+      "styles": [
+        {
+          "key": "reticle-lock-on"
+        }
+      ]
+    },
+    {
+      "name": "scanline-annotate",
+      "category": "emphasis",
+      "summary": "An accent-colored scan line sweeps down a screenshot at constant speed (zero easing); the instant it passes each target's bottom edge a viewfinder bracket snaps from 1.75× to 1 (back.out) with a 7% focus-confirm flash, the label fades in on the right 5 frames later and stays; the status line counts 0/4 → 4/4 → \"analysis complete\" — one sweep calls out N spots, all paced by the line",
+      "use": "A screenshot with 3–6 spots to review one by one (landing-page problems, feature points, contract clauses, report highlights); the \"AI is reading this document\" process shot. Input is an image (or a video frame); the presenter is not involved",
+      "duration": "5.6s（0.5 扫描起 → 1.2 / 2.1 / 2.4 / 2.7 四处依次点名 → 2.9 扫描完 → 3.1 \"分析完成\" → 5.2 整体退场 0.4s）；成片扫描时长按口播念完 N 处的时间反推，标注常驻到讲完",
+      "energy": "中",
+      "source": "references/cards/scanline-annotate.md",
+      "styles": [
+        {
+          "key": "scanline-annotate"
+        }
+      ]
+    },
+    {
+      "name": "scribble-annotation",
+      "category": "emphasis",
+      "summary": "Marker-textured circles / underlines / arrows drawn live in authentic stroke order, then held cleanly at rest once drawn",
+      "use": "When the narration calls out a specific spot in footage or a screenshot (\"look at this price,\" \"this fine print right here,\" \"click here\"); reviews, hot takes, exposé-style commentary — any tone with an \"author present\" feel",
+      "duration": "单笔 0.3~0.6s（圈 0.55s、下划线 0.4s、箭头杆 0.35s+头 0.15s），笔与笔间隔 0.55s 对齐逐条点名",
+      "energy": "中",
+      "source": "references/cards/scribble-annotation.md",
+      "styles": [
+        {
+          "key": "scribble-annotation"
+        }
+      ]
+    },
+    {
+      "name": "shape-wipe-transition",
+      "category": "transitions",
+      "summary": "Two or three color blocks in the same color family sweep across the full screen from the same direction, staggered 50–80ms; by the time the last layer sweeps off, the frame has already switched to the next scene",
+      "use": "Chapter changes, topic changes, \"concept done, now the data\" rhythm breaks in a talking-head; variety-show / fast-paced tones — common in both full episodes and vertical clips",
+      "duration": "单层 0.45s、层间错峰 60~80ms，整段扫屏约 0.6s；内容在第二层过屏中线那一帧切换",
+      "energy": "高",
+      "source": "references/cards/shape-wipe-transition.md",
+      "styles": [
+        {
+          "key": "shape-wipe-transition"
+        }
+      ]
+    },
+    {
+      "name": "slab-punch-title",
+      "category": "captions",
+      "summary": "In a two-line title, the key word of the second line sits on a slanted color slab — the first line pops in hard over 0.18s, the slab stretches open from center via scaleX over 0.22s, and **on the frame the slab locks in** the white text hard-cuts into view and punches down from 1.12x to settle (5 frames)",
+      "use": "\"First half sets up, second half is the point\" contrast phrasing within one spoken line (\"find / the key point,\" \"the problem isn't A / it's B\"); opinionated commentary channels, how-to channels, product-pitch talking-heads; also works as a section subheading in short talking-head pieces",
+      "duration": "起手静置 0.4s → 第一行硬现 0.18s → 呼吸 0.07s → 色块中心撑开 0.22s → 白字 punch 0.167s → 收尾定格 1.6s；共约 2.64s",
+      "energy": "高",
+      "source": "references/cards/slab-punch-title.md",
+      "styles": [
+        {
+          "key": "slab-punch-title"
+        }
+      ]
+    },
+    {
+      "name": "slow-pull-reveal",
+      "category": "camera",
+      "summary": "The camera opens biting into one detail of the page (scale 1.25 + an offset pinning it to the frame center), then pulls out at constant speed over 8–15s back to the asset's original full-frame state; the audience receives the scale information at the instant of \"oh, this is one whole dashboard\"",
+      "use": "When the static asset being shown is itself \"large in volume\" — data dashboards, long lists, dense tables, panoramas; the two safest moments are the opening tease (show one number first, then reveal which table it lives in) and the section close (pulling back from detail to the whole for a summary)",
+      "duration": "实拍 8~15s（与本段口播等长）；demo 压缩演示：主拉 4.4s → hold 1.5s 拉完余量，全程 5.9s",
+      "energy": "低",
+      "source": "references/cards/slow-pull-reveal.md",
+      "styles": [
+        {
+          "key": "slow-pull-reveal"
+        }
+      ]
+    },
+    {
+      "name": "slow-push-in",
+      "category": "camera",
+      "summary": "A static page (screenshot/document/image) pushes in slowly at constant speed or an extremely gentle deceleration, scale 1→1.08–1.15, with the transform-origin bitten onto the point of interest and the frame drifting slightly to place it at a compositional position; over 8–15s no single frame reads as moving, yet it never stops",
+      "use": "The default underlying camera move whenever a talking-head shows a web screenshot / document / image / UI — a static asset should carry this curve the moment it appears on screen; explainers, reviews, finance breakdowns and other calm evidence-presenting tones; also the means of \"gathering the viewer's gaze onto this one spot as the narration reaches it\"",
+      "duration": "实拍 8~15s（与本段口播等长，一句话一条曲线）；demo 压缩演示：主推 4.2s → hold 1.6s 续推，全程 5.8s",
+      "energy": "低",
+      "source": "references/cards/slow-push-in.md",
+      "styles": [
+        {
+          "key": "slow-push-in"
+        }
+      ]
+    },
+    {
+      "name": "soft-blur-in",
+      "category": "captions",
+      "summary": "A sentence appears as if being focused by a lens — the whole line starts from blur (1/6 of the font size), de-blurring and fading in over the full 0.9s, while a settle displacement of 22% of the font size occupies only the first 0.3s; the per-character stagger is just 1 frame (0.033s), leaving a barely readable left-to-right sweep",
+      "use": "Subtitle entrances that need to be \"light\" — calm narration lines, conclusion lines, small headings within a chapter; soft-toned talking-heads (knowledge channels, interviews, brand films); the first line on screen after a footage cut; not for accented words that need punching, nor for continuous read-along subtitles that track speech pace",
+      "duration": "起手静置 0.3s → 解糊淡入 0.9s（位移只占前 0.3s）→ 逐字错峰 0.033s（9 字整句在 1.47s 处全清晰）→ 收尾定格 1.2s；共约 2.67s",
+      "energy": "低",
+      "source": "references/cards/soft-blur-in.md",
+      "styles": [
+        {
+          "key": "soft-blur-in"
+        }
+      ]
+    },
+    {
+      "name": "source-converge",
+      "category": "data",
+      "summary": "Four thin Bézier curves are drawn on left to right, staggered 0.15s; four source pills slide along their own real curves for 1.5s toward the merge point on the right, shrinking in three stages (1→.34 slowly over the first 75%, then dropping to nothing over the last 25% — \"sucked in\") while accent-coloured data packets travel the lines for two full cycles; at the moment of absorption the \"one table\" pill pulses +12%, the curves erase from their start, and the result pill + caption glide 0.6s to the centre of the frame and rest",
+      "use": "Workflow explanations of \"N sources merged into one place\"; \"these things all point to the same conclusion\"; many channels → one entry point (support / inbox / data platform); played backwards it is \"one splits into many\". Input is text only (source names / hub / caption), the card ships its own vectors; the presenter is not involved",
+      "duration": "6.2s（0.3 来源胶囊淡入 → 0.5 逐路接通 → 0.8 汇聚胶囊入场 → 1.5–3.0 沿线汇入 → 2.85 吞并脉冲 → 3.25 擦线 → 3.5 说明行 → 3.8 结果居中 0.6s → 静置 → 5.8 同收 0.4s）；成片把汇入起点对到口播讲\"汇到一起\"的时刻",
+      "energy": "中",
+      "source": "references/cards/source-converge.md",
+      "styles": [
+        {
+          "key": "source-converge"
+        }
+      ]
+    },
+    {
+      "name": "speed-slab-title",
+      "category": "captions",
+      "summary": "After the main title pops in hard, the subtitle's slanted slab crashes in from **off-screen left** (start −580px, fully invisible on the first frame) and lands (0.28s power4.out); on the landing frame three speed lines of unequal length (42/30/22px, staggered 2 frames) snap open from the slab's left edge and fade out within 0.2s — the text inside the slab lags with a 40px reverse offset and gets clipped, reading as \"the text chasing the slab half a beat behind\"",
+      "use": "Titles that need the semantics of \"fast\" — efficiency / speed-up / first-mover / right-now opinion lines; the opening or section accent of fast-paced short talking-heads (under 60s); not for calm conclusion lines or quotes that need dwell time for reading",
+      "duration": "起手静置 0.4s → 主标题硬现 0.18s → 呼吸 0.08s → 块冲入 0.28s（字追赶 0.34s）→ 速度线张开+淡出 0.42s → 收尾定格 1.5s；共约 2.86s",
+      "energy": "高",
+      "source": "references/cards/speed-slab-title.md",
+      "styles": [
+        {
+          "key": "speed-slab-title"
+        }
+      ]
+    },
+    {
+      "name": "split-60-40-story",
+      "category": "footage",
+      "summary": "The left 60% (576px) holds one asset slowly pushing 1→1.06 as the lead (for the length of the shot), a 3px white seam, and the right 40% a 30px two-line title plus three pastel chips (24px bold) popping in with the voice at 1.0 / 1.6 / 2.2s (back.out); at 6.8s asset, seam and text all close on the same frame",
+      "use": "\"Watch it work while you note the points\" — screen recording / live footage + three points; presenter + points (the presenter in the left pane); product demo + three selling points; tutorial steps with narration. ≤4 points",
+      "duration": "6.8s（0.3 标题 → 1.0 / 1.6 / 2.2 三枚 chip → 6.28~6.40 文字组尾对齐退场、6.4 素材 + 中缝退 → 6.8 收齐）；成片 = 口播句长，缓推 duration 随镜头伸缩",
+      "energy": "中",
+      "source": "references/cards/split-60-40-story.md",
+      "styles": [
+        {
+          "key": "split-60-40-story"
+        }
+      ]
+    },
+    {
+      "name": "split-compare-slider",
+      "category": "footage",
+      "summary": "Two identically framed images are stacked; the top one is cropped with clip-path and a 3px white divider (with a round knob) is driven by the same progress value as the crop — the \"before\" fills the frame for 0.6s → slides to the centre in 1.4s → holds 1.5s → nudges to 42% and back → slides to 8% to almost fully reveal the \"after\" → returns to centre, holds 1s → exits with both images; both images share one 1→1.04 ultra-slow push",
+      "use": "Any \"before / after\", \"old / new\", \"A / B\" moment with two identically framed images (or two same-camera video clips); retouching and colour grading, renovations, UI redesigns, parameter A/B; calm, evidentiary tone",
+      "duration": "9.5s（起手 0.6 → 揭示 1.4 → 停 1.5 → nudge 0.45×2 → 近端 1.0 → 停 1.5 → 回中 1.0 → 停 1.0 → 退场 0.4）；成片两处停留按口播伸缩",
+      "energy": "中",
+      "source": "references/cards/split-compare-slider.md",
+      "styles": [
+        {
+          "key": "split-compare-slider"
+        }
+      ]
+    },
+    {
+      "name": "split-text-stagger",
+      "category": "captions",
+      "summary": "Each of the 9 characters of the title \"Make complicated things simple\" rises inside its own clipping box (height = line height 78) from 115% below with a back.out(1.2) ≈10% overshoot, staggered 2 frames (0.067s) apart at 0.5s per character; at the same time a 3px baseline grows left-to-right (scaleX) to the full line width, its duration equal to the characters' total stagger so it completes on the very frame the last character lands — the characters seem to grow out of a line; the subtitle fades in at 1.4s and everything exits together at 4.4s",
+      "use": "Brisk entrance for chapter titles / key lines, film or channel name cards, key sentences stepping up one at a time (one rise each), pairing with underline cards (the baseline becomes the underline); the \"clipped + baseline\" variant of per-character-rise — pick this for typographic structure (characters cut by a line as they grow), pick per-character-rise for pure \"one breath pushing up\" momentum",
+      "duration": "4.8s（0.3 起逐字裂升，末字 0.84–1.34 落定，基线同步 0.3–1.34 长满 → 1.4 副标 → 4.4 同收 0.4s）；成片把第一个字的起升对到口播念标题首字的字锚",
+      "energy": "中",
+      "source": "references/cards/split-text-stagger.md",
+      "styles": [
+        {
+          "key": "split-text-stagger"
+        }
+      ]
+    },
+    {
+      "name": "stack-fan-out",
+      "category": "footage",
+      "summary": "Five 220×150 cards sit in one stack (slightly offset) → fan open in 0.7s to −24°…+24° around an arc centre R=520 below the stack → hold 0.8s → flatten in 0.6s into one row of five equal cards (150 wide, 16 gaps, row centred, rotation zeroed) → exit together — \"this pile\" becomes \"these five\"",
+      "use": "\"I collected these few / I shot five candidates this year / here's what this episode covers\" — any summary-then-expand list (≤6 cards); images only (screenshots / photos / comment cards), no presenter in this shot",
+      "duration": "6.4s（0.2 卡堆现身 → 1.0 扇开 0.7 → 停 0.8 → 2.5 铺平 0.6 → 停 2.7 → 5.8 退场 0.4）；铺平后的停留随口播伸缩",
+      "energy": "中",
+      "source": "references/cards/stack-fan-out.md",
+      "styles": [
+        {
+          "key": "stack-fan-out"
+        }
+      ]
+    },
+    {
+      "name": "stage-keyframe-tour",
+      "category": "camera",
+      "summary": "A landing page taller than the frame lies on a 3D perspective stage (perspective 900 + rotateX 14° + rotateY −20° + scale 0.86 + contact shadow); the camera travels a multi-keyframe path, docking at 3 points of interest in turn (each held 0.8–1s) before pulling away to exit; every segment sets the target point of interest as the transform-origin and translates it to frame center, so zoom and roll pivot around \"the part currently being discussed\" rather than the long page's geometric center",
+      "use": "Presenting something taller than the frame — a long landing page, long screenshot, long chat log, long report — in a passage where \"the camera stops wherever the narration is\"; product walkthroughs (Hero → data → pricing), \"we changed these three things,\" walking a long image as a timeline",
+      "duration": "实拍：落点 hold 0.6~1s → 每个兴趣点 1~1.3s 转场 + 0.8~1.2s hold → 离场拉开 1.2~1.6s；3 个兴趣点合计 8~11s。demo：0.8s 入场沉降 + 落点 hold 0.9s + 三段巡游 + 离场 1.4s，全程 8.75s",
+      "energy": "中",
+      "source": "references/cards/stage-keyframe-tour.md",
+      "styles": [
+        {
+          "key": "stage-keyframe-tour"
+        }
+      ]
+    },
+    {
+      "name": "step-timeline-vertical",
+      "category": "data",
+      "summary": "A vertical line draws down over 0.6s; whichever node position the line reaches, that circular node pops out, and 2 frames later the two lines of text on the right slide left and fade in (three nodes at 0.18s intervals, computed by inverting the line's easing function) — after all three groups settle, the first node upgrades into an accent-colored hollow ring scaled up 1.25x, marking \"you are at this step right now\"",
+      "use": "Explaining processes with sequential dependencies — \"three steps\", \"here's how I did it step by step\", retrospective timelines; moments when the audience must understand \"the order cannot be reversed\"; also usable as \"current progress\" (the hollow ring points at the step in progress). Not for parallel checklists (use numbered-step-stack for those)",
+      "duration": "起手静置 0.4s → 线画出 0.6s（三个节点在 0.52 / 0.70 / 0.88s 依次被线点亮，间隔 0.18s）→ 空心环升级 0.32s → 收尾 hold 2.0s；共约 3.5s",
+      "energy": "中",
+      "source": "references/cards/step-timeline-vertical.md",
+      "styles": [
+        {
+          "key": "step-timeline-vertical"
+        }
+      ]
+    },
+    {
+      "name": "still-layout-relay",
+      "category": "footage",
+      "summary": "When one sentence needs several images at once, the hero (first) image lands first, the rest enter in the same direction 80–150ms apart, whichever is being talked about lights up (others brightness .6 / scale .985, the focus 1.03–1.04 + an outline ring) with a 0.4s handoff, everything returns to neutral and exits together — two layouts on one card: hero + two supporting / vertical triptych",
+      "use": "\"Claim + two pieces of evidence\" (review hero shot + details, main screenshot + two comments) → hero-duo; \"three people / three periods / three portrait screenshots\" → triptych; no presenter in this shot, the material itself is the subject",
+      "duration": "一主两辅 8.08s（0.3 主图落 → 0.8 / 0.95 佐证 → 2.4 / 4.2 接力 → 6.0 回位 → 7.6 退场）；三联 7.08s（0.3 起错峰 80ms → 1.4 / 2.8 / 4.2 接力 → 5.6 回位 → 6.6 退场）；demo 两式巡演 15.16s；成片一镜一式，站与站间隔随口播伸缩",
+      "energy": "低",
+      "source": "references/cards/still-layout-relay.md",
+      "styles": [
+        {
+          "key": "still-layout-relay"
+        }
+      ]
+    },
+    {
+      "name": "strike-and-replace",
+      "category": "emphasis",
+      "summary": "A semantic-colored horizontal line strikes through the old value 0→100%; the instant the stroke completes, the old value fades out and the new value rises from 8px below the same position to take its place — the replacement feel comes from \"occupying the same position\", container width is held open by an invisible ruler, and the rest of the sentence has zero displacement",
+      "use": "The high-frequency narration pattern \"not A, but B\" — correcting old beliefs, voiding old prices/old specs, version comparisons, debunking; moments when exactly one value in a sentence gets replaced",
+      "duration": "起手静置 0.35s → 划线 0.15s → 隔 0.10s → 交换 0.25s → hold 2.0s；总 2.85s",
+      "energy": "中",
+      "source": "references/cards/strike-and-replace.md",
+      "styles": [
+        {
+          "key": "strike-and-replace"
+        }
+      ]
+    },
+    {
+      "name": "subscribe-cta",
+      "category": "host",
+      "summary": "Control pops in over 0.35s → cursor arcs in over 0.8s to interact → state flips + confirmation motion (YouTube turns gray \"Subscribed\" + bell swings ±16° with decay / Bilibili long-press 0.55s progress ring fills then three icons light up at 0.2s intervals / generic capsule turns \"Following\" + checkmark draws in over 0.36s); each single style completes within 3s then auto-fades out",
+      "use": "The closing or value-payoff moment of a narration (\"if this helped, hit follow\"); pick one style per platform, appearing at most once per video",
+      "duration": "单式样 2.6~3.6s（控件 0.35s + 光标 0.8s + 状态翻转 0.3s + 确认动效 0.4~0.8s + hold 0.5s；三连多一段 0.55s 长按最长）；demo 三式串演约 9.7s（A 0.1→3.25 / B 3.4→6.95 / C 7.1→9.7）",
+      "energy": "中",
+      "source": "references/cards/subscribe-cta.md",
+      "styles": [
+        {
+          "key": "subscribe-cta"
+        }
+      ]
+    },
+    {
+      "name": "sway-parallax",
+      "category": "camera",
+      "summary": "The camera pans horizontally at uniform speed across a page nearly twice the frame width (150~170px/s), with a very light 3~4° rotateY following tilt; the pan eases in over 0.55s, settles extremely gently on arrival but never dead-stops, and keeps drifting at terminal speed through the hold",
+      "use": "When the material is far wider than the frame — wide banners, flowcharts, timelines, side-by-side comparison long images, ultra-wide screenshots; fits best when the narration is walking through a horizontal sequence (\"step one… step two…\") — the pan speed is the narration pace",
+      "duration": "实拍 8~15s（行程 ÷ 速度，与本段口播等长）；demo 压缩演示：缓入 0.55s → 匀速摇移 4.5s → hold 1.1s，全程 6.2s",
+      "energy": "低",
+      "source": "references/cards/sway-parallax.md",
+      "styles": [
+        {
+          "key": "sway-parallax"
+        }
+      ]
+    },
+    {
+      "name": "terminal-typing-log",
+      "category": "footage",
+      "summary": "Inside a terminal window, commands type out character by character while log lines \"burst\" out in 4-character clusters; once 8 lines fill up, the buffer jumps a full line-height (zero interpolation); lines ending in `...` freeze for 0.6s after typing to build suspense, and the final success line is the only semantic color in the piece",
+      "use": "Narration saying \"I ran it\", \"it really installs\", \"the build/deploy/test results\" — moments that need the command line as evidence; dev-tool reviews, AI coding demos, technical tutorials and postmortems; not for soft content aimed at non-technical audiences (the terminal itself filters out viewers)",
+      "duration": "起手静置 0.32s → 命令 0.4~0.5s 敲完 → 每条日志 0.15~0.5s 打完 + 行间 0.27s；11 行一段共约 8.2s（`...` 悬停各占 0.6s）",
+      "energy": "中",
+      "source": "references/cards/terminal-typing-log.md",
+      "styles": [
+        {
+          "key": "terminal-typing-log"
+        }
+      ]
+    },
+    {
+      "name": "tilt-3d-page",
+      "category": "camera",
+      "summary": "A static page first rests front-facing for a beat so it can be read, then tilts from flat into a 3D facade over 1.2~1.8s (perspective 1000px + rotateY 12~25° with a touch of rotateX); the shadow deepens in sync and shifts toward the side opposite the tilt; once raised, it keeps drifting in slight perspective",
+      "use": "Moments when a webpage/landing page/UI is shown off as a \"product\" — portfolio pieces, product intros, \"here's the thing we built\", case walls; also for demoting a page from \"document\" to \"background prop\" so captions or charts can be layered in front of it",
+      "duration": "实拍：正视静置 0.5~1s → 立起 1.2~1.8s → 立面 hold 3~10s（随讲述）；demo：0.5s + 1.5s + 3.0s，全程 5.0s",
+      "energy": "中",
+      "source": "references/cards/tilt-3d-page.md",
+      "styles": [
+        {
+          "key": "tilt-3d-page"
+        }
+      ]
+    },
+    {
+      "name": "timeline-photo-strip",
+      "category": "footage",
+      "summary": "Ordered stations (four 240×160 photos by default) alternate above and below one timeline with date captions on the line side; the camera pans station to station (0.9s move + 1.0s hold, dock zoom 1.05 so neighbours clearly leave frame, current station 1.03 bright / others .7) → pulls out to z .62 to show the whole strip, holds 1.2s on purpose → exits with the text",
+      "use": "Growth stories, version evolution, four points in time, year in review, event walk-throughs — 3–5 stations **in order** (for three peer examples use gallery-wall-dolly); passages narrated station by station that then need the whole line",
+      "duration": "9.9s（第一站 0.4 + 1.0 → 三次横移各 0.9 + 1.0 → 拉开 1.1 → 看全条 1.2 → 退场 0.4）；成片站数与停靠按口播改，拉开后的停留 = 口播结语那句",
+      "energy": "中",
+      "source": "references/cards/timeline-photo-strip.md",
+      "styles": [
+        {
+          "key": "timeline-photo-strip"
+        }
+      ]
+    },
+    {
+      "name": "title-demote-to-label",
+      "category": "captions",
+      "summary": "The section title \"Step 2 · Break down the brief\" resolves from blur at 56px in the centre (blur 12→0, 0.4s), stands for 0.7s, then one power2.inOut curve over 0.67s does both \"shrink to 0.4×\" and \"fly to the top-left (80,72)\", landing as a 22px section label (the centring offset returns to zero along the same tween); 0.4s into the demotion three content rows already start growing beneath it one per narration beat (clip opening from 35% width + rising 28px, 0.55s apart) — the title never disappears, it becomes a persistent signpost; after the last row lands everything rests 2.7s and exits together",
+      "use": "Section hand-offs in tutorial / method narration (the title plays lead, then yields to the content), \"point N\" structures (each point's title demotes and stays top-left as a signpost until the next), Q&A (question demotes to a label, the answer unfolds below), pairing with chapter-progress-list to attach to a progress bar; ≤4 content rows",
+      "duration": "5.9s（0.2 显影 → 0.6 站稳 → 1.3 降格 0.67s → 1.7 / 2.25 / 2.8 内容逐条生长 → 5.5 同收 0.4s）；成片按口播念到每条要点的时刻摆生长点，标题在念章节名时显影",
+      "energy": "中",
+      "source": "references/cards/title-demote-to-label.md",
+      "styles": [
+        {
+          "key": "title-demote-to-label"
+        }
+      ]
+    },
+    {
+      "name": "tracking-in",
+      "category": "captions",
+      "summary": "A large one-line title's letter-spacing tightens from an extremely loose 0.5em down to −0.03em while the same spring simultaneously resolves a 9px blur — scattered characters converge and come into focus as one block, covering 80% of the distance in the first 0.3s and biting into place extremely slowly over the remaining 0.5s, with zero overshoot throughout",
+      "use": "Moments when the whole screen yields to one big title — opening titles, chapter theses, closing lockups, short brand lines (4~8 characters); single lines that need \"cinematic / keynote gravitas\"; not for multi-line text, not for regular captions (this is a title action, not a caption action)",
+      "duration": "起手静置 0.3s → spring 收拢 + 解糊 1.0s（前 0.3s 走掉 80%）→ 淡入另走 0.5s 线性 → 收尾定格 1.3s；共约 2.6s",
+      "energy": "中",
+      "source": "references/cards/tracking-in.md",
+      "styles": [
+        {
+          "key": "tracking-in"
+        }
+      ]
+    },
+    {
+      "name": "type-contrast-emphasis",
+      "category": "captions",
+      "summary": "Captions append word by word — ordinary words get a light sans-serif small-size pop; the instant the accented word is spoken it switches to serif italic scaled 1.5~2x (or to the single accent color); the emphasis is hammered entirely by the drop in typographic temperament, with the motion itself kept deliberately light — no bounce, no overshoot",
+      "use": "Each narration segment's judgment line / reversal line / conclusion word — especially \"not A, but B\" contrastive phrasing; restrained, editorially-minded knowledge and personal-opinion narration that wants emphasis without variety-show bouncing",
+      "duration": "普通词轻 pop 0.1s（scale 0.95→1 无回弹）；重音词入场 0.15s（上滑 + 轻放大淡入）；词间距抄真实语速（0.2~0.7s 不等）；一句 5 词约 2s，追加式全句完成后定格",
+      "energy": "低",
+      "source": "references/cards/type-contrast-emphasis.md",
+      "styles": [
+        {
+          "key": "type-contrast-emphasis"
+        }
+      ]
+    },
+    {
+      "name": "typewriter-reveal",
+      "category": "captions",
+      "summary": "A time-and-place stamp types out character by character in a monospace font, with randomly jittered speed; a block cursor blinks at the end on a 500ms cycle, and the secondary info line follows after a 0.4s delay",
+      "use": "Documentary-style narration establishing time / place / a person's dossier; suspense, investigative, and roundup tones; not for high-energy fast-cut segments",
+      "duration": "主行约 0.8~1.2s 敲完（14 字左右），句尾闪 3 次 1.5s，副行再 1s；全套约 4s",
+      "energy": "低",
+      "source": "references/cards/typewriter-reveal.md",
+      "styles": [
+        {
+          "key": "typewriter-reveal"
+        }
+      ]
+    },
+    {
+      "name": "ui-flow-theater",
+      "category": "footage",
+      "summary": "An entire grayscale mock settings panel performs a complete flow on its own against one STEPS schedule — cursor navigation (waypoint arcs + press ripples) and control state changes (switch sliding, segment switching, slider dragging, button turning to success) share the same batch of at constants and fire on the same beats, closed by a success toast sliding in: not \"pasting a screen recording\", but the interface acting out a script for you",
+      "use": "Narration segments walking through \"how this product/feature is used\" end to end — \"go into settings, turn this on, switch the theme to dark, pull volume to 70%, save\"; tool reviews, SaaS/AI product explainers, tutorials and onboarding narration; the only non-fake option when a real screen recording is unavailable (product unlaunched / needs redaction / flow too long)",
+      "duration": "入场整卡揭示 0.6s + 区块错峰 5×0.2s → 每拍 = 移动 0.4~0.62s + 悬停 0.2s + 按压 0.09s + 换态 0.27s ≈ 1s/拍；4 拍 + toast（滑入 0.47s + 停 1.8s）共 8~9s",
+      "energy": "中",
+      "source": "references/cards/ui-flow-theater.md",
+      "styles": [
+        {
+          "key": "ui-flow-theater"
+        }
+      ]
+    },
+    {
+      "name": "ui-prop-theater",
+      "category": "data",
+      "summary": "Skeuomorphic UI props (progress bar / task checklist / slider) change state step by step on the voice's beats: progress jumps forward in segments 17%→96%, checklist items get ticked one by one, a slider drags with its number linked — the interface acts its own scene, it is not running a loading screen",
+      "use": "Narration explaining \"how this thing runs\", \"how long the wait is\", \"which conditions must be met\", \"what happens when you adjust this parameter\" — the default presentation for progress / checklist / parameter content; tool reviews, AI product explainers, tutorial and process-breakdown narration",
+      "duration": "起手静置约 0.55s 等口播开口 → 每拍 = 跳进 0.3s（+ 勾 0.2s / 换文案 0.32s）＋ 语音决定的停顿；4~5 拍一段共 4~6s",
+      "energy": "中",
+      "source": "references/cards/ui-prop-theater.md",
+      "styles": [
+        {
+          "key": "ui-prop-theater"
+        }
+      ]
+    },
+    {
+      "name": "unit-grid-proportion",
+      "category": "data",
+      "summary": "100 small squares grow out of the grid centre ring by ring (4 frames per ring + ≤3 frames of deterministic jitter, filled in 1.1s; opacity + scale .8→1 only, no displacement), then from the top-left they are coloured one by one in reading order with the accent colour (0.035s per cell) while the 128px number on the right counts 0→37 on the same clock; the legend floats in last — \"37%\" laid out as 37 countable individuals",
+      "use": "Proportion conclusions (\"N out of every 100 / 10 people\"), conversion / retention / success rates, social statistics and survey narration; two proportions side by side can use two grids. Input is data only, the card ships its own vectors; the presenter is not involved",
+      "duration": "6.1s（0.2 网格分环生长 1.1s → 1.4 大数字 / 标签入场 → 1.7 逐格染色 + 同步计数 1.3s → 3.2 图例浮出 → 5.7 全部同收 0.4s）；成片把染色起点对到口播念出数字的时刻",
+      "energy": "低",
+      "source": "references/cards/unit-grid-proportion.md",
+      "styles": [
+        {
+          "key": "unit-grid-proportion"
+        }
+      ]
+    },
+    {
+      "name": "whip-pan-transition",
+      "category": "transitions",
+      "summary": "The outgoing shot flings off-frame along the horizontal axis with 8px directional blur + a 1.4° micro-rotation; the incoming shot slides back to frame center from **the opposite side of the same direction**, brakes over 0.35s, then a second-stage recovery clears the residual rotation",
+      "use": "Shot boundaries between peers — \"this is A, that is B\", cutting to a comparison case, cutting to another person / another market; fast-paced and variety-show tones, and the single most-used move in vertical clips",
+      "duration": "甩出 0.42s → 交叠 0.30s（≈9 帧 @30fps）→ 刹住 0.35s + 二段回稳 0.50s；从甩出起到回稳结束 1.21s（0.42 − 0.06 切点提前 + 0.35 + 0.50），其中刹住 + 回稳 0.85s",
+      "energy": "高",
+      "source": "references/cards/whip-pan-transition.md",
+      "styles": [
+        {
+          "key": "whip-pan-transition"
+        }
+      ]
+    },
+    {
+      "name": "word-relay-filmstrip",
+      "category": "footage",
+      "summary": "A 360px-wide column of equal-height screenshot cards forms a filmstrip on the left with alternating dark / light frames; on the right two serif lines — the noun \"One AI can\" stays fixed while the verb relays in place: every 1.4s the old verb greys out and fades in 0.18s, the strip scrolls exactly one card height (212) in 0.4s power2.inOut at the same moment, and the new verb lands 0.2s later over 0.25s (out first, in second, never overlapping); the word block's vertical centre is pinned to the current card's midpoint y=264; the last verb turns accent, rests 0.9s, then strip and words exit together — every time the word changes, the evidence turns a page",
+      "use": "\"One subject × many abilities\" enumerations (an AI can write / draw / cut / voice — each verb with its screenshot), portfolio / case streams (one image and one word per case), product multi-scenario tours, personal-history lists (\"over the years I have written a book / hosted a podcast / taught a course\"); 4–6 words, one image each; no presenter on screen",
+      "duration": "6.4s（0.4 首词 → 1.8 / 3.2 / 4.6 三次切词各带一次步进 → 5.95 同收 0.45s）；成片按口播念到每个动词的时刻摆切词点，词期 1.0~1.8s 不必均匀",
+      "energy": "中",
+      "source": "references/cards/word-relay-filmstrip.md",
+      "styles": [
+        {
+          "key": "word-relay-filmstrip"
+        }
+      ]
+    },
+    {
+      "name": "word-slot-cycle",
+      "category": "captions",
+      "summary": "The sentence stem \"One AI helps you\" is pinned at its left edge; a dark pill at the end of the sentence flips up one row every 0.7s to show the next phrase (8 frames of power2.inOut travel with motion blur, then 13 frames of rest to read), its width interpolating to each word's width, with two ghost rows at 13% above and below hinting \"there's a list\"; after 4 words the pill flies up and away in 0.23s and the conclusion \"gets everything done\" lands into the same slot from 90px below with a back.out(1.4) overshoot — the only overshoot on the card, saved for the conclusion — then rests ≥1.5s and exits with the stem",
+      "use": "\"It helps you A / B / C / D\" feature or use-case lists in narration, audience lists (students / office workers / creators → everyone), chapter previews (today: sourcing / pricing / ads), repeated constructions (not X, not Y, but Z); 4–6 phrases with the last one as the conclusion; faster than a bullet list, more rhythmic than fading words in one by one",
+      "duration": "6.45s（0.2 句干 + 胶囊入场 → 1.1 / 1.8 / 2.5 三次换词 → 3.55 胶囊上飞 + 结论过冲落位 → 6.05 同收 0.4s）；成片按口播念到每个短语的时刻摆换词点，拍长 0.55~0.95s",
+      "energy": "中",
+      "source": "references/cards/word-slot-cycle.md",
+      "styles": [
+        {
+          "key": "word-slot-cycle"
+        }
+      ]
+    },
+    {
+      "name": "x-follow-card",
+      "category": "host",
+      "summary": "An X profile card springs in as a whole (0.62s with a micro-overshoot), then its ten content layers blur-in and settle in reading order staggered 0.07s apart; a cursor arcs in and clicks \"Follow\", and three things happen on the same frame — the button's two states cross-flip + a capsule ripple + the follower count ticker-tapes up by one",
+      "use": "Narration introducing a person or account — a guest's entrance, \"you should follow this person\", crediting a source when quoting someone, recommending a peer/author; the same card appears at most once per video",
+      "duration": "卡弹入 0.62s → 十层错峰 0.87s（0.34→1.21s）→ 静置到 1.55s → 光标移入 0.95s → 2.58s 点击（翻转 0.34s + 涟漪 0.5s + 计数 0.42s）→ hold 0.85s；全程 4.03s",
+      "energy": "中",
+      "source": "references/cards/x-follow-card.md",
+      "styles": [
+        {
+          "key": "x-follow-card"
+        }
+      ]
+    }
+  ]
+}

@@ -24,7 +24,12 @@ describe("skills catalogue", () => {
       skillsService
         .skills("vincentwei1021")
         .map((skill) => `${skill.category}/${skill.id}`),
-    ).toEqual(["video/video-shotcraft"]);
+    ).toEqual([
+      "video/anything2explainer",
+      "video/mg-styles-15",
+      "video/video-shotcraft",
+      "video/video-talkcraft",
+    ]);
     expect(skillsService.contributors()).toEqual([
       "oso95",
       "synasapmob",
@@ -47,6 +52,10 @@ describe("skills catalogue", () => {
       { id: "frontend", label: "Frontend" },
       { id: "workflow", label: "Workflow" },
     ]);
+    // The three skills of vincentwei1021 are all in the one folder, `video`, which oso95 uses too.
+    expect(
+      skillsService.categories(skillsService.skills("vincentwei1021")),
+    ).toEqual([{ id: "video", label: "Video" }]);
     expect(skillsService.categories(skillsService.skills())).toHaveLength(4);
     expect(skillsService.categories([])).toEqual([]);
   });
@@ -124,10 +133,28 @@ describe("skills catalogue", () => {
     ]);
     expect(
       skills.filter((skill) => skill.video).map((skill) => skill.id),
-    ).toEqual(["scroll-world"]);
+    ).toEqual(["anything2explainer", "scroll-world"]);
+    expect(
+      skillsService.findSkill("anything2explainer", "vincentwei1021")?.video,
+    ).toBe(
+      "https://github.com/user-attachments/assets/e2771c68-a28c-4459-ac5a-a5b685181eeb",
+    );
     expect(skillsService.findSkill("scroll-world", "oso95")?.video).toBe(
       "https://github.com/user-attachments/assets/b08e641e-985b-4bd4-83ff-6750272d0c37",
     );
+  });
+
+  it("calls a skill by its folder name, unless its preview gives it a label", () => {
+    expect(
+      skillsService
+        .skills("vincentwei1021")
+        .map(({ id, label }) => [id, label]),
+    ).toEqual([
+      ["anything2explainer", "anything2-explainer"],
+      ["mg-styles-15", "mg-styles-15"],
+      ["video-shotcraft", "video-shotcraft"],
+      ["video-talkcraft", "video-talkcraft"],
+    ]);
   });
 
   it("has every example session load the skill it is an example of", () => {

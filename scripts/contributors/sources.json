@@ -4,5 +4,51 @@
     "destination": "contributors/vincentwei1021/skills/video/video-shotcraft",
     "license": "Apache-2.0",
     "exclude": ["package-lock.json", "README_*.md"]
+  },
+  "vincentwei1021/video-talkcraft": {
+    "repository": "Vincentwei1021/video-talkcraft",
+    "destination": "contributors/vincentwei1021/skills/video/video-talkcraft",
+    "license": "PolyForm-Noncommercial-1.0.0",
+    "exclude": ["package-lock.json", "README_*.md"],
+    "library": {
+      "cards": "references/cards",
+      "english": "gallery/i18n/en",
+      "fields": { "summary": "一句话", "use": "适用", "duration": "时长", "energy": "能量", "category": "类别" },
+      "categories": {
+        "素材呈现": { "id": "footage", "en": "Footage presentation" },
+        "字幕花字": { "id": "captions", "en": "Captions & kinetic text" },
+        "数据信息图": { "id": "data", "en": "Data & infographics" },
+        "强调标注": { "id": "emphasis", "en": "Emphasis & annotation" },
+        "转场结构": { "id": "transitions", "en": "Transitions & structure" },
+        "人物互动": { "id": "host", "en": "Host interaction" },
+        "运镜": { "id": "camera", "en": "Camera moves" }
+      }
+    }
+  },
+  "vincentwei1021/anything2explainer": {
+    "repository": "Vincentwei1021/anything2explainer",
+    "destination": "contributors/vincentwei1021/skills/video/anything2explainer",
+    "license": "PolyForm-Noncommercial-1.0.0",
+    "exclude": ["package-lock.json", "README_*.md"]
+  },
+  "vincentwei1021/mg-styles-15": {
+    "repository": "Vincentwei1021/mg-styles-15",
+    "destination": "contributors/vincentwei1021/skills/video/mg-styles-15",
+    "license": "MIT",
+    "exclude": ["package-lock.json", "README.*.md", "*.flac", "*.ply"],
+    "overlay": "scripts/contributors/overlays/mg-styles-15",
+    "library": {
+      "data": "site/data.js",
+      "category": { "id": "films", "en": "Films" },
+      "fields": {
+        "name": "{slug}",
+        "summary": "{name_en} — {work_en}. {about_en}",
+        "use": "{how_en}",
+        "duration": "{dur} s · {fps} fps",
+        "energy": "{w}×{h}",
+        "source": "{promptFile}",
+        "key": "{slug}"
+      }
+    }
   }
 }

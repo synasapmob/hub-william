@@ -38,6 +38,8 @@ const skillLibrarySchema = z.strictObject({
  * text card.
  */
 const skillPreviewSchema = z.strictObject({
+  /** What a page that chooses among the skills of an owner calls this one, when its folder name is not the one to read. */
+  label: z.string().min(1).optional(),
   /** Where the video is hosted: not in this repository, which keeps no binary. */
   video: z.url({ protocol: /^https$/ }).optional(),
   session: z.array(sessionStepSchema).min(1).optional(),

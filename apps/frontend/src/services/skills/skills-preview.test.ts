@@ -5,6 +5,13 @@ import { parseSkillPreview } from "./skills-preview";
 const PATH = "contributors/alice/skills/devops/deploy/preview/preview.json";
 
 describe("parseSkillPreview", () => {
+  it("reads the label a page calls the skill by, and refuses an empty one", () => {
+    expect(parseSkillPreview('{"label":"motion-kit"}', PATH)).toEqual({
+      label: "motion-kit",
+    });
+    expect(() => parseSkillPreview('{"label":""}', PATH)).toThrow(PATH);
+  });
+
   it("reads a video, a session, or both", () => {
     expect(
       parseSkillPreview('{"video":"https://example.com/demo.mp4"}', PATH),

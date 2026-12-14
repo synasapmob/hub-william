@@ -33,6 +33,34 @@ describe("skills shots service", () => {
     );
   });
 
+  it("names a shot that two libraries have by the skill of the second, and finds each by it", async () => {
+    const libraries = await Promise.all(
+      skillsService
+        .skills("vincentwei1021")
+        .filter((entry): entry is LibrarySkill => entry.library !== undefined)
+        .map((entry) => skillsShotsService.library(entry)),
+    );
+    const shots = libraries.flatMap((library) => library.shots);
+    const [first, second] = shots.filter(
+      (shot) => shot.name === "flying-words",
+    );
+
+    expect(first.skill.id).toBe("video-shotcraft");
+    expect(second.skill.id).toBe("video-talkcraft");
+    // A bare name is the first library's, as it was when it was the only library.
+    expect(skillsShotsService.reference(shots, first)).toBe("flying-words");
+    expect(skillsShotsService.reference(shots, second)).toBe(
+      "video-talkcraft/flying-words",
+    );
+    expect(skillsShotsService.find(shots, "flying-words")).toBe(first);
+    expect(skillsShotsService.find(shots, "video-talkcraft/flying-words")).toBe(
+      second,
+    );
+    expect(
+      skillsShotsService.find(shots, "video-talkcraft/flying-words.md"),
+    ).toBe(second);
+  });
+
   it("refuses a skill that has no library in its folder", async () => {
     await expect(
       skillsShotsService.library({
@@ -60,6 +88,10 @@ describe("skills shots service", () => {
     expect(skillsShotsService.find(shots, "autolayout-gap-dial")?.name).toBe(
       "autolayout-gap-dial",
     );
+    expect(
+      skillsShotsService.find(shots, "video-shotcraft/autolayout-gap-dial")
+        ?.name,
+    ).toBe("autolayout-gap-dial");
     expect(skillsShotsService.find(shots, "nowhere")).toBeNull();
     expect(skillsShotsService.find(shots, null)).toBeNull();
     expect(
