@@ -121,11 +121,26 @@ export const skillsShotsService = {
     return `${siteOrigin}/${catalogAddress(pathOf(shot.skill, shot.source))}`;
   },
 
-  /** A shot is asked for as `name`, or as `name.md`, the file of its recipe. */
+  /**
+   * A shot is asked for as `name`, or as `name.md`, the file of its recipe. Two
+   * libraries can have a shot of one name, and then the second is asked for as
+   * `<skill>/<name>`; a bare name is the first library's, as it always was.
+   */
   find(shots: readonly Shot[], reference: string | null) {
-    const name = reference?.replace(/\.md$/, "");
+    const asked = reference?.replace(/\.md$/, "");
 
-    return shots.find((shot) => shot.name === name) ?? null;
+    return (
+      shots.find((shot) => `${shot.skill.id}/${shot.name}` === asked) ??
+      shots.find((shot) => shot.name === asked) ??
+      null
+    );
+  },
+
+  /** What the address names a shot by: its name, unless an earlier library has a shot of that name. */
+  reference(shots: readonly Shot[], shot: Shot) {
+    return shots.find(({ name }) => name === shot.name) === shot
+      ? shot.name
+      : `${shot.skill.id}/${shot.name}`;
   },
 
   /** Whether what a reader typed is in the name of a shot, what it does or when to use it. */
