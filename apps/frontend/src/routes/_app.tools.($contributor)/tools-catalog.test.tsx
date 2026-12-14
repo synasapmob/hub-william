@@ -1,9 +1,36 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, useLocation } from "react-router";
+import {
+  MemoryRouter,
+  useLocation,
+  type NavigateOptions,
+  type To,
+} from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import ToolsCatalog from "./tools-catalog";
+
+const navigations = vi.hoisted(
+  () => [] as { to: To; options?: NavigateOptions }[],
+);
+
+// The real navigation, with a note of how it was asked for.
+vi.mock("react-router", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("react-router")>();
+
+  return {
+    ...actual,
+    useNavigate: () => {
+      const navigate = actual.useNavigate();
+
+      return (to: To, options?: NavigateOptions) => {
+        navigations.push({ to, options });
+
+        return navigate(to, options);
+      };
+    },
+  };
+});
 
 function renderTools(initialUrl = "/tools", contributor: string | null = null) {
   return render(
@@ -95,6 +122,20 @@ describe("ToolsCatalog", () => {
     await waitFor(() =>
       expect(screen.getByTestId("where")).toBeEmptyDOMElement(),
     );
+  });
+
+  it("does not scroll the page back to the top when a sheet opens or closes", async () => {
+    navigations.length = 0;
+    const user = userEvent.setup();
+    renderTools();
+
+    await user.click(screen.getByRole("button", { name: /LINK SKILLS/ }));
+    await user.keyboard("{Escape}");
+
+    expect(navigations).toHaveLength(2);
+    expect(
+      navigations.every(({ options }) => options?.preventScrollReset === true),
+    ).toBe(true);
   });
 
   it("opens one collection sheet with its files and archive", async () => {
