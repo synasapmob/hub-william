@@ -49,7 +49,9 @@ export default function ToolsCatalog({
       next.delete(NODE_PARAM);
     }
 
-    navigate({ search: readableSearch(next) });
+    // Opening a sheet does not move the reader: without this the router scrolls
+    // the page back to the top, which a page that is long enough to scroll shows.
+    navigate({ search: readableSearch(next) }, { preventScrollReset: true });
   }
 
   return (
