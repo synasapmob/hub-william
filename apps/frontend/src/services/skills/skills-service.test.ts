@@ -20,7 +20,16 @@ describe("skills catalogue", () => {
         .skills("oso95")
         .map((skill) => `${skill.category}/${skill.id}`),
     ).toEqual(["video/scroll-world"]);
-    expect(skillsService.contributors()).toEqual(["oso95", "synasapmob"]);
+    expect(
+      skillsService
+        .skills("vincentwei1021")
+        .map((skill) => `${skill.category}/${skill.id}`),
+    ).toEqual(["video/video-shotcraft"]);
+    expect(skillsService.contributors()).toEqual([
+      "oso95",
+      "synasapmob",
+      "vincentwei1021",
+    ]);
     expect(skillsService.skills("missing-contributor")).toEqual([]);
   });
 

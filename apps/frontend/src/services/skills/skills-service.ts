@@ -19,7 +19,11 @@ import type {
 } from "@/services/catalog/catalog-types";
 
 import { skillCategoryLabel, skillLocation } from "./skills-paths";
-import { parseSkillPreview, type SessionStep } from "./skills-preview";
+import {
+  parseSkillPreview,
+  type SessionStep,
+  type SkillLibrary,
+} from "./skills-preview";
 
 /** One skill: a folder with a `SKILL.md` that an agent reads, filed under a category. */
 export interface Skill {
@@ -39,6 +43,8 @@ export interface Skill {
   video?: string;
   /** An example session in the look of Claude Code, when it has one. A skill with neither is a text card. */
   session?: SessionStep[];
+  /** Its clips, when it is a library of references: its card is then not listed, and they are. */
+  library?: SkillLibrary;
 }
 
 export interface SkillCategory {
@@ -108,6 +114,7 @@ const skills: Skill[] = Object.entries(sources)
         summary,
         video: preview?.video,
         session: preview?.session,
+        library: preview?.library,
         file: {
           path: repositoryPath,
           url: siteAssetUrl(catalogAddress(repositoryPath) ?? repositoryPath),
