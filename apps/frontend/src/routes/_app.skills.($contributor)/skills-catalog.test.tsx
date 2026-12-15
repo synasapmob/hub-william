@@ -2,6 +2,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import {
   act,
   cleanup,
+  fireEvent,
   render,
   screen,
   waitFor,
@@ -355,6 +356,31 @@ describe("SkillsCatalog pictures", () => {
     expect(video).toHaveAttribute("controls");
     expect(video).toHaveAttribute("autoplay");
     expect(video).toHaveProperty("muted", true);
+  });
+
+  it("keeps a skeleton in the place of a video until its first frame is there, and drops it when the clip fails", () => {
+    renderSkills("/skills/oso95?skill=scroll-world", "oso95");
+
+    const sheet = within(screen.getByRole("dialog"));
+    const video = screen.getByRole("dialog").querySelector("video");
+
+    expect(sheet.getByRole("status", { name: "Loading video" })).toBeVisible();
+    expect(video).toHaveClass("opacity-0");
+
+    fireEvent.loadedData(video!);
+
+    expect(sheet.queryByRole("status", { name: "Loading video" })).toBeNull();
+    expect(video).not.toHaveClass("opacity-0");
+  });
+
+  it("drops the skeleton of a video that fails to load", () => {
+    renderSkills("/skills/oso95?skill=scroll-world", "oso95");
+
+    const sheet = within(screen.getByRole("dialog"));
+
+    fireEvent.error(screen.getByRole("dialog").querySelector("video")!);
+
+    expect(sheet.queryByRole("status", { name: "Loading video" })).toBeNull();
   });
 
   it("shows the example session of a skill in its sheet as text for a screen reader, with nothing to restart or scroll", () => {

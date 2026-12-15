@@ -4,6 +4,7 @@ import type { SessionStep } from "@/services/skills/skills-preview";
 import useNearScreen from "@/hooks/use-near-screen";
 
 import SkillsCatalogSession from "./skills-catalog-session";
+import SkillsCatalogVideo from "./skills-catalog-video";
 
 interface ClipProps {
   src: string;
@@ -23,7 +24,7 @@ function Clip({ src, visible }: ClipProps) {
   }, [visible]);
 
   return (
-    <video
+    <SkillsCatalogVideo
       ref={clip}
       src={src}
       autoPlay
@@ -57,7 +58,10 @@ export default function SkillsCatalogMedia({
   const { ref, near: visible, seen } = useNearScreen<HTMLDivElement>("0px");
 
   return (
-    <div ref={ref} className="aspect-21/9 w-full overflow-hidden bg-zinc-950">
+    <div
+      ref={ref}
+      className="relative aspect-21/9 w-full overflow-hidden bg-zinc-950"
+    >
       {video && seen ? <Clip src={video} visible={visible} /> : null}
 
       {!video && session && visible ? (
