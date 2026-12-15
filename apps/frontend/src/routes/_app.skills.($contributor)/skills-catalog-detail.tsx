@@ -14,6 +14,7 @@ import { skillsService, type Skill } from "@/services/skills/skills-service";
 
 import SkillsCatalogInstall from "./skills-catalog-install";
 import SkillsCatalogSession from "./skills-catalog-session";
+import SkillsCatalogVideo from "./skills-catalog-video";
 
 interface SkillsCatalogDetailProps {
   skill: Skill | null;
@@ -54,8 +55,8 @@ export default function SkillsCatalogDetail({
 
         <div className="flex-1 space-y-6 overflow-y-auto p-6">
           {shown.video ? (
-            <div className="aspect-video overflow-hidden rounded-xl border border-slate-200/80 bg-black">
-              <video
+            <div className="relative aspect-video overflow-hidden rounded-xl border border-slate-200/80 bg-black">
+              <SkillsCatalogVideo
                 key={shown.video}
                 src={shown.video}
                 controls
