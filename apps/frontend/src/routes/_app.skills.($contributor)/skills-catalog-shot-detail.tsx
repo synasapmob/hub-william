@@ -18,6 +18,7 @@ import { copyText } from "@/utils/utils.clipboard";
 import useSiteOrigin from "@/hooks/use-site-origin";
 
 import SkillsCatalogInstall from "./skills-catalog-install";
+import SkillsCatalogVideo from "./skills-catalog-video";
 
 interface SkillsCatalogShotDetailProps {
   shot: Shot | null;
@@ -60,8 +61,8 @@ export default function SkillsCatalogShotDetail({
         </SheetHeader>
 
         <div className="flex-1 space-y-6 overflow-y-auto p-6">
-          <div className="aspect-video overflow-hidden rounded-xl border border-slate-200/80 bg-black">
-            <video
+          <div className="relative aspect-video overflow-hidden rounded-xl border border-slate-200/80 bg-black">
+            <SkillsCatalogVideo
               key={shown.video}
               src={shown.video}
               controls
