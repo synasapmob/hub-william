@@ -15,9 +15,9 @@ Settings come from the environment:
   API_URL               where the API is, such as http://api.railway.internal:8080 (required)
   CRAWLER_KEY           the key issued to the name `crawler` in the API's SHOP_KEYS (required)
   CRAWL_SOURCES         comma-separated source names (default: the sources a server could read in the test of 2026-12-01,
-                        and Employment Hero, which only a local run has read so far)
+                        Employment Hero, which only a local run has read so far, and JobCube, read from Railway on 2026-12-16)
   CRAWL_BLOCKED         comma-separated names of sources to mark blocked and not read (default: the four a server could
-                        not read in that test); a source in CRAWL_SOURCES is read, whatever this says; empty marks none
+                        not read in that test, and JobStreet, blocked from Railway on 2026-12-16); a source in CRAWL_SOURCES is read, whatever this says; empty marks none
   CRAWL_MAX_PAGES       pages per source, 0 for all of them (default 0)
   CRAWL_ROLES           comma-separated role groups to keep (default: the eight the Tools page offers); a source is read
                         in full and only the jobs of these roles are sent; empty keeps every job
@@ -41,11 +41,12 @@ from pathlib import Path
 
 # The sources a Railway container could read on 2026-12-01, and Employment Hero, added on 2026-12-02 after a run in the
 # same image on a Mac (a home address): it has not been tried from Railway yet, so if its status there is not ok it
-# is a candidate for CRAWL_BLOCKED.
-DEFAULT_SOURCES = "careerviet,jobfound,employmenthero,worldquant,topicus,symbotic,lecle,luce,axon"
+# is a candidate for CRAWL_BLOCKED. JobCube was read from Railway on 2026-12-16 (about 1450 jobs in 19 minutes).
+DEFAULT_SOURCES = "careerviet,jobfound,employmenthero,worldquant,topicus,symbotic,lecle,luce,axon,jobcube"
 # Tested from a Railway container on 2026-12-01: their sites asked the browser for a human check or blocked it, in
-# headless Chrome and with a window under Xvfb. They are read by the tool on a person's Mac, not by this job.
-DEFAULT_BLOCKED = "itviec,topcv,indeed,startupjobs"
+# headless Chrome and with a window under Xvfb. JobStreet answered the same way on 2026-12-16 (Cloudflare or a rate
+# limit). They are read by the tool on a person's Mac, not by this job.
+DEFAULT_BLOCKED = "itviec,topcv,indeed,startupjobs,jobstreet"
 # The role groups of the job crawler tool (ROLE_GROUPS) and of the Tools page: the jobs the page is for. A career page
 # lists every department, sales and legal included, so the tool is given these and keeps only the jobs of them.
 DEFAULT_ROLES = "Software Engineer,Fullstack,Frontend,Backend,Mobile,Product Owner,Product Manager,Solution Engineer"
