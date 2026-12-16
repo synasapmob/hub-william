@@ -245,8 +245,8 @@ class CrawlTests(unittest.TestCase):
     def test_the_default_sources_are_the_ones_a_server_could_read_and_the_others_are_marked_blocked(self):
         self.assertEqual(
             crawl.DEFAULT_SOURCES.split(","),
-            ["careerviet", "jobfound", "employmenthero", "worldquant", "topicus", "symbotic", "lecle", "luce", "axon"])
-        self.assertEqual(crawl.DEFAULT_BLOCKED.split(","), ["itviec", "topcv", "indeed", "startupjobs"])
+            ["careerviet", "jobfound", "employmenthero", "worldquant", "topicus", "symbotic", "lecle", "luce", "axon", "jobcube"])
+        self.assertEqual(crawl.DEFAULT_BLOCKED.split(","), ["itviec", "topcv", "indeed", "startupjobs", "jobstreet"])
         for blocked in crawl.DEFAULT_BLOCKED.split(","):
             self.assertNotIn(blocked, crawl.DEFAULT_SOURCES)
 
@@ -284,7 +284,7 @@ class CrawlTests(unittest.TestCase):
 
         self.assertEqual(
             [request["body"]["runs"][0]["source"] for request in api.requests],
-            ["careerviet", "itviec", "topcv", "indeed", "startupjobs"])
+            ["careerviet", "itviec", "topcv", "indeed", "startupjobs", "jobstreet"])
         self.assertEqual(self.crawl({"careerviet": [{"status": "ok"}]})[1][0]["body"]["runs"][0]["source"], "careerviet")
 
     def test_a_marker_the_api_refuses_fails_the_run(self):

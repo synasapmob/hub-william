@@ -1,6 +1,6 @@
 //! The owner's "Import" button: jobs the owner collected on their own computer with the job
 //! crawler tool (the `jobs.csv` or `jobs.json` of a run) go into the same table the hourly
-//! crawler fills, so that the sources a server cannot read (ITviec, TopCV, Indeed, Startup.jobs)
+//! crawler fills, so that the sources a server cannot read (ITviec, TopCV, Indeed, Startup.jobs, JobStreet)
 //! reach the page too.
 //!
 //! A job is told apart by its address and title, as for the crawler, so importing a file twice,
