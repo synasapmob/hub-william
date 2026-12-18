@@ -39,6 +39,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { useWorkspaceSession } from "@/components/workspace-shell/workspace-shell-session-context";
 import {
   AgentServiceError,
@@ -78,6 +83,12 @@ interface CompleteConnectionVariables {
   connectionId: string;
 }
 
+// Providers whose new connections are paused; existing connections keep working.
+const pausedProviders: Partial<Record<AgentProviderId, string>> = {
+  gemini:
+    "We don't support connecting Gemini accounts right now. Check back soon.",
+};
+
 const providers = providerCatalogueService.list("connect").map((provider) => ({
   label: provider.connect_label,
   provider: provider.id,
@@ -97,28 +108,44 @@ function AgentProviderOption({
   onConnect,
   provider,
 }: AgentProviderOptionProps) {
+  const pausedReason = pausedProviders[provider];
+  const button = (
+    <Button
+      className="h-auto w-full flex-wrap justify-between gap-3 p-3"
+      disabled={disabled || Boolean(pausedReason)}
+      onClick={() => onConnect(provider)}
+      type="button"
+      variant="outline"
+    >
+      <Flex className="items-center gap-3">
+        <Center className="size-8 rounded-lg bg-slate-100 text-slate-700">
+          <AgentsProviderIcon provider={provider} />
+        </Center>
+        <span>{label}</span>
+      </Flex>
+
+      {providerCatalogueService.isApiKeyProvider(provider) ? (
+        <KeyRound aria-hidden="true" className="size-3.5" />
+      ) : (
+        <ExternalLink aria-hidden="true" className="size-3.5" />
+      )}
+    </Button>
+  );
+
+  if (!pausedReason) return <li>{button}</li>;
+
   return (
     <li>
-      <Button
-        className="h-auto w-full flex-wrap justify-between gap-3 p-3"
-        disabled={disabled}
-        onClick={() => onConnect(provider)}
-        type="button"
-        variant="outline"
-      >
-        <Flex className="items-center gap-3">
-          <Center className="size-8 rounded-lg bg-slate-100 text-slate-700">
-            <AgentsProviderIcon provider={provider} />
-          </Center>
-          <span>{label}</span>
-        </Flex>
-
-        {providerCatalogueService.isApiKeyProvider(provider) ? (
-          <KeyRound aria-hidden="true" className="size-3.5" />
-        ) : (
-          <ExternalLink aria-hidden="true" className="size-3.5" />
-        )}
-      </Button>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span className="block cursor-not-allowed" tabIndex={0}>
+            {button}
+          </span>
+        </TooltipTrigger>
+        <TooltipContent side="top" sideOffset={6}>
+          {pausedReason}
+        </TooltipContent>
+      </Tooltip>
     </li>
   );
 }

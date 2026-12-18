@@ -198,7 +198,7 @@ OPENCODE_CATALOGUE = json.loads(r'''
   "gemini": {
     "id": "gemini",
     "hub_id": "hub-gemini",
-    "name": "Hub William · Gemini / AGY",
+    "name": "Hub William · Gemini",
     "base_path": "/gateway/gemini/v1beta",
     "models_path": "/gateway/gemini/v1beta/models",
     "owned_by": "google",
@@ -272,7 +272,7 @@ OMP_CATALOGUE = json.loads(r'''
   "gemini": {
     "id": "gemini",
     "hub_id": "hub-gemini",
-    "name": "Hub William · Gemini / AGY",
+    "name": "Hub William · Gemini",
     "base_path": "/gateway/gemini/v1beta",
     "models_path": "/gateway/gemini/v1beta/models",
     "owned_by": "google",

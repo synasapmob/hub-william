@@ -1,8 +1,9 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { TooltipProvider } from "@/components/ui/tooltip";
 import WorkspaceShellSession from "@/components/workspace-shell/workspace-shell-session";
 import createQueryClient from "@/utils/utils.query-client";
 
@@ -37,13 +38,27 @@ function renderDialog(fetchImplementation: typeof fetch) {
   vi.stubGlobal("fetch", vi.fn(fetchImplementation));
   render(
     <QueryClientProvider client={queryClient}>
-      <WorkspaceShellSession>
-        <AgentsConnectDialog />
-      </WorkspaceShellSession>
+      <TooltipProvider>
+        <WorkspaceShellSession>
+          <AgentsConnectDialog />
+        </WorkspaceShellSession>
+      </TooltipProvider>
     </QueryClientProvider>,
   );
   return queryClient;
 }
+
+beforeEach(() => {
+  // JSDOM has no layout observer; the tooltip geometry is browser-verified.
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe = vi.fn();
+      unobserve = vi.fn();
+      disconnect = vi.fn();
+    },
+  );
+});
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -98,9 +113,14 @@ describe("AgentsConnectDialog", () => {
       ).toBeEnabled(),
     );
     await user.click(screen.getByRole("button", { name: "Connect Agent" }));
+    const gemini = screen.getByRole("button", { name: /gemini/i });
+    expect(gemini).toBeDisabled();
+    await user.hover(gemini.parentElement!);
     expect(
-      screen.getByRole("button", { name: /gemini \/ agy/i }),
-    ).toBeEnabled();
+      await screen.findByRole("tooltip", {
+        name: /don't support connecting gemini/i,
+      }),
+    ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /claude/i }));
 
     expect(window.open).toHaveBeenCalledWith(

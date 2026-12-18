@@ -15,7 +15,7 @@ fi
 MANAGED_PROVIDER_IDS=('hub-codex' 'hub-claude' 'hub-gemini' 'hub-grok' 'hub-deepseek' 'hub-groq')
 PROVIDER_KEYS=('codex' 'claude' 'gemini' 'grok' 'deepseek' 'groq')
 PROVIDER_HUB_IDS=('hub-codex' 'hub-claude' 'hub-gemini' 'hub-grok' 'hub-deepseek' 'hub-groq')
-PROVIDER_NAMES=('Hub William · ChatGPT' 'Hub William · Claude' 'Hub William · Gemini / AGY' 'Hub William · Grok' 'Hub William · DeepSeek' 'Hub William · Groq')
+PROVIDER_NAMES=('Hub William · ChatGPT' 'Hub William · Claude' 'Hub William · Gemini' 'Hub William · Grok' 'Hub William · DeepSeek' 'Hub William · Groq')
 PROVIDER_BASE_PATHS=('/gateway/openai/v1' '/gateway/claude/v1' '/gateway/gemini/v1beta' '/gateway/grok/v1' '/gateway/deepseek' '/gateway/groq/v1')
 PROVIDER_MODELS_PATHS=('/gateway/openai/v1/models' '/gateway/claude/v1/models?limit=1000' '/gateway/gemini/v1beta/models' '/gateway/grok/v1/models' '/gateway/deepseek/models' '/gateway/groq/v1/models')
 OPENCODE_NPMS=('@ai-sdk/openai' '@ai-sdk/anthropic' '@ai-sdk/google' '@ai-sdk/openai' '@ai-sdk/openai' '@ai-sdk/openai')
