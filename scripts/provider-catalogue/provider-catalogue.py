@@ -230,7 +230,7 @@ def artifacts(catalogue):
         text = (ROOT / filename).read_text()
         yield filename, replace_block(text, "# provider-catalogue: begin (generated)", "# provider-catalogue: end", body)
 
-    gateway_sh = "apps/api/src/api/gateway/gateway.sh"
+    gateway_sh = "apps/api/src/api/gateway/install/gateway.sh"
     oc_data = installer_data(catalogue, "opencode")
     omp_data = installer_data(catalogue, "omp")
     native_data = {p["native_cli"]["id"]: p["native_cli"] for p in providers if "native_cli" in p}

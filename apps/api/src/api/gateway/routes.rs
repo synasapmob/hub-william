@@ -21,7 +21,7 @@ use super::{
         groq::{groq_chat, groq_models, groq_responses},
         openai::{openai_models, openai_responses},
     },
-    usage_report::gateway_usage,
+    usage::report::gateway_usage,
 };
 
 pub(crate) fn routes(state: &AppState) -> Router<AppState> {
@@ -78,14 +78,14 @@ fn provider_routes(state: &AppState) -> Router<AppState> {
         super::keys::create_key,
         super::keys::list_keys,
         super::keys::revoke_key,
-        super::usage_report::gateway_usage
+        super::usage::report::gateway_usage
     ),
     components(schemas(
         super::keys::CreatedGatewayKey,
         super::keys::GatewayKey,
-        super::usage_report::GatewayUsage,
-        super::usage_report::GatewayUsageBreakdown,
-        super::usage_report::GatewayUsageDay
+        super::usage::report::GatewayUsage,
+        super::usage::report::GatewayUsageBreakdown,
+        super::usage::report::GatewayUsageDay
     )),
     tags((name = "gateway keys", description = "Revocable keys for provider-specific gateway access"))
 )]

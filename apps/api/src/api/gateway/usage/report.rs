@@ -15,7 +15,7 @@ use sqlx::FromRow;
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 
-use super::database_error;
+use super::super::database_error;
 use crate::{
     api::auth::authenticated_user_id,
     core::{ApiError, AppState},
