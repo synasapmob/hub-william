@@ -9,7 +9,6 @@ mod proxy;
 mod rate_limit;
 mod selection;
 mod usage;
-mod usage_report;
 
 pub(crate) use catalogue::{
     current_live_model_id, fetch_or_cached_claude_catalogue, fetch_or_cached_openai_catalogue,

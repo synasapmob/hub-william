@@ -8,7 +8,7 @@ import { catalogEndpoint } from "./scripts/vite/catalog-endpoint.ts";
 import { siteFiles } from "./scripts/vite/site-files.ts";
 
 const INSTALL_SCRIPT_PATH = fileURLToPath(
-  new URL("../api/src/api/gateway/gateway.sh", import.meta.url),
+  new URL("../api/src/api/gateway/install/gateway.sh", import.meta.url),
 );
 
 /** Where the site names the gateway installer, which the API serves at /gateway.sh. */
