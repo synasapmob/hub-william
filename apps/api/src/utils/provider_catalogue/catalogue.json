@@ -197,7 +197,7 @@
     {
       "id": "gemini",
       "label": "Gemini",
-      "connect_label": "Gemini / AGY",
+      "connect_label": "Gemini",
       "icon": "assets/gemini-icon.svg",
       "catalogue_key": "gemini",
       "hub_id": "hub-gemini",
