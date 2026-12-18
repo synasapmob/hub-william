@@ -5,6 +5,7 @@ import { MemoryRouter, Outlet, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
 
+import { TooltipProvider } from "@/components/ui/tooltip";
 import WorkspaceShellSessionContext from "@/components/workspace-shell/workspace-shell-session-context";
 import { agentService } from "@/services/agent/agent-service";
 import type { AgentConnection } from "@/services/agent/agent-types";
@@ -92,29 +93,31 @@ function renderOrganizationAgents({
 }: RenderOrganizationAgentsOptions = {}) {
   render(
     <QueryClientProvider client={queryClient}>
-      <WorkspaceShellSessionContext.Provider
-        value={{
-          user: {
-            id: "33333333-3333-4333-8333-333333333333",
-            username,
-            recoveryEmail: null,
-          },
-          status: "authenticated",
-          openAuth: vi.fn(),
-          signOut: vi.fn(),
-        }}
-      >
-        <MemoryRouter initialEntries={["/organization/agents"]}>
-          <Routes>
-            <Route
-              path="/organization"
-              element={<Outlet context={{ organization }} />}
-            >
-              <Route path="agents" element={<OrganizationAgentsRoute />} />
-            </Route>
-          </Routes>
-        </MemoryRouter>
-      </WorkspaceShellSessionContext.Provider>
+      <TooltipProvider>
+        <WorkspaceShellSessionContext.Provider
+          value={{
+            user: {
+              id: "33333333-3333-4333-8333-333333333333",
+              username,
+              recoveryEmail: null,
+            },
+            status: "authenticated",
+            openAuth: vi.fn(),
+            signOut: vi.fn(),
+          }}
+        >
+          <MemoryRouter initialEntries={["/organization/agents"]}>
+            <Routes>
+              <Route
+                path="/organization"
+                element={<Outlet context={{ organization }} />}
+              >
+                <Route path="agents" element={<OrganizationAgentsRoute />} />
+              </Route>
+            </Routes>
+          </MemoryRouter>
+        </WorkspaceShellSessionContext.Provider>
+      </TooltipProvider>
     </QueryClientProvider>,
   );
   return queryClient;
@@ -213,29 +216,31 @@ describe("Organization Agents", () => {
 
     render(
       <QueryClientProvider client={createQueryClient()}>
-        <WorkspaceShellSessionContext.Provider
-          value={{
-            user: {
-              id: "33333333-3333-4333-8333-333333333333",
-              username: "minh",
-              recoveryEmail: null,
-            },
-            status: "authenticated",
-            openAuth: vi.fn(),
-            signOut: vi.fn(),
-          }}
-        >
-          <MemoryRouter initialEntries={["/organization/agents"]}>
-            <Routes>
-              <Route
-                path="/organization"
-                element={<Outlet context={{ organization }} />}
-              >
-                <Route path="agents" element={<OrganizationAgentsRoute />} />
-              </Route>
-            </Routes>
-          </MemoryRouter>
-        </WorkspaceShellSessionContext.Provider>
+        <TooltipProvider>
+          <WorkspaceShellSessionContext.Provider
+            value={{
+              user: {
+                id: "33333333-3333-4333-8333-333333333333",
+                username: "minh",
+                recoveryEmail: null,
+              },
+              status: "authenticated",
+              openAuth: vi.fn(),
+              signOut: vi.fn(),
+            }}
+          >
+            <MemoryRouter initialEntries={["/organization/agents"]}>
+              <Routes>
+                <Route
+                  path="/organization"
+                  element={<Outlet context={{ organization }} />}
+                >
+                  <Route path="agents" element={<OrganizationAgentsRoute />} />
+                </Route>
+              </Routes>
+            </MemoryRouter>
+          </WorkspaceShellSessionContext.Provider>
+        </TooltipProvider>
       </QueryClientProvider>,
     );
 
@@ -340,29 +345,31 @@ describe("Organization Agents", () => {
 
     render(
       <QueryClientProvider client={createQueryClient()}>
-        <WorkspaceShellSessionContext.Provider
-          value={{
-            user: {
-              id: "33333333-3333-4333-8333-333333333333",
-              username: "minh",
-              recoveryEmail: null,
-            },
-            status: "authenticated",
-            openAuth: vi.fn(),
-            signOut: vi.fn(),
-          }}
-        >
-          <MemoryRouter initialEntries={["/organization/agents"]}>
-            <Routes>
-              <Route
-                path="/organization"
-                element={<Outlet context={{ organization }} />}
-              >
-                <Route path="agents" element={<OrganizationAgentsRoute />} />
-              </Route>
-            </Routes>
-          </MemoryRouter>
-        </WorkspaceShellSessionContext.Provider>
+        <TooltipProvider>
+          <WorkspaceShellSessionContext.Provider
+            value={{
+              user: {
+                id: "33333333-3333-4333-8333-333333333333",
+                username: "minh",
+                recoveryEmail: null,
+              },
+              status: "authenticated",
+              openAuth: vi.fn(),
+              signOut: vi.fn(),
+            }}
+          >
+            <MemoryRouter initialEntries={["/organization/agents"]}>
+              <Routes>
+                <Route
+                  path="/organization"
+                  element={<Outlet context={{ organization }} />}
+                >
+                  <Route path="agents" element={<OrganizationAgentsRoute />} />
+                </Route>
+              </Routes>
+            </MemoryRouter>
+          </WorkspaceShellSessionContext.Provider>
+        </TooltipProvider>
       </QueryClientProvider>,
     );
 
@@ -409,32 +416,34 @@ describe("Organization Agents", () => {
     });
     render(
       <QueryClientProvider client={createQueryClient()}>
-        <OrganizationAgentsExplorer
-          agents={[
-            {
-              accountLabel: "Claude account",
-              availabilityStatus: "active",
-              createdAt: "2026-09-23T00:00:00Z",
-              id: connection.id,
-              ownerUsername: "other",
-              plan: "Pro",
-              provider: "claude",
-              rateLimitedUntil: null,
-              usage: [{ label: "5-hour limit", value: "70% remaining" }],
-            },
-          ]}
-          currentUsername="minh"
-          isOrganizationOwner={true}
-          onRefresh={vi.fn()}
-          onRefreshComplete={vi.fn()}
-          onRemove={vi.fn()}
-          onResetCredits={vi.fn()}
-          organizationId={organization.id}
-          refreshing={false}
-          removeError={null}
-          removeErrorId={null}
-          removing={false}
-        />
+        <TooltipProvider>
+          <OrganizationAgentsExplorer
+            agents={[
+              {
+                accountLabel: "Claude account",
+                availabilityStatus: "active",
+                createdAt: "2026-09-23T00:00:00Z",
+                id: connection.id,
+                ownerUsername: "other",
+                plan: "Pro",
+                provider: "claude",
+                rateLimitedUntil: null,
+                usage: [{ label: "5-hour limit", value: "70% remaining" }],
+              },
+            ]}
+            currentUsername="minh"
+            isOrganizationOwner={true}
+            onRefresh={vi.fn()}
+            onRefreshComplete={vi.fn()}
+            onRemove={vi.fn()}
+            onResetCredits={vi.fn()}
+            organizationId={organization.id}
+            refreshing={false}
+            removeError={null}
+            removeErrorId={null}
+            removing={false}
+          />
+        </TooltipProvider>
       </QueryClientProvider>,
     );
 
@@ -470,32 +479,34 @@ describe("Organization Agents", () => {
     });
     render(
       <QueryClientProvider client={createQueryClient()}>
-        <OrganizationAgentsExplorer
-          agents={[
-            {
-              accountLabel: "DeepSeek account",
-              availabilityStatus: "active",
-              createdAt: "2026-09-23T00:00:00Z",
-              id: connection.id,
-              ownerUsername: "minh",
-              plan: "API",
-              provider: "deepseek",
-              rateLimitedUntil: null,
-              usage: [],
-            },
-          ]}
-          currentUsername="minh"
-          isOrganizationOwner={false}
-          onRefresh={vi.fn()}
-          onRefreshComplete={vi.fn()}
-          onRemove={vi.fn()}
-          onResetCredits={vi.fn()}
-          organizationId={organization.id}
-          refreshing={false}
-          removeError={null}
-          removeErrorId={null}
-          removing={false}
-        />
+        <TooltipProvider>
+          <OrganizationAgentsExplorer
+            agents={[
+              {
+                accountLabel: "DeepSeek account",
+                availabilityStatus: "active",
+                createdAt: "2026-09-23T00:00:00Z",
+                id: connection.id,
+                ownerUsername: "minh",
+                plan: "API",
+                provider: "deepseek",
+                rateLimitedUntil: null,
+                usage: [],
+              },
+            ]}
+            currentUsername="minh"
+            isOrganizationOwner={false}
+            onRefresh={vi.fn()}
+            onRefreshComplete={vi.fn()}
+            onRemove={vi.fn()}
+            onResetCredits={vi.fn()}
+            organizationId={organization.id}
+            refreshing={false}
+            removeError={null}
+            removeErrorId={null}
+            removing={false}
+          />
+        </TooltipProvider>
       </QueryClientProvider>,
     );
 
@@ -520,7 +531,7 @@ describe("Organization Agents", () => {
   it.each([
     ["chatgpt", "ChatGPT"],
     ["claude", "Claude"],
-    ["gemini", "Gemini / AGY"],
+    ["gemini", "Gemini"],
     ["grok", "Grok"],
     ["deepseek", "DeepSeek"],
     ["groq", "Groq"],
@@ -552,29 +563,34 @@ describe("Organization Agents", () => {
 
       render(
         <QueryClientProvider client={createQueryClient()}>
-          <WorkspaceShellSessionContext.Provider
-            value={{
-              user: {
-                id: "33333333-3333-4333-8333-333333333333",
-                username: "minh",
-                recoveryEmail: null,
-              },
-              status: "authenticated",
-              openAuth: vi.fn(),
-              signOut: vi.fn(),
-            }}
-          >
-            <MemoryRouter initialEntries={["/organization/agents"]}>
-              <Routes>
-                <Route
-                  path="/organization"
-                  element={<Outlet context={{ organization }} />}
-                >
-                  <Route path="agents" element={<OrganizationAgentsRoute />} />
-                </Route>
-              </Routes>
-            </MemoryRouter>
-          </WorkspaceShellSessionContext.Provider>
+          <TooltipProvider>
+            <WorkspaceShellSessionContext.Provider
+              value={{
+                user: {
+                  id: "33333333-3333-4333-8333-333333333333",
+                  username: "minh",
+                  recoveryEmail: null,
+                },
+                status: "authenticated",
+                openAuth: vi.fn(),
+                signOut: vi.fn(),
+              }}
+            >
+              <MemoryRouter initialEntries={["/organization/agents"]}>
+                <Routes>
+                  <Route
+                    path="/organization"
+                    element={<Outlet context={{ organization }} />}
+                  >
+                    <Route
+                      path="agents"
+                      element={<OrganizationAgentsRoute />}
+                    />
+                  </Route>
+                </Routes>
+              </MemoryRouter>
+            </WorkspaceShellSessionContext.Provider>
+          </TooltipProvider>
         </QueryClientProvider>,
       );
 
