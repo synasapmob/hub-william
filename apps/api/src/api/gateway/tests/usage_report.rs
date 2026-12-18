@@ -5,7 +5,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::{
-    api::gateway::usage_report::usage_for_user,
+    api::gateway::usage::report::usage_for_user,
     core::{ApiError, AppConfig, AppState},
 };
 

@@ -2,6 +2,8 @@
 //! it: one row per generation request in `gateway_usage_events`, plus the
 //! organization view of the requests that finished in `organization_usage_events`.
 
+pub(super) mod report;
+
 use axum::http::HeaderMap;
 use serde_json::{Map, Value};
 use uuid::Uuid;
