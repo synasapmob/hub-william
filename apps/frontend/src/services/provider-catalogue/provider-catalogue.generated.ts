@@ -120,7 +120,7 @@ const providerCatalogue: ProviderCatalogue = {
       chat_capabilities: ["chat", "image_input"],
       discovery: {
         strategy: "official_docs",
-        docs_url: "https://learn.chatgpt.com/docs/models.md",
+        docs_url: "https://developers.openai.com/api/docs/models/all.md",
       },
       gateway: {
         base_path: "/gateway/openai/v1",

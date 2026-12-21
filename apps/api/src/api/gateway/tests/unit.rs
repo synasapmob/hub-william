@@ -772,47 +772,44 @@ fn parse_claude_models_markdown_is_none_without_the_api_id_row() {
 }
 
 #[test]
-fn parse_openai_models_markdown_keeps_recommended_and_rollout_models() {
+fn parse_openai_models_markdown_reads_current_model_sections() {
     let markdown = r#"
-## Recommended models
+## Flagship models
 
-GPT-5.6 Sol, GPT-5.6 Terra, and GPT-5.6 Luna remain available during the rollout.
+- [GPT-6.3 Astra](/api/docs/models/gpt-6.3-astra.md): Flagship model
+- [GPT-6.2 Sol](/api/docs/models/gpt-6.2-sol.md): Everyday model
+- [GPT-6.1 Terra](/api/docs/models/gpt-6.1-terra.md): Fast model
+- [GPT-6 Luna](/api/docs/models/gpt-6-luna.md): Efficient model
 
-<ModelDetails
-  name="gpt-6-astra"
-  slug="gpt-6-astra"
-/>
-<ModelDetails
-  name="gpt-6-sol"
-  slug="gpt-6-sol"
-/>
-<ModelDetails
-  name="gpt-6-luna"
-  slug="gpt-6-luna"
-/>
+## More models
 
-## Other models
+- [GPT-6.2 Astra](/api/docs/models/gpt-6.2-astra.md): Previous flagship
+- [GPT-6 Astra](/api/docs/models/gpt-6-astra.md): Previous flagship
+- [GPT-6.1 Sol](/api/docs/models/gpt-6.1-sol.md): Previous Sol
+- [GPT-6 Sol](/api/docs/models/gpt-6-sol.md): Previous Sol
+- [GPT-5.6 Sol](/api/docs/models/gpt-5.6-sol.md): Previous generation
+- [GPT-5.6 Terra](/api/docs/models/gpt-5.6-terra.md): Previous generation
+- [GPT-5.6 Luna](/api/docs/models/gpt-5.6-luna.md): Previous generation
 
-<ModelDetails name="gpt-5.5" slug="gpt-5.5" />
+## Deprecated models
 
-## Deprecated Codex models
-
-The `gpt-5.4` and `gpt-5.3-codex` models have retired.
+- [GPT-5.3-Codex](/api/docs/models/gpt-5.3-codex.md): Retired model
 "#;
     let parsed = parse_openai_models_markdown(markdown).unwrap();
     assert_eq!(parsed["object"], "list");
     let models = parsed["data"].as_array().unwrap();
-    assert_eq!(models.len(), 6);
-    assert_eq!(models[0]["id"], "gpt-6-astra");
-    assert_eq!(models[0]["name"], "GPT-6 Astra");
-    assert_eq!(models[1]["id"], "gpt-6-sol");
-    assert_eq!(models[2]["id"], "gpt-6-luna");
-    assert_eq!(models[3]["id"], "gpt-5.6-sol");
-    assert_eq!(models[4]["id"], "gpt-5.6-terra");
-    assert_eq!(models[5]["id"], "gpt-5.6-luna");
+    assert_eq!(models.len(), 11);
+    assert_eq!(models[0]["id"], "gpt-6.3-astra");
+    assert_eq!(models[0]["name"], "GPT-6.3 Astra");
+    assert_eq!(models[1]["id"], "gpt-6.2-sol");
+    assert_eq!(models[2]["id"], "gpt-6.1-terra");
+    assert_eq!(models[3]["id"], "gpt-6-luna");
+    assert_eq!(models[4]["id"], "gpt-6.2-astra");
+    assert_eq!(models[8]["id"], "gpt-5.6-sol");
+    assert_eq!(models[10]["id"], "gpt-5.6-luna");
     assert!(
         parse_openai_models_markdown(
-            "## Browse our full catalog of models\n- [GPT-5.5](/api/docs/models/gpt-5.5.md)"
+            "## Deprecated models\n- [GPT-6.4 Astra](/api/docs/models/gpt-6.4-astra.md)"
         )
         .is_none()
     );
