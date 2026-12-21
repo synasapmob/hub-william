@@ -11,7 +11,7 @@ mod selection;
 mod usage;
 
 pub(crate) use catalogue::{
-    current_live_model_id, fetch_or_cached_claude_catalogue, fetch_or_cached_openai_catalogue,
+    current_live_model_id, fetch_openai_catalogue, fetch_or_cached_claude_catalogue,
 };
 // The Playground tests compare their catalogues with these.
 #[cfg(test)]

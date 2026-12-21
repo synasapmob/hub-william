@@ -147,9 +147,13 @@ pub async fn models(
         ApiError::Provider("The provider returned an invalid model catalogue.".to_owned())
     })?;
     let current_catalogue = match provider {
-        AgentProvider::Chatgpt => {
-            Some(gateway::fetch_or_cached_openai_catalogue(&state.http).await)
-        }
+        AgentProvider::Chatgpt => Some(
+            gateway::fetch_openai_catalogue(
+                &state.http,
+                state.config.openai_models_docs_url.as_deref(),
+            )
+            .await?,
+        ),
         AgentProvider::Claude => Some(gateway::fetch_or_cached_claude_catalogue(&state.http).await),
         _ => None,
     };
@@ -178,9 +182,9 @@ pub async fn models(
     Ok(Json(models))
 }
 
-// The picker intersects the chosen account's live models with the same current
-// catalogue used by gateway installers. Grok and DeepSeek are filtered at the
-// gateway boundary as well so every client sees their current lineup.
+// The picker intersects the chosen account's live models with each provider's
+// current catalogue. Grok and DeepSeek are filtered at the gateway boundary as
+// well so every client sees their current lineup.
 fn current_playground_model(
     provider: AgentProvider,
     id: &str,

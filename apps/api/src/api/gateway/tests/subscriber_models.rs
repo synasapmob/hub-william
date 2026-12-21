@@ -28,10 +28,7 @@ use uuid::Uuid;
 
 use crate::{
     api::gateway::{
-        catalogue::{
-            CLAUDE_DOCS_CACHE, OPENAI_DOCS_CACHE, default_claude_model_catalogue,
-            default_openai_model_catalogue,
-        },
+        catalogue::{CLAUDE_DOCS_CACHE, default_claude_model_catalogue},
         keys::hash_gateway_key,
         providers::{claude::claude_models, openai::openai_models},
     },
@@ -64,17 +61,27 @@ async fn chatgpt_models(
     if token != "Bearer chatgpt-token" {
         return (StatusCode::UNAUTHORIZED, Json(json!({})));
     }
-    // The catalogue also carries gpt-6-astra, gpt-6-luna and gpt-5.6-terra;
-    // this subscription has neither them nor a hidden or retired entry.
     (
         StatusCode::OK,
         Json(json!({ "models": [
+            { "slug": "gpt-6.3-astra", "visibility": "list" },
             { "slug": "gpt-6-sol", "visibility": "list" },
             { "slug": "gpt-5.6-luna", "visibility": "list" },
             { "slug": "gpt-6-luna", "visibility": "hide" },
             { "slug": "retired-model", "visibility": "list" }
         ] })),
     )
+}
+
+async fn openai_model_docs() -> &'static str {
+    r#"
+## Flagship models
+- [GPT-6.3 Astra](/api/docs/models/gpt-6.3-astra.md): Current flagship
+- [GPT-6.2 Sol](/api/docs/models/gpt-6.2-sol.md): Everyday model
+
+## More models
+- [GPT-5.6 Luna](/api/docs/models/gpt-5.6-luna.md): Previous generation
+"#
 }
 
 async fn claude_models_upstream(
@@ -144,21 +151,18 @@ async fn add_connection(state: &AppState, user_id: Uuid, provider: &str, access_
 }
 
 async fn start(pool: PgPool) -> Harness {
-    // The docs catalogue is cached process-wide; seed it so no test reaches the
-    // network and every run sees the same current catalogue.
-    for (cache, catalogue) in [
-        (&OPENAI_DOCS_CACHE, default_openai_model_catalogue()),
-        (&CLAUDE_DOCS_CACHE, default_claude_model_catalogue()),
-    ] {
-        let cache = cache.get_or_init(|| std::sync::RwLock::new((Instant::now(), Value::Null)));
-        *cache.write().unwrap() = (Instant::now(), catalogue);
-    }
+    // Codex docs are fetched from this harness for each request. Claude still
+    // uses its process cache.
+    let cache =
+        CLAUDE_DOCS_CACHE.get_or_init(|| std::sync::RwLock::new((Instant::now(), Value::Null)));
+    *cache.write().unwrap() = (Instant::now(), default_claude_model_catalogue());
     let fake = FakeUpstream {
         tokens: Arc::new(Mutex::new(Vec::new())),
         claude_status: Arc::new(Mutex::new(StatusCode::OK)),
     };
     let router = Router::new()
         .route("/codex/models", get(chatgpt_models))
+        .route("/openai-models.md", get(openai_model_docs))
         .route("/v1/models", get(claude_models_upstream))
         .with_state(fake.clone());
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -167,6 +171,7 @@ async fn start(pool: PgPool) -> Harness {
     let config = AppConfig {
         chatgpt_codex_models_url: format!("{url}/codex/models"),
         claude_models_url: format!("{url}/v1/models?limit=1000"),
+        openai_models_docs_url: Some(format!("{url}/openai-models.md")),
         ..AppConfig::default()
     };
     let state = AppState {
@@ -228,7 +233,7 @@ async fn chatgpt_key_lists_only_models_the_subscription_has(pool: PgPool) {
     let response = openai_models(State(harness.state.clone()), key_headers())
         .await
         .unwrap();
-    assert_eq!(ids(response).await, ["gpt-6-sol", "gpt-5.6-luna"]);
+    assert_eq!(ids(response).await, ["gpt-6.3-astra", "gpt-5.6-luna"]);
     assert_eq!(
         *harness.fake.tokens.lock().unwrap(),
         ["Bearer chatgpt-token"],
