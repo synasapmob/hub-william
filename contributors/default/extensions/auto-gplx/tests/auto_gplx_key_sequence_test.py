@@ -219,35 +219,14 @@ class ParseTimesTest(unittest.TestCase):
 
 
 class PointerRowsTest(unittest.TestCase):
-    def test_a_saved_list_comes_back_as_it_was(self):
-        rows = [("1", None, "10"), ("4", 1, "300"), ("2", 2, "0")]
+    def test_round_times_survive_a_save_and_restore(self):
+        rows = [("1", keys.PRACTICE, "35")]
+        self.assertEqual(keys.state_from_pointer_rows(rows), [{"times": "35"}])
+        self.assertEqual(keys.pointer_rows_from_state({"steps": [{"times": "35"}]}), rows)
 
-        self.assertEqual(keys.pointer_rows_from_state({"steps": keys.state_from_pointer_rows(rows)}), rows)
-
-    def test_the_rows_kept_are_plain_data(self):
-        self.assertEqual(keys.state_from_pointer_rows([("3", 1, "5")]), [{"option": "3", "entry": 1, "times": "5"}])
-
-    def test_with_nothing_saved_it_is_the_first_run_list_of_options_1_and_2(self):
-        for state in ({}, None, "x", {"steps": []}, {"steps": "no"}, {"steps": [{"times": "zz"}]}, {"pointer": 1}):
-            self.assertEqual(keys.pointer_rows_from_state(state), list(keys.DEFAULT_POINTER_ROWS), state)
-
-        self.assertEqual(keys.DEFAULT_POINTER_ROWS, (("1", None, "0"), ("2", None, "0")))
-
-    def test_a_row_that_makes_no_sense_is_left_out_and_the_rest_stay(self):
-        saved = [{"option": "1", "entry": None, "times": "10"}, {"option": "5", "entry": None, "times": "10"}, {"option": "x", "entry": None, "times": "10"},
-                 {"option": "1", "entry": 3, "times": "10"}, {"option": "1", "entry": 1, "times": "1000"}, "x", {"option": 2, "entry": 2, "times": "20"}]
-
-        self.assertEqual(keys.pointer_rows_from_state({"steps": saved}), [("1", None, "10"), ("2", 2, "20")])
-
-    def test_a_row_of_an_earlier_version_that_clicked_a_position_takes_the_option_of_its_place(self):
-        saved = [{"position": [1, 2], "entry": None, "times": "10"}, {"position": None, "entry": 2, "times": "0"}] + [{"position": [3, 4], "entry": None, "times": "1"}] * 4
-
-        self.assertEqual([option for option, _entry, _times in keys.pointer_rows_from_state({"steps": saved})], ["1", "2", "3", "4", "4", "4"])  # (no more than 4)
-
-    def test_no_more_rows_than_the_limit_are_taken(self):
-        saved = [{"option": "1", "entry": None, "times": "5"}] * (keys.MAX_STEPS + 5)
-
-        self.assertEqual(len(keys.pointer_rows_from_state({"steps": saved})), keys.MAX_STEPS)
+    def test_invalid_settings_use_ten_questions(self):
+        for state in ({}, None, "x", {"steps": []}, {"steps": "no"}, {"steps": [{"times": "zz"}]}):
+            self.assertEqual(keys.pointer_rows_from_state(state), [("1", keys.PRACTICE, "10")])
 
 
 class OptionTest(unittest.TestCase):

@@ -65,11 +65,11 @@ export default function ExtensionsAutoGplxRoute() {
 
               <p className="max-w-2xl text-base text-muted-foreground">
                 Auto GPLX moves the mouse to a spot you save on your screen and
-                clicks it, on a timer or non-stop, and clicks the answers you
-                choose by their number (1-, 2-...), wherever they are on the
-                screen, in the order and at the pace you set. Save a position,
-                set your steps, press Start Auto, and press Esc to stop, from
-                any app.
+                clicks it, on a timer or non-stop. Pointer reads each question
+                on screen and clicks its answer from the question bank, using
+                the first answer when a question is unknown. Set Times and the
+                Done and Practice positions, press Start Auto, and press Esc to
+                stop from any app.
               </p>
             </div>
           </header>

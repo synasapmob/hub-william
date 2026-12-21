@@ -1,9 +1,4 @@
-import {
-  ACTION_ROLES,
-  type SimTab,
-  type StepAction,
-  type Timeline,
-} from "./auto-gplx-timeline";
+import { ACTION_ROLES, type SimTab, type Timeline } from "./auto-gplx-timeline";
 
 /** How long, in seconds, what a click or a key leaves behind is seen. */
 export const EFFECT_SECONDS = {
@@ -46,9 +41,6 @@ export interface Scene {
   segments: { mode: string; type: string };
   button: { label: string; red: boolean };
   popover: Popover | null;
-  dropdown: { anchor: string; cur: StepAction } | null;
-  /** How many rows the list of steps has (a run begins with two; + Add makes it three). */
-  rows: number;
   /** The clicks each step has made so far. */
   made: number[];
   /** The step under way. */
@@ -82,12 +74,7 @@ function firstFields(tab: SimTab) {
     return fields;
   }
 
-  // A new step has its number for its Option.
-  for (let row = 0; row < 3; row += 1) {
-    fields[`opt-${row}`] = String(row + 1);
-    fields[`sel-${row}`] = "none";
-    fields[`t-${row}`] = "0";
-  }
+  fields["t-0"] = "10";
 
   for (const role of ACTION_ROLES) fields[`ap-${role}`] = "X=0, Y=0";
 
@@ -102,7 +89,6 @@ function firstScene(tab: SimTab): Scene {
     counts: {},
     // Where the mouse waits before it goes to the first box.
     cursor: { fx: 0.82, fy: 0.66, id: "screen", warp: false },
-    dropdown: null,
     elapsed: 0,
     faded: false,
     fields: firstFields(tab),
@@ -110,11 +96,10 @@ function firstScene(tab: SimTab): Scene {
     highlighted: null,
     hit: [],
     lit: [],
-    made: [0, 0, 0],
+    made: [0],
     marker: null,
     popover: null,
     ripples: [],
-    rows: tab === "click" ? 0 : 2,
     segments: { mode: "Timer", type: "One" },
     stats: { a: 0, n: 0, r: 0 },
     tapped: [],
@@ -201,15 +186,6 @@ export function sceneAt(timeline: Timeline, time: number): Scene {
         break;
       case "popclose":
         scene.popover = null;
-        break;
-      case "dd":
-        scene.dropdown = { anchor: event.anchor, cur: event.cur };
-        break;
-      case "ddclose":
-        scene.dropdown = null;
-        break;
-      case "addrow":
-        scene.rows = 3;
         break;
       case "key":
         keys.push({ at: event.t, id: event.id });

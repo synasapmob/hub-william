@@ -123,30 +123,12 @@ describe("the scene of the Click tab", () => {
 describe("the scene of the Pointer tab", () => {
   const timeline = buildTimeline("pointer");
 
-  it("begins with the two steps of a first run, each with its number for its Option", () => {
-    const scene = sceneAt(timeline, 0);
-
-    expect(scene.rows).toBe(2);
-    expect(scene.fields).toMatchObject({
-      "opt-0": "1",
-      "opt-1": "2",
-      "sel-0": "none",
-      "sel-1": "none",
-      "t-0": "0",
-      "t-1": "0",
+  it("begins with one Times field and only Done and Practice positions", () => {
+    expect(sceneAt(timeline, 0).fields).toEqual({
+      "t-0": "10",
+      "ap-Done": "X=0, Y=0",
+      "ap-Practice": "X=0, Y=0",
     });
-    expect(scene.fields["ap-Done"]).toBe("X=0, Y=0");
-    expect(Object.keys(scene.fields).some((id) => id.startsWith("chip-"))).toBe(
-      false,
-    );
-  });
-
-  it("adds a third step, with 3 for its Option, at + Add", () => {
-    const add = timeOf(timeline, "addrow");
-
-    expect(sceneAt(timeline, add - EPSILON).rows).toBe(2);
-    expect(sceneAt(timeline, add + EPSILON).rows).toBe(3);
-    expect(sceneAt(timeline, add + EPSILON).fields["opt-2"]).toBe("3");
   });
 
   it("takes the text of a box when it is pressed, then types the new one", () => {
@@ -155,47 +137,12 @@ describe("the scene of the Pointer tab", () => {
 
     expect(taken.id).toBe("t-0");
     expect(sceneAt(timeline, taken.t + EPSILON).highlighted).toBe("t-0");
-    expect(sceneAt(timeline, taken.t + EPSILON).fields["t-0"]).toBe("0");
+    expect(sceneAt(timeline, taken.t + EPSILON).fields["t-0"]).toBe("10");
 
     const after = sceneAt(timeline, (typed?.t ?? 0) + EPSILON);
 
     expect(after.highlighted).toBeNull();
     expect(after.fields["t-0"]).toBe("3");
-  });
-
-  it("shows the list of an Action open on the step that is set", () => {
-    const open = timeOf(timeline, "dd");
-    const close = timeOf(timeline, "ddclose");
-
-    expect(sceneAt(timeline, open + EPSILON).dropdown).toEqual({
-      anchor: "sel-0",
-      cur: "none",
-    });
-    expect(sceneAt(timeline, close + EPSILON).dropdown).toBeNull();
-    expect(sceneAt(timeline, close + EPSILON).fields["sel-0"]).toBe("Retry");
-  });
-
-  it("has every box at its value when Start Auto is pressed", () => {
-    const start = timeOf(timeline, "runstart");
-    const scene = sceneAt(timeline, start - 0.3);
-
-    expect(scene.rows).toBe(3);
-    expect(
-      [0, 1, 2].map((row) => [
-        scene.fields[`opt-${row}`],
-        scene.fields[`sel-${row}`],
-        scene.fields[`t-${row}`],
-      ]),
-    ).toEqual([
-      ["1", "Retry", "3"],
-      ["2", "none", "2"],
-      ["3", "Practice", "1"],
-    ]);
-    expect(
-      ["Done", "Retry", "Practice"].map((role) => scene.fields[`ap-${role}`]),
-    ).toEqual(["X=1120, Y=620", "X=640, Y=620", "X=160, Y=620"]);
-    expect(scene.popover).toBeNull();
-    expect(scene.marker).not.toBeNull();
   });
 
   it("fades the window when a spot is picked, and again while it runs", () => {
@@ -217,12 +164,12 @@ describe("the scene of the Pointer tab", () => {
     const scene = sceneAt(timeline, stop + 1);
 
     expect([1, 2, 3, 4].map((option) => scene.counts[`ans-${option}`])).toEqual(
-      [3, 2, 1, undefined],
+      [undefined, undefined, 3, undefined],
     );
     expect(
-      ["Done", "Retry", "Practice"].map((role) => scene.counts[`act-${role}`]),
-    ).toEqual([3, 2, 1]);
-    expect(scene.stats).toEqual({ a: 6, n: 6, r: 6 });
+      ["Done", "Practice"].map((role) => scene.counts[`act-${role}`]),
+    ).toEqual([1, 2]);
+    expect(scene.stats).toEqual({ a: 3, n: 3, r: 3 });
     // It is the first step again that is under way, with 0 made.
     expect(scene.active).toBe(0);
     expect(scene.made[0]).toBe(0);

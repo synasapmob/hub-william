@@ -1,7 +1,7 @@
 """Build the macOS app: .venv/bin/python setup.py py2app  ->  dist/Auto GPLX.app"""
 from setuptools import setup
 
-BANK = "questions.json"  # the bank of questions of the Smart Pointer tab: it goes in the Resources of the app, where question_bank.py looks for it
+BANK = "questions.json"  # the bank of questions of the Pointer tab: it goes in the Resources of the app, where question_bank.py looks for it
 
 setup(
     app=["qt_app.py"],

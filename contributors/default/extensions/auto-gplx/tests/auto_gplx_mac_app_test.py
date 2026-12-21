@@ -30,7 +30,6 @@ class MacWindowTest(MacWindowCase):
         self.assertEqual(qt_app.input_mode(), "mac")
         self.assertEqual(self.window.mode, "mac")
         self.assertEqual(qt_app.SHORTCUT_NAMES, ["Opt+/", "Opt+.", "Opt+,"])
-        self.assertEqual([self.window.pointer.step_rows[0].entry.itemText(index) for index in range(self.window.pointer.step_rows[0].entry.count())], ["none", "Retry", "Practice"])
         self.assertIsInstance(self.window.system, mac_system.MacSystem)
 
     def test_the_sounds_of_a_mac_are_those_of_mac_system(self):
@@ -126,12 +125,12 @@ class MacWindowTest(MacWindowCase):
 
         self.assertIn("macOS", output.getvalue())
         self.assertIn("Accessibility: allowed", output.getvalue())
-        self.assertIn("Smart Pointer: 1 questions in the bank", output.getvalue())  # the bank of the tests has one question
+        self.assertIn("Pointer: 1 questions in the bank", output.getvalue())  # the bank of the tests has one question
 
         with mock.patch.dict("os.environ", {"AUTO_GPLX_QUESTIONS": self.bank_file + ".missing"}), contextlib.redirect_stdout(io.StringIO()) as nothing:
             qt_app.run_check()
 
-        self.assertIn("Smart Pointer: off, this copy has no bank of questions", nothing.getvalue())
+        self.assertIn("Pointer: off, this copy has no bank of questions", nothing.getvalue())
 
         self.allowed = False
         output = io.StringIO()
@@ -208,8 +207,8 @@ class MacWindowTest(MacWindowCase):
     def test_a_shortcut_click_has_no_modifier(self):
         window = self.window
 
-        window.pointer.set_rows([("1", 1, "0")])  # Opt+. at the start of the step: it clicks the spot of Opt+.
-        window.pointer.shortcut_positions[1] = (640, 360)
+        window.pointer.set_rows([("1", 2, "0")])  # Opt+. at the start of the step: it clicks the spot of Opt+.
+        window.pointer.shortcut_positions[2] = (640, 360)
         window.pointer.press_delays = "0.2"
         window.pointer.button.click()
 
@@ -298,7 +297,7 @@ class MacWindowTest(MacWindowCase):
         window = self.window
 
         window.camera_check.setChecked(False)
-        window.pointer.set_rows([("1", 1, "130"), ("2", None, "0")])
+        window.pointer.set_rows([("1", 2, "130")])
         window.position = (5, 6)
         window.save_state()
 
@@ -309,7 +308,7 @@ class MacWindowTest(MacWindowCase):
 
         self.assertFalse(again.camera_check.isChecked())
         self.assertFalse(again.pointer.camera_check.isChecked())
-        self.assertEqual([step_row.values() for step_row in again.pointer.step_rows], [("1", 1, "130"), ("2", None, "0")])
+        self.assertEqual([step_row.values() for step_row in again.pointer.step_rows], [("1", 2, "130")])
         self.assertEqual(again.position, (5, 6))
 
     def test_the_state_file_of_the_old_mac_app_is_read_and_what_it_had_for_ocr_is_let_be(self):
