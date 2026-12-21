@@ -3,7 +3,7 @@
 #
 # Opens windows in your own Chrome (on a Mac; it finds the profile that has View > Developer > Allow JavaScript
 # from Apple Events turned on), loads the job lists of ITviec, TopCV, CareerViet, Indeed, Startup.jobs, Jobfound,
-# Employment Hero, JobCube, JobStreet and the career pages of WorldQuant, Topicus Vietnam, Symbotic, Lecle Vietnam, Luce and Axon and reads
+# Employment Hero, JobCube, JobStreet and the career pages of WorldQuant, Topicus Vietnam, Symbotic, Lecle Vietnam, Luce, Axon and ONE Tech Stop and reads
 # the job cards each page renders: title, company, location, salary, experience, work model, posted
 # age, skills and the link. It writes a dated folder with jobs.xlsx (click a job's title to open it),
 # jobs.csv (the same jobs as plain text, with a url column) and report.json, which says for each site
@@ -324,6 +324,31 @@ AXON_NEXT = """() => {
   if (![...current.parentElement.children].some((sibling) => Number(sibling.textContent.trim()) > page)) return null;
   url.searchParams.set(key, String(page + 1));
   return url.href;
+}"""
+
+ONETECHSTOP_CAREERS = "https://ots.one-line.com/vi/careers"
+
+# ONE Tech Stop draws its whole list at once from its own API (12 jobs on 2026-12-21). A card is a clickable box, not a
+# link, so the job's id is read from the props of the card's React component: the site opens a job at
+# /vi/careers/<title slug>-<id>, and /vi/careers/<id> opens the same page. A card with no id points at the careers page.
+# The class names carry a build hash, so they are matched by their prefix. A card reads: title, then a tag for each
+# place ("Ho Chi Minh - Vietnam", "Singapore"), then the levels ("Middle, Senior"). The years of experience are not
+# on the card, only in the props, and are often a bare number ("3", "2-5"), so they are given a unit.
+ONETECHSTOP_EXTRACT = """() => {
+  const clean = (el) => (el ? el.textContent.replace(/\\s+/g, " ").trim() : "");
+  return [...document.querySelectorAll('[class*="JobsCard_wrapper"]')].map((card) => {
+    const fiber = Object.keys(card).find((key) => key.startsWith("__reactFiber"));
+    const props = (fiber && card[fiber].return && card[fiber].return.memoizedProps) || {};
+    const years = String(props.yoe || "").trim();
+    return {
+      title: clean(card.querySelector('[class*="JobsCard_jobsType"]')),
+      url: props.id ? location.origin + "/vi/careers/" + props.id : location.origin + "/vi/careers",
+      company: "ONE Tech Stop",
+      location: [...card.querySelectorAll('[class*="JobsCard_jobsCompanyTag"]')].map(clean).join("; "),
+      experience: /^\\d+\\s*(?:[-–+]\\s*\\d*)?$/.test(years) ? years + " years" : years,
+      tags: [...card.querySelectorAll('[aria-description="tag-content"]:not([class*="JobsCard_jobsCompanyTag"])')].map(clean),
+    };
+  });
 }"""
 
 
@@ -778,6 +803,10 @@ SOURCES = {
         "axon", "Axon", "www.axon.com", lambda keyword: AXON_CAREERS,
         '#careers-all ul > li:has(a[href^="/careers/job/"])', "", AXON_EXTRACT, AXON_NEXT, False,
         no_results='#careers-all p:has-text("We cannot find any career")', searchable=False,
+    ),
+    "onetechstop": Source(
+        "onetechstop", "ONE Tech Stop", "ots.one-line.com", lambda keyword: ONETECHSTOP_CAREERS,
+        '[class*="JobsCard_wrapper"]', "", ONETECHSTOP_EXTRACT, NO_NEXT, False, searchable=False,
     ),
 }
 

@@ -24,6 +24,7 @@ export const JOB_CRAWLER_CAREER_PAGES: readonly JobCrawlerOption[] = [
   { value: "lecle", label: "Lecle Vietnam" },
   { value: "luce", label: "Luce" },
   { value: "axon", label: "Axon" },
+  { value: "onetechstop", label: "ONE Tech Stop" },
 ];
 
 export const JOB_CRAWLER_SITES: readonly JobCrawlerOption[] = [
