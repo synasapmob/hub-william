@@ -333,15 +333,48 @@ describe("SkillsCatalog pictures", () => {
     ]);
   });
 
-  it("plays the video of a card on its own, muted so that the browser lets it, and again and again", () => {
+  it("keeps the video of a card stopped by default, muted and ready to loop", () => {
     const { container } = renderSkills("/skills", null);
     const video = container.querySelector(
       'video:not([src*="vincentwei1021.github.io"])',
     );
 
-    expect(video).toHaveAttribute("autoplay");
+    expect(video).not.toHaveAttribute("autoplay");
     expect(video).toHaveProperty("muted", true);
     expect(video).toHaveAttribute("loop");
+  });
+
+  it("shows play and playback progress over a card video", () => {
+    const { container } = renderSkills("/skills", null);
+    const video = container.querySelector("video")!;
+    const media = video.parentElement!;
+    const card = media.closest("button")!;
+    const progress = media.querySelector("circle[stroke-dasharray]")!;
+    const circumference = Number(progress.getAttribute("stroke-dasharray"));
+
+    expect(media.querySelector("svg.lucide-play")).toBeInTheDocument();
+    expect(Number(progress.getAttribute("stroke-dashoffset"))).toBeCloseTo(
+      circumference,
+    );
+
+    fireEvent.mouseEnter(card.querySelector("h3")!);
+    Object.defineProperties(video, {
+      currentTime: { configurable: true, value: 5, writable: true },
+      duration: { configurable: true, value: 10 },
+    });
+    fireEvent.timeUpdate(video);
+
+    expect(media.querySelector("svg.lucide-audio-lines")).toBeInTheDocument();
+    expect(Number(progress.getAttribute("stroke-dashoffset"))).toBeCloseTo(
+      circumference / 2,
+    );
+
+    fireEvent.mouseLeave(card);
+
+    expect(media.querySelector("svg.lucide-play")).toBeInTheDocument();
+    expect(Number(progress.getAttribute("stroke-dashoffset"))).toBeCloseTo(
+      circumference,
+    );
   });
 
   it("shows the video of a skill in its sheet, with controls", () => {
@@ -534,7 +567,7 @@ describe("SkillsCatalog of the owner of a library of shots", () => {
     expect(screen.queryByText("Claude Code")).toBeNull();
   });
 
-  it("plays a clip only while its card is on the screen: it stops when the card leaves and plays again when it is back", () => {
+  it("plays a clip only while hovered and on screen", () => {
     const play = vi
       .spyOn(HTMLMediaElement.prototype, "play")
       .mockResolvedValue();
@@ -542,20 +575,29 @@ describe("SkillsCatalog of the owner of a library of shots", () => {
       .spyOn(HTMLMediaElement.prototype, "pause")
       .mockImplementation(() => {});
     const { container } = renderSkills("/skills/oso95", "oso95");
-    const card = container.querySelector("video")?.parentElement;
+    const media = container.querySelector("video")?.parentElement;
+    const card = media?.closest("button");
 
-    expect(play).toHaveBeenCalled();
+    expect(play).not.toHaveBeenCalled();
+
+    fireEvent.mouseEnter(card!);
+
+    expect(play).toHaveBeenCalledOnce();
 
     play.mockClear();
     pause.mockClear();
-    moveOnScreen(card!, false);
+    moveOnScreen(media!, false);
 
     expect(pause).toHaveBeenCalledOnce();
     expect(play).not.toHaveBeenCalled();
 
-    moveOnScreen(card!, true);
+    moveOnScreen(media!, true);
 
     expect(play).toHaveBeenCalledOnce();
+
+    fireEvent.mouseLeave(card!);
+
+    expect(pause).toHaveBeenCalled();
   });
 
   it("shows ten more cards each time the end of the list is near, until there are no more", async () => {
