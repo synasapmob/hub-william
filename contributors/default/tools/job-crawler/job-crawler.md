@@ -2,7 +2,7 @@
 
 Collect IT job listings from the job boards ITviec, TopCV, CareerViet, Indeed, Startup.jobs, Jobfound,
 Employment Hero, JobCube and JobStreet and from the career pages of WorldQuant, Topicus Vietnam, Symbotic,
-Lecle Vietnam, Luce and Axon into a spreadsheet on your computer. It opens a real Chrome window,
+Lecle Vietnam, Luce, Axon and ONE Tech Stop into a spreadsheet on your computer. It opens a real Chrome window,
 reads the job cards each page renders and writes `jobs.xlsx`, `jobs.csv` and a
 `report.json` to a dated folder, with the jobs of the companies or places you ask
 for. The pages are read from the sites and the files stay on your computer;
@@ -47,7 +47,7 @@ tags, name the folder, and copy the command it builds.
 | Option             | Default                  | What it does                                                                                                                                                                                 |
 | ------------------ | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `--output-dir`     | `~/Documents/jobs`       | Where the dated run folder is created                                                                                                                                                        |
-| `--sources`        | all                      | Comma-separated sites: `itviec`, `topcv`, `careerviet`, `indeed`, `startupjobs`, `jobfound`, `employmenthero`, `jobcube`, `jobstreet`, `worldquant`, `topicus`, `symbotic`, `lecle`, `luce`, `axon`    |
+| `--sources`        | all                      | Comma-separated sites: `itviec`, `topcv`, `careerviet`, `indeed`, `startupjobs`, `jobfound`, `employmenthero`, `jobcube`, `jobstreet`, `worldquant`, `topicus`, `symbotic`, `lecle`, `luce`, `axon`, `onetechstop` |
 | `--keyword`        | none                     | Search a job board for a word such as `python`; on a company page, keep titles and tags that contain it                                                                                      |
 | `--role`           | none                     | Keep only jobs whose title has one of these roles (see Filters)                                                                                                                              |
 | `--date`           | `30`                     | Keep only jobs posted or edited in the last this many days, such as `60` or `90`; `0` keeps every date (see Filters)                                                                         |
@@ -290,7 +290,7 @@ search it: it reads two categories, `it` and `software-developer`, and a job tha
 
 Each is one list on one page, read in full. None names the company on every card
 or can be searched, so the tool says the company itself and `--keyword` only
-filters the titles it reads. Counts are from 2026-11-27 (Axon's from 2026-12-03).
+filters the titles it reads. Counts are from 2026-11-27 (Axon's from 2026-12-03, ONE Tech Stop's from 2026-12-21).
 
 | Source       | Page                            | Jobs | What to know                                                                                                                                              |
 | ------------ | ------------------------------- | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -300,6 +300,7 @@ filters the titles it reads. Counts are from 2026-11-27 (Axon's from 2026-12-03)
 | `lecle`      | `lecle.vn/careers`              | 10   | The page gives no place per job; "Ho Chi Minh" is its only Vietnam office, so that is the place used. No link per job.                                    |
 | `luce`       | `luce.sg/jobs`                  | 17   | 3 are in Vietnam, but the page gives only the country, not the city. Own link per job; has a salary.                                                      |
 | `axon`       | `axon.com/careers/all`          | 479  | The whole list is read, 20 pages of 25, and `--location` keeps a place. Axon's own "Work in Vietnam" link filters by "Ho Chi Minh City, Vietnam", which no job has (they say "Ho Chi Minh City, Ho Chi Minh City, Vietnam"), so it lists none. The list is sorted by department: the first 5 pages hold no software job. Counted on 2026-12-03. |
+| `onetechstop` | `ots.one-line.com/vi/careers`  | 12   | ONE Tech Stop, the IT company of Ocean Network Express: offices in HCM, Da Nang and Singapore. The cards are not links, so each job's link is built from the id the page holds for it (`/vi/careers/<id>`). Gives the years of experience and the levels ("Middle, Senior") as tags; no date. |
 
 VinSmart Future has no career page of its own that the tool knows: its jobs are
 listed on ITviec (`itviec.com/companies/vinsmart-future`), so `--company="VinSmart
@@ -483,7 +484,7 @@ leaves it empty:
   ago" on ITviec, "Đăng 1 tuần trước" on TopCV) is turned into a date counted
   back from the day of the run, so it is approximate (a month counts as 30
   days). A date the page gives, such as Topicus's "Nov 25, 2026", is used as it
-  is, as Created. The pages of WorldQuant, Symbotic, Lecle, Luce and Axon show
+  is, as Created. The pages of WorldQuant, Symbotic, Lecle, Luce, Axon and ONE Tech Stop show
   no date, so `posted` is empty for them.
 - `experience` is shown as `4-5 years`, `4 years`, `5+ years`, `Under 1 year` or
   `Entry-level`: TopCV's "2 năm", "Trên 5 năm", "Dưới 1 năm" and "Không yêu cầu"

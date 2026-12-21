@@ -1346,7 +1346,7 @@ class JobCrawlerTests(unittest.TestCase):
     def test_every_company_page_is_a_source_on_its_own_host(self):
         for name, label in (
             ("worldquant", "WorldQuant"), ("topicus", "Topicus Vietnam"), ("symbotic", "Symbotic"),
-            ("lecle", "Lecle Vietnam"), ("luce", "Luce"), ("axon", "Axon"),
+            ("lecle", "Lecle Vietnam"), ("luce", "Luce"), ("axon", "Axon"), ("onetechstop", "ONE Tech Stop"),
         ):
             with self.subTest(name):
                 source = tool.SOURCES[name]
@@ -1355,6 +1355,28 @@ class JobCrawlerTests(unittest.TestCase):
                 self.assertFalse(source.searchable)
                 self.assertTrue(source.extract.lstrip().startswith("() =>"))
         self.assertEqual(tool.SOURCES["axon"].start_url(""), "https://www.axon.com/careers/all")
+        self.assertEqual(tool.SOURCES["onetechstop"].start_url(""), "https://ots.one-line.com/vi/careers")
+
+    def test_one_tech_stop_cards_keep_their_own_link_place_and_years(self):
+        # rows as ONETECHSTOP_EXTRACT read them from the page on 2026-12-21
+        rows = [
+            card("Product Owner", url="https://ots.one-line.com/vi/careers/1y367p8mnwzcxnv", company="ONE Tech Stop",
+                 location="Ho Chi Minh - Vietnam", experience="2-5 years", tags=["Middle"]),
+            card("Product Owner", url="https://ots.one-line.com/vi/careers/d6sakt68dybdr2b", company="ONE Tech Stop",
+                 location="Da Nang - Vietnam", experience="2 years", tags=["Senior"]),
+            card("Senior HRIS SuccessFactors Consultant", url="https://ots.one-line.com/vi/careers/6b71xtl82y3lyxn",
+                 company="ONE Tech Stop", location="Ho Chi Minh - Vietnam",
+                 experience="5+ years of HRIS implementation experience, with 3+ years in SAP SuccessFactors."),
+        ]
+        page = FakePage({tool.ONETECHSTOP_CAREERS: {"cards": rows}})
+        jobs, result = self.crawl(page, tool.SOURCES["onetechstop"], "--role=Product Owner")
+        self.assertEqual(result["status"], "ok")
+        self.assertEqual(
+            [(job["location"], job["experience"], job["url"]) for job in jobs],
+            [("HCM", "2-5 years", "https://ots.one-line.com/vi/careers/1y367p8mnwzcxnv"),
+             ("Da Nang", "2 years", "https://ots.one-line.com/vi/careers/d6sakt68dybdr2b")])
+        self.assertEqual(result["filtered_out"], 1)
+        self.assertEqual(tool.format_experience(rows[2]["experience"]), "5+ years")
 
     def test_a_page_the_browser_did_not_leave_is_an_error_that_says_so(self):
         # what the Luce and Axon screenshots showed: the Lecle page, because the browser never moved on
