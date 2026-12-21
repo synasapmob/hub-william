@@ -16,7 +16,6 @@ use crate::{core::ApiError, utils::provider_catalogue::AgentProvider};
 const DOCS_CACHE_TTL: StdDuration = StdDuration::from_secs(3600);
 
 pub(super) static CLAUDE_DOCS_CACHE: OnceLock<RwLock<(Instant, Value)>> = OnceLock::new();
-pub(super) static OPENAI_DOCS_CACHE: OnceLock<RwLock<(Instant, Value)>> = OnceLock::new();
 
 /// Keeps the current catalogue entries that the live account also lists.
 /// Hidden and inactive live entries do not count as available.
@@ -59,45 +58,43 @@ pub(crate) fn intersect_live_catalogue(current: &Value, live: &Value) -> Result<
     Ok(catalogue)
 }
 
+#[cfg(test)]
 pub(crate) fn default_openai_model_catalogue() -> Value {
     crate::utils::provider_catalogue::default_model_catalogue(AgentProvider::Chatgpt)
 }
 
 pub(crate) fn parse_openai_models_markdown(content: &str) -> Option<Value> {
-    let recommended = content.split_once("## Recommended models")?.1;
-    let recommended = recommended.split("\n## ").next().unwrap_or(recommended);
     let mut models = Vec::new();
     let mut seen = std::collections::HashSet::new();
+    let mut section = None;
 
-    for line in recommended.lines() {
-        let trimmed = line.trim();
-        let Some(model_id) = trimmed
-            .strip_prefix("slug=\"")
-            .and_then(|value| value.strip_suffix('"'))
+    for line in content.lines() {
+        if let Some(heading) = line.strip_prefix("## ") {
+            section = Some(heading.trim());
+            continue;
+        }
+
+        if !matches!(section, Some("Flagship models" | "More models")) {
+            continue;
+        }
+        let Some((name, link)) = line
+            .trim()
+            .strip_prefix("- [")
+            .and_then(|line| line.split_once("]("))
         else {
             continue;
         };
-        push_openai_model(&mut models, &mut seen, model_id);
-    }
-
-    // The older generation remains current during rollout, but has no ModelDetails
-    // block. Read only the explicit rollout paragraph in the recommended section.
-    if let Some(rollout) = recommended
-        .split("\n\n")
-        .find(|paragraph| paragraph.contains("remain available during the rollout"))
-    {
-        for fragment in rollout.split("GPT-").skip(1) {
-            let mut words = fragment.split_whitespace();
-            let (Some(version), Some(family)) = (words.next(), words.next()) else {
-                continue;
-            };
-            let version = version.trim_matches(|c: char| !c.is_ascii_digit() && c != '.');
-            let family = family.trim_matches(|c: char| !c.is_ascii_alphabetic());
-            if version.chars().any(|c| c.is_ascii_digit()) && !family.is_empty() {
-                let model_id = format!("gpt-{version}-{}", family.to_ascii_lowercase());
-                push_openai_model(&mut models, &mut seen, &model_id);
-            }
-        }
+        let Some((path, _)) = link.split_once(')') else {
+            continue;
+        };
+        let Some(model_id) = path
+            .rsplit('/')
+            .next()
+            .and_then(|file| file.strip_suffix(".md"))
+        else {
+            continue;
+        };
+        push_openai_model(&mut models, &mut seen, model_id, name);
     }
 
     if models.is_empty() {
@@ -111,89 +108,45 @@ fn push_openai_model(
     models: &mut Vec<Value>,
     seen: &mut std::collections::HashSet<String>,
     id: &str,
+    name: &str,
 ) {
     if !id.starts_with("gpt-") || !seen.insert(id.to_owned()) {
         return;
     }
-    let suffix = id.strip_prefix("gpt-").unwrap_or(id);
-    let name = format!(
-        "GPT-{}",
-        suffix
-            .split('-')
-            .enumerate()
-            .map(|(index, part)| {
-                if index == 0 {
-                    part.to_owned()
-                } else {
-                    let mut chars = part.chars();
-                    match chars.next() {
-                        Some(first) => first.to_uppercase().chain(chars).collect(),
-                        None => String::new(),
-                    }
-                }
-            })
-            .collect::<Vec<_>>()
-            .join(" ")
-    );
     models.push(json!({"id": id, "name": name, "object": "model", "owned_by": "openai"}));
 }
 
-pub(crate) async fn fetch_or_cached_openai_catalogue(http: &reqwest::Client) -> Value {
-    let cache = OPENAI_DOCS_CACHE.get_or_init(|| {
-        RwLock::new((
-            Instant::now()
-                .checked_sub(DOCS_CACHE_TTL)
-                .unwrap_or_else(Instant::now),
-            Value::Null,
-        ))
+pub(crate) async fn fetch_openai_catalogue(
+    http: &reqwest::Client,
+    docs_url_override: Option<&str>,
+) -> Result<Value, ApiError> {
+    let docs_url = docs_url_override.unwrap_or_else(|| {
+        &crate::utils::provider_catalogue::provider(AgentProvider::Chatgpt)
+            .discovery
+            .docs_url
     });
-    if let Some(cached) = cache.read().ok().and_then(|g| {
-        if g.0.elapsed() < DOCS_CACHE_TTL && !g.1.is_null() {
-            Some(g.1.clone())
-        } else {
-            None
-        }
-    }) {
-        return cached;
+    let response = http
+        .get(docs_url)
+        .timeout(StdDuration::from_secs(6))
+        .header("User-Agent", "hub-william")
+        .header(header::CACHE_CONTROL, "no-cache, no-store")
+        .header(header::PRAGMA, "no-cache")
+        .send()
+        .await
+        .map_err(|_| {
+            ApiError::Provider("OpenAI model documentation is temporarily unavailable.".to_owned())
+        })?;
+    if !response.status().is_success() {
+        return Err(ApiError::Provider(
+            "OpenAI model documentation is temporarily unavailable.".to_owned(),
+        ));
     }
-
-    let fetched = async {
-        let response = http
-            .get(
-                &crate::utils::provider_catalogue::provider(AgentProvider::Chatgpt)
-                    .discovery
-                    .docs_url,
-            )
-            .timeout(StdDuration::from_secs(6))
-            .header("User-Agent", "hub-william")
-            .send()
-            .await
-            .ok()?;
-        if !response.status().is_success() {
-            return None;
-        }
-        let text = response.text().await.ok()?;
-        parse_openai_models_markdown(&text)
-    }
-    .await;
-
-    if let Some(catalogue) = fetched {
-        if let Ok(mut guard) = cache.write() {
-            *guard = (Instant::now(), catalogue.clone());
-        }
-        return catalogue;
-    }
-
-    if let Some(stale) = cache.read().ok().and_then(|g| {
-        if !g.1.is_null() {
-            Some(g.1.clone())
-        } else {
-            None
-        }
-    }) {
-        return stale;
-    }
-    default_openai_model_catalogue()
+    let text = response.text().await.map_err(|_| {
+        ApiError::Provider("OpenAI model documentation could not be read.".to_owned())
+    })?;
+    parse_openai_models_markdown(&text).ok_or_else(|| {
+        ApiError::Provider("OpenAI model documentation has an unsupported format.".to_owned())
+    })
 }
 
 pub(crate) fn default_claude_model_catalogue() -> Value {

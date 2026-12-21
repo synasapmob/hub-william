@@ -12,7 +12,7 @@ use uuid::Uuid;
 use super::{
     GROK_MODELS_URL,
     catalogue::{
-        fetch_or_cached_claude_catalogue, fetch_or_cached_openai_catalogue,
+        fetch_openai_catalogue, fetch_or_cached_claude_catalogue,
         filter_current_live_model_response, intersect_live_catalogue,
     },
     proxy::{GatewayUpstream, proxy_request_for_user},
@@ -176,7 +176,10 @@ pub(super) async fn subscriber_models(
         ApiError::Provider("The provider returned an invalid model catalogue.".to_owned())
     })?;
     let current = match provider {
-        AgentProvider::Chatgpt => fetch_or_cached_openai_catalogue(&state.http).await,
+        AgentProvider::Chatgpt => {
+            fetch_openai_catalogue(&state.http, state.config.openai_models_docs_url.as_deref())
+                .await?
+        }
         AgentProvider::Claude => fetch_or_cached_claude_catalogue(&state.http).await,
         _ => return Err(ApiError::Internal),
     };
