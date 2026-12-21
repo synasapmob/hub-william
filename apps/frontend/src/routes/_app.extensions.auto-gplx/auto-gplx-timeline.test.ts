@@ -141,175 +141,51 @@ describe("the tour of the Click tab", () => {
   });
 });
 
-describe("the run of the Pointer tab", () => {
+describe("the automatic Pointer round", () => {
   const timeline = buildTimeline("pointer");
 
-  it("has steps with Times that all differ: 3, 2 and 1", () => {
-    expect(timeline.steps.map((step) => step.times)).toEqual([3, 2, 1]);
-
-    const made = [0, 1, 2].map((row) =>
-      Math.max(
-        ...eventsOf(timeline, "made")
-          .filter((event) => event.row === row)
-          .map((event) => event.v),
-      ),
-    );
-
-    expect(made).toEqual([3, 2, 1]);
-  });
-
-  it("starts from the first values of the app and changes them one by one", () => {
-    const sets = eventsOf(timeline, "set");
-    const times = sets.filter((event) => event.id.startsWith("t-"));
-
-    // Times 0 to 3 with the mouse, once; the others by themselves.
-    expect(times.map((event) => [event.id, event.v, !!event.flash])).toEqual([
-      ["t-0", "3", false],
-      ["t-1", "2", true],
-      ["t-2", "1", true],
-    ]);
-
-    // Each kind of box is taken by the mouse only once, and an Option is left as it is: a new step has its number.
-    const taken = eventsOf(timeline, "hl").map((event) => event.id);
-
-    expect(taken).toEqual(["t-0"]);
-    expect(sets.filter((event) => event.id.startsWith("opt-"))).toEqual([]);
-    expect(eventsOf(timeline, "dd")).toHaveLength(1);
-    expect(eventsOf(timeline, "addrow")).toHaveLength(1);
-  });
-
-  it("opens the popover of every Action and picks its spot on the screen", () => {
-    const pops = eventsOf(timeline, "pop");
-    const actions = pops.filter((event) => event.anchor.startsWith("ap-"));
-
-    // A step has no Position of its own to pick: only the Actions do.
-    expect(actions).toHaveLength(pops.length);
-
-    expect(actions.map((event) => event.title)).toEqual([
-      "Opt+/",
-      "Opt+.",
-      "Opt+,",
-    ]);
-    expect(actions.map((event) => event.users)).toEqual([
-      "the end of every step",
-      "step 1 (on start)",
-      "step 3 (on start)",
-    ]);
-
-    // The window fades when a spot is picked, and comes back, once for each pick.
-    const fades = eventsOf(timeline, "win").filter(
-      (event) => event.v === "off",
-    );
-
-    expect(fades.length).toBe(pops.length + 1); // + the run, that steps aside too
-  });
-
-  it("makes every wait 1.3, 1.6 or 1.9 seconds, but the first of the run", () => {
-    const start = first(timeline, "runstart");
-    const durations = timeline.waits.map(
-      (wait) => +(wait.to - wait.from).toFixed(2),
-    );
-
-    // The first wait is cut by the second the window takes to step aside.
-    expect(durations[0]).toBeLessThanOrEqual(0.9);
-    expect(timeline.waits[0].from).toBeCloseTo(start.t + 1, 5);
+  it("edits only Times and captures Done and Practice", () => {
+    expect(eventsOf(timeline, "hl").map((event) => event.id)).toEqual(["t-0"]);
     expect(
-      durations
-        .slice(1)
-        .every((length) =>
-          STEP_DELAYS.some((d) => Math.abs(d - length) < 0.011),
-        ),
-    ).toBe(true);
-  });
-
-  it("runs one thing at a time: no wait overlaps another", () => {
-    for (let i = 1; i < timeline.waits.length; i += 1) {
-      expect(timeline.waits[i].from).toBeGreaterThanOrEqual(
-        timeline.waits[i - 1].to - 1e-9,
-      );
-    }
-  });
-
-  it("goes round once: three Done, one for each step, in order", () => {
-    // Done is clicked once for each step: its counter goes 1, 2, 3.
-    const dones = eventsOf(timeline, "count")
-      .filter((event) => event.id === "act-Done")
-      .map((event) => event.v);
-    const active = eventsOf(timeline, "active").map((event) => event.row);
-
-    expect(dones).toEqual([1, 2, 3]);
-    // Rows 0, 1, 2 and then the first again, which the run stops on.
-    expect(active).toEqual([0, 1, 2, 0]);
-  });
-
-  it("counts the actions, the presses and the arrows it made", () => {
-    const stat = (id: "n" | "r" | "a") =>
-      eventsOf(timeline, "stat")
-        .filter((event) => event.id === id)
-        .at(-1)?.v;
-
-    // 3 + 2 + 1 presses, an arrow after each, 3 Done and the Action of every step but the third, twice for the first.
-    expect(stat("n")).toBe(6);
-    expect(stat("r")).toBe(6);
-    expect(stat("a")).toBe(6);
-  });
-
-  it("stops in the first thing the app does in the next round", () => {
-    const stopMove = eventsOf(timeline, "cursor").find(
-      (event) => event.id === "k-Esc",
-    );
-    const lastClick = eventsOf(timeline, "ripple").at(-1);
-
-    expect((stopMove?.t ?? 0) - (lastClick?.t ?? 0)).toBeGreaterThan(0.3);
-    expect((stopMove?.t ?? 0) - (lastClick?.t ?? 0)).toBeLessThan(0.5);
-  });
-});
-
-describe("the tour of the Pointer tab", () => {
-  const timeline = buildTimeline("pointer");
-
-  it("gives each step its number for its Option, and clicks the answers in order", () => {
-    expect(timeline.steps.map((step) => step.option)).toEqual([1, 2, 3]);
-
-    const counts = eventsOf(timeline, "count").filter((event) =>
-      event.id.startsWith("ans-"),
-    );
-
-    expect(counts.map((event) => [event.id, event.v])).toEqual([
-      ["ans-1", 1],
-      ["ans-1", 2],
-      ["ans-1", 3],
-      ["ans-2", 1],
-      ["ans-2", 2],
-      ["ans-3", 1],
+      eventsOf(timeline, "pop").map((event) => [event.title, event.users]),
+    ).toEqual([
+      ["Opt+/", "the end of every round"],
+      ["Opt+,", "the start of every round"],
     ]);
   });
 
-  it("clicks each answer where it is, with the mouse warped there, and lands on it", () => {
-    const clicks = eventsOf(timeline, "hit").filter((event) =>
-      event.id.startsWith("ans-"),
-    );
-
-    expect(clicks.map((event) => event.id)).toEqual([
-      "ans-1",
-      "ans-1",
-      "ans-1",
-      "ans-2",
-      "ans-2",
+  it("clicks the known answer three times, then Done and Practice again", () => {
+    const start = first(timeline, "runstart").t;
+    expect(
+      eventsOf(timeline, "hit")
+        .filter((event) => event.t > start)
+        .map((event) => event.id),
+    ).toEqual([
+      "act-Practice",
       "ans-3",
+      "ans-3",
+      "ans-3",
+      "act-Done",
+      "act-Practice",
     ]);
     expect(
-      eventsOf(timeline, "cursor")
-        .filter((event) => event.id.startsWith("ans-"))
-        .every((event) => event.warp),
-    ).toBe(true);
+      eventsOf(timeline, "key").filter((event) => event.id === "ArrowRight"),
+    ).toHaveLength(3);
   });
 
-  it("presses the right arrow after every click of an answer", () => {
-    const arrows = eventsOf(timeline, "key").filter(
-      (event) => event.id === "ArrowRight",
+  it("keeps the app delays and never overlaps waits", () => {
+    expect(timeline.waits[0].to - timeline.waits[0].from).toBeLessThanOrEqual(
+      0.9,
     );
 
-    expect(arrows).toHaveLength(6);
+    for (let i = 1; i < timeline.waits.length; i += 1) {
+      const wait = timeline.waits[i];
+      expect(wait.from).toBeGreaterThanOrEqual(timeline.waits[i - 1].to - 1e-9);
+      expect(
+        STEP_DELAYS.some(
+          (delay) => Math.abs(delay - (wait.to - wait.from)) < 0.011,
+        ),
+      ).toBe(true);
+    }
   });
 });

@@ -122,11 +122,13 @@ describe("AutoGplxSimulator", () => {
       "aria-selected",
       "true",
     );
-    // The question on the screen has its four answers, whichever of them the steps click.
-    expect(screen.getByText("1- This one")).toBeVisible();
-    expect(screen.getByText("4- The last one")).toBeVisible();
-    expect(screen.getByText("Option ↻")).toBeVisible();
-    expect(screen.queryByText(/Position A|Keyboard/)).toBeNull();
+    // The automatic Pointer shows its question, answers and Times field.
+    expect(screen.getByText("1- Red")).toBeVisible();
+    expect(screen.getByText("4- Yellow")).toBeVisible();
+    expect(screen.getByText("Times ↻")).toBeVisible();
+    expect(
+      screen.queryByText(/Position A|Keyboard|Option ↻|\+ Add|Retry/),
+    ).toBeNull();
   });
 
   it.each(["click", "pointer"] as const)(

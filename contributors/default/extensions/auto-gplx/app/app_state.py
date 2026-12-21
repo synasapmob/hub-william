@@ -9,7 +9,7 @@ import json
 import os
 import sys
 
-VERSION = 1
+VERSION = 2
 FILE_NAME = "state.json"
 
 
@@ -49,7 +49,7 @@ def load_state(path):
 
         return {}
 
-    if not isinstance(state, dict) or state.get("version") != VERSION:
+    if not isinstance(state, dict) or state.get("version") not in (1, VERSION):
         return {}
 
     return state

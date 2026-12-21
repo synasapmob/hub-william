@@ -1,5 +1,6 @@
 import { Check } from "lucide-react";
-import type { ReactNode } from "react";
+
+import Flex from "@/components/ui/flex";
 
 import { cn } from "@/utils/utils.class-names";
 
@@ -20,35 +21,12 @@ const BUTTON_BOX =
 const FOCUS = "bg-blue-50 bg-none outline-2 -outline-offset-1 outline-blue-500";
 const PRESSED = "translate-y-px brightness-90";
 const SILVER = "text-[#8b93a1]";
-const ORANGE = "text-[#ea6a00]";
-/** The Option, the Action and the Times of a step. */
-const STEP_COLUMNS = "grid-cols-[62px_80px_1fr]";
 /** The name and the controls of a row of the Click tab: wide enough for "Click every" and "Extensions" on one line. */
 const CLICK_COLUMNS = "grid-cols-[68px_1fr]";
 
 interface WindowProps {
   scene: Scene;
   tab: SimTab;
-}
-
-/** The rows of a list that grows: the new one opens and fades in. */
-export function Reveal({
-  children,
-  shown,
-}: {
-  children: ReactNode;
-  shown: boolean;
-}) {
-  return (
-    <div
-      className={cn(
-        "grid transition-[grid-template-rows,opacity] duration-500 motion-reduce:transition-none",
-        shown ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
-      )}
-    >
-      <div className="min-h-0 overflow-hidden">{children}</div>
-    </div>
-  );
 }
 
 function CheckBox({ checked, label }: { checked?: boolean; label: string }) {
@@ -162,26 +140,6 @@ function Times({ scene, row }: { scene: Scene; row: number }) {
   );
 }
 
-function Action({ scene, row }: { scene: Scene; row: number }) {
-  const id = `sel-${row}`;
-
-  return (
-    <div
-      data-sim={id}
-      className={cn(
-        BOX,
-        BUTTON_BOX,
-        "justify-between transition-colors duration-300 after:text-[9px] after:text-zinc-500 after:content-['▾']",
-        scene.flashing.includes(id) && FOCUS,
-        scene.tapped.includes(id) &&
-          "outline-2 outline-offset-1 outline-[#007bff]",
-      )}
-    >
-      {scene.fields[id]}
-    </div>
-  );
-}
-
 function Chip({
   id,
   scene,
@@ -208,7 +166,7 @@ function Chip({
   );
 }
 
-/** Done, Retry and Practice: the key of each, and the spot it clicks. */
+/** Done and Practice: the key of each, and the spot it clicks. */
 function Actions({ scene }: { scene: Scene }) {
   return (
     <>
@@ -236,20 +194,6 @@ function Actions({ scene }: { scene: Scene }) {
         </div>
       ))}
     </>
-  );
-}
-
-function Heading({ children }: { children: string }) {
-  return (
-    <div className="mt-0.5 flex items-center justify-between text-[12.5px] font-bold">
-      {children}
-      <span
-        data-sim="add"
-        className="rounded-[5px] border border-zinc-300 bg-zinc-100 px-2.5 py-0.5 text-[11.5px] font-normal"
-      >
-        + Add
-      </span>
-    </div>
   );
 }
 
@@ -311,38 +255,11 @@ function ClickPane({ scene }: { scene: Scene }) {
 function StepsPane({ scene }: { scene: Scene }) {
   return (
     <>
-      <Heading>Pointers</Heading>
+      <Flex className="items-center gap-3">
+        <span className="font-bold">Times ↻</span>
 
-      <div className={cn("grid gap-1.5 text-[10.5px]", STEP_COLUMNS, SILVER)}>
-        <span>Option ↻</span>
-        <span>Action</span>
-        <span>Times</span>
-      </div>
-
-      <div>
-        {[0, 1, 2].map((row) => (
-          <Reveal key={row} shown={row < scene.rows}>
-            <div
-              className={cn("grid items-center gap-1.5 py-0.75", STEP_COLUMNS)}
-            >
-              <div
-                data-sim={`opt-${row}`}
-                className={cn(
-                  BOX,
-                  "transition-colors duration-300",
-                  scene.active === row && ORANGE,
-                )}
-              >
-                {scene.fields[`opt-${row}`]}
-              </div>
-
-              <Action scene={scene} row={row} />
-
-              <Times scene={scene} row={row} />
-            </div>
-          </Reveal>
-        ))}
-      </div>
+        <Times scene={scene} row={0} />
+      </Flex>
 
       <Actions scene={scene} />
       <Extensions count />

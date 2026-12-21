@@ -1,4 +1,4 @@
-"""Tests for the bank of questions of the Smart Pointer tab (question_bank.py): which question a window shows and where its right answer is.
+"""Tests for the bank of questions of the Pointer tab (question_bank.py): which question a window shows and where its right answer is.
 
 Nothing of an operating system is in it, so these are the same tests on every system.
 """

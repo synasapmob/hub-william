@@ -1,4 +1,4 @@
-"""Makes the bank of questions of the Smart Pointer tab of Auto GPLX from the book of the questions (a PDF in which the right answer of each question is
+"""Makes the bank of questions of the Pointer tab of Auto GPLX from the book of the questions (a PDF in which the right answer of each question is
 underlined): python make_auto_gplx_questions.py <book.pdf> <questions.json>   (needs `pip install pdfplumber`)
 
 The right answer is not in the text of the PDF but in a thin rectangle drawn at the foot of its lines, so each line of text is looked at together with the

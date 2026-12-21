@@ -286,7 +286,7 @@ class WindowsSystem:
 
     @staticmethod
     def read_texts():
-        """Every text the window in front says (empty when there is none, or it is this one): what the Smart Pointer tab reads the question in, asked of
+        """Every text the window in front says (empty when there is none, or it is this one): what the Pointer tab reads the question in, asked of
         the app itself through UI Automation, with the same limits as find_option."""
         import uiautomation  # here and nowhere else: the rest of this file needs nothing that is not in Python
 

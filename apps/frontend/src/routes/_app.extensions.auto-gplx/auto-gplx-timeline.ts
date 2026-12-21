@@ -19,25 +19,20 @@ export const STEP_DELAYS = [1.3, 1.6, 1.9] as const;
 
 export type SimTab = "click" | "pointer";
 /** What a step does when it begins: the list of its Action. */
-export type StepAction = "none" | "Retry" | "Practice";
+export type StepAction = "none" | "Practice";
 /** The three shortcuts that click a spot. */
-export type ActionRole = "Done" | "Retry" | "Practice";
-/** The number of an answer of the question on the screen: the Option of a step. */
+export type ActionRole = "Done" | "Practice";
+/** The number of an answer on the screen. */
 export type OptionNumber = 1 | 2 | 3 | 4;
 
 export const SIM_TABS: readonly SimTab[] = ["click", "pointer"];
-export const ACTION_ROLES: readonly ActionRole[] = [
-  "Done",
-  "Retry",
-  "Practice",
-];
+export const ACTION_ROLES: readonly ActionRole[] = ["Done", "Practice"];
 export const OPTIONS: readonly OptionNumber[] = [1, 2, 3, 4];
 
 /** Where each shortcut of the Actions clicks, as its Position box says it (a screen of 1280 by 720). */
 export const ACTION_TEXT: Record<ActionRole, string> = {
   Done: "X=1120, Y=620",
   Practice: "X=160, Y=620",
-  Retry: "X=640, Y=620",
 };
 
 /** The spot of the Click tab, in the middle of the screen. */
@@ -50,13 +45,11 @@ export const MODIFIER = "Opt";
 export const ACTION_KEYS: Record<ActionRole, string> = {
   Done: "/",
   Practice: ",",
-  Retry: ".",
 };
 
 const ACTION_ABOUT: Record<ActionRole, string> = {
   Done: "Clicks its spot, then goes on to the next step",
   Practice: "Clicks its spot",
-  Retry: "Clicks its spot",
 };
 
 type Phase = "action" | "press" | "arrow" | "done";
@@ -98,10 +91,6 @@ export type SimEvent =
       users: string | null;
     })
   | (Base & { k: "popclose" })
-  | (Base & { k: "dd"; anchor: string; cur: StepAction })
-  | (Base & { k: "ddclose" })
-  /** + Add: the third step. */
-  | (Base & { k: "addrow" })
   /** A key of the keyboard lands (`id` is the id of the key of the keyboard). */
   | (Base & { k: "key"; id: string })
   | (Base & { k: "count"; id: string; v: number })
@@ -124,8 +113,6 @@ export interface Wait {
 export interface DemoStep {
   action: StepAction;
   times: number;
-  /** The answer it clicks: the one that begins with this number and a dash. */
-  option: OptionNumber;
 }
 
 export interface Timeline {
@@ -306,25 +293,6 @@ export function buildTimeline(tab: SimTab): Timeline {
     return next + 0.55;
   };
 
-  /** The same change, in another step: it happens by itself, with no mouse. */
-  const flash = (t: number, id: string, v: string) => {
-    events.push({ flash: true, id, k: "set", t, v });
-  };
-
-  /** Open the list of an Action and choose from it. */
-  const choose = (t: number, id: string, cur: StepAction, v: StepAction) => {
-    const opened = visit(t, id);
-
-    events.push({ anchor: id, cur, k: "dd", t: opened });
-
-    const picked = visit(opened + 0.15, `dd-${v}`);
-
-    events.push({ k: "ddclose", t: picked });
-    events.push({ id, k: "set", t: picked, v });
-
-    return picked + 0.15;
-  };
-
   /**
    * Press the Position of an Action: its popover opens, Pick on screen is
    * pressed, the window steps aside, the spot is clicked, and the window comes
@@ -445,52 +413,8 @@ export function buildTimeline(tab: SimTab): Timeline {
 
   const random = mulberry32(21);
   const pick = () => STEP_DELAYS[Math.floor(random() * STEP_DELAYS.length)];
-  // A new step has its number for its Option: 1, 2, then 3 with + Add.
-  const steps: DemoStep[] = [
-    { action: "Retry", option: 1, times: 3 },
-    { action: "none", option: 2, times: 2 },
-    { action: "Practice", option: 3, times: 1 },
-  ];
-
-  let t = visit(0.3, "add");
-
-  events.push({ k: "addrow", t: t - 0.15 });
-
-  // Each kind of box is changed once with the mouse; the same box of the other steps changes by itself.
-  let shownAction = false;
-  let shownTimes = false;
-
-  steps.forEach((step, i) => {
-    if (step.action !== "none") {
-      if (shownAction) {
-        flash(t, `sel-${i}`, step.action);
-        t += 0.3;
-      } else {
-        t = choose(t, `sel-${i}`, "none", step.action);
-        shownAction = true;
-      }
-    }
-
-    if (shownTimes) {
-      flash(t, `t-${i}`, String(step.times));
-      t += 0.5;
-    } else {
-      t = edit(t, `t-${i}`, String(step.times));
-      shownTimes = true;
-    }
-  });
-
-  const usersOf = (role: ActionRole) => {
-    const at = steps
-      .map((step, i) => [step.action, i + 1] as const)
-      .filter(([action]) => action === role)
-      .map(([, number]) => number);
-    const users = role === "Done" ? ["the end of every step"] : [];
-
-    if (at.length) users.push(`step ${at.join(", ")} (on start)`);
-
-    return users.length ? users.join(", ") : "no step";
-  };
+  const steps: DemoStep[] = [{ action: "Practice", times: 3 }];
+  let t = edit(0.3, "t-0", "3");
 
   t += 0.5;
 
@@ -501,7 +425,10 @@ export function buildTimeline(tab: SimTab): Timeline {
       {
         about: ACTION_ABOUT[role],
         title: `${MODIFIER}+${ACTION_KEYS[role]}`,
-        users: usersOf(role),
+        users:
+          role === "Done"
+            ? "the end of every round"
+            : "the start of every round",
       },
       `act-${role}`,
       ACTION_TEXT[role],
@@ -521,7 +448,6 @@ export function buildTimeline(tab: SimTab): Timeline {
   const rolePresses: Record<ActionRole, number> = {
     Done: 0,
     Practice: 0,
-    Retry: 0,
   };
   const optionClicks: Record<OptionNumber, number> = { 1: 0, 2: 0, 3: 0, 4: 0 };
   let presses = 0;
@@ -576,18 +502,20 @@ export function buildTimeline(tab: SimTab): Timeline {
       // An Action is only due for a step that has one.
       if (step.action !== "none") clickAction(now, step.action);
     } else if (what === "press") {
-      const id = `ans-${step.option}`;
+      // The fixture question asks the colour of the sky; its bank answer is 3 (Blue).
+      const answer: OptionNumber = 3;
+      const id = `ans-${answer}`;
 
       presses += 1;
       move(now, id, true);
       events.push({ k: "ripple", n: 1, t: now + 0.1 });
       events.push({ id, k: "hit", t: now + 0.1 });
-      optionClicks[step.option] += 1;
+      optionClicks[answer] += 1;
       events.push({
         id,
         k: "count",
         t: now + 0.1,
-        v: optionClicks[step.option],
+        v: optionClicks[answer],
       });
       events.push({
         k: "made",

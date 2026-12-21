@@ -297,10 +297,11 @@ class EngineTest(unittest.TestCase):
         system = win.WindowsSystem(show_step=shown.append, user32=user32)
         answers = {1: (400, 300), 2: (500, 400), 3: (600, 400), 4: (700, 400)}
         system.find_option = answers.get  # where an answer is is found through UI Automation, which only Windows has
-        steps = [keys.Step(number, None, 0) for number in range(1, 5)]  # the options 1 to 4
-        cycle = keys.StepCycle(steps, [0.2], 1)
+        steps = [keys.Step(1, None, 0)]
+        system.read_texts = lambda: ["Which colour is the sky?"]
+        cycle = keys.StepCycle(steps, [0.2])
         positions = [(100, 100), (200, 200), (300, 300)]
-        run = engine.PointerEngine(system, cycle, positions, keys.StepPhases(cycle), keys.SpokenCount([1]), threading.Event(), lambda: False, 0.1)
+        run = engine.PointerEngine(system, cycle, positions, keys.StepPhases(cycle), keys.SpokenCount([1]), threading.Event(), lambda: False, 0.1, bank=mock.Mock(answer=lambda texts: 3))
         cancel = threading.Event()
 
         user32.start = time.monotonic()
@@ -319,11 +320,11 @@ class EngineTest(unittest.TestCase):
         def where(spot):
             return win.to_normalized(spot[0], 0, 1920), win.to_normalized(spot[1], 0, 1080)
 
-        self.assertEqual(shown, [2])  # the third step, as an index
+        self.assertEqual(shown, [0])  # Done starts the single round again
         self.assertEqual(set(pressed), {win.VKEYS["right"]})  # the arrow after each click, and no other key
-        self.assertEqual(moves[0], where(answers[2]))  # the round began with the option 2, where it was found
+        self.assertEqual(moves[0], where(answers[3]))  # the answer comes from the bank
         self.assertIn(where(positions[0]), moves)  # the click of Alt+/
-        self.assertIn(where(answers[3]), moves[moves.index(where(positions[0])):])  # and after it, now with the option 3
+        self.assertIn(where(answers[3]), moves[moves.index(where(positions[0])):])  # the next round reads the answer again
 
 
 class ReadTextsTest(unittest.TestCase):

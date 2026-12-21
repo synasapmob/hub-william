@@ -483,66 +483,22 @@ def saved_times(item):
     return times.strip()
 
 
-DEFAULT_POINTER_ROWS = (("1", None, "0"), ("2", None, "0"))  # the list of the Pointer tab on a first run: (option, entry, times), as the fields hold them
-
-
-def valid_pointer_row(item, number):
-    """One saved row of the Pointer tab as (option, entry, times) when it would be accepted, else None. `number` is its place in the list (1 is the first): a row
-    of an earlier version, which clicked a position and had no option, takes the option of its place."""
-    if not isinstance(item, dict):
-        return None
-
-    entry = item.get("entry")
-
-    if type(entry) not in (int, type(None)) or entry not in ENTRY_CHOICES:
-        return None
-
-    option = str(item.get("option", min(number, OPTION_COUNT))).strip()
-    times = saved_times(item)
-
-    try:
-        parse_option(option)
-    except ValueError:
-        return None
-
-    return None if times is None else (option, entry, times)
+DEFAULT_POINTER_TIMES = "10"  # how many questions the Pointer tab answers before Done, on a first run
 
 
 def pointer_rows_from_state(pointer):
-    """The list of steps of the Pointer tab kept in the settings, as rows (option, entry, times): what makes no sense is left out, and no row at all gives
-    the first-run list."""
+    """The one round of the Pointer tab, as (option, entry, times): the first answer (the one that is clicked when
+    the bank does not know the question), Practice when it begins, and the times kept in the settings (those of a first run when they make no sense)."""
     pointer = pointer if isinstance(pointer, dict) else {}
     saved = pointer.get("steps")
-
-    if isinstance(saved, list):
-        rows = [row for row in (valid_pointer_row(item, number) for number, item in enumerate(saved[:MAX_STEPS], 1)) if row is not None]
-
-        return rows or list(DEFAULT_POINTER_ROWS)
-
-    return list(DEFAULT_POINTER_ROWS)
-
-
-def state_from_pointer_rows(rows):
-    """The rows (option, entry, times) of the Pointer tab as they are kept in the settings."""
-    return [{"option": option, "entry": entry, "times": times} for option, entry, times in rows]
-
-
-DEFAULT_SMART_TIMES = "10"  # how many questions the Smart Pointer tab answers before Done, on a first run
-
-
-def smart_rows_from_state(smart):
-    """The one step of the Smart Pointer tab, as a row (option, entry, times) like the rows of the Pointer tab: the first answer (the one that is clicked when
-    the bank does not know the question), Practice when it begins, and the times kept in the settings (those of a first run when they make no sense)."""
-    smart = smart if isinstance(smart, dict) else {}
-    saved = smart.get("steps")
     item = saved[0] if isinstance(saved, list) and saved and isinstance(saved[0], dict) else {}
     times = saved_times(item)
 
-    return [("1", PRACTICE, DEFAULT_SMART_TIMES if times is None else times)]
+    return [("1", PRACTICE, DEFAULT_POINTER_TIMES if times is None else times)]
 
 
-def state_from_smart_rows(rows):
-    """The row of the Smart Pointer tab as it is kept in the settings: only its times are the person's."""
+def state_from_pointer_rows(rows):
+    """The row of the Pointer tab as it is kept in the settings: only its times are the person's."""
     return [{"times": times} for _option, _entry, times in rows]
 
 

@@ -9,24 +9,22 @@ import {
   type SimTab,
 } from "./auto-gplx-timeline";
 
-/** The answers of the question on the screen: the Pointer tab clicks the one that begins with the number of a step. */
+/** The answers of the question on the screen: Pointer reads the question and clicks its answer from the bank. */
 const ANSWERS: Record<OptionNumber, string> = {
-  1: "1- This one",
-  2: "2- Another answer",
-  3: "3- A third answer",
-  4: "4- The last one",
+  1: "1- Red",
+  2: "2- Green",
+  3: "3- Blue",
+  4: "4- Yellow",
 };
 
 const ACTION_BORDER = {
   Done: "border-green-300",
   Practice: "border-indigo-300",
-  Retry: "border-orange-300",
 } as const;
 
 const ACTION_PLACE = {
   Done: "right-2.5 -translate-y-1/2",
   Practice: "left-2.5 -translate-y-1/2",
-  Retry: "left-1/2 -translate-1/2",
 } as const;
 
 const LANDED =
@@ -88,6 +86,8 @@ function ActionTargets({ scene }: { scene: Scene }) {
 function Answers({ scene }: { scene: Scene }) {
   return (
     <div className="absolute inset-x-8 top-[18%] bottom-[26%] flex flex-col justify-center gap-2">
+      <p className="font-semibold text-slate-700">Which colour is the sky?</p>
+
       {OPTIONS.map((option) => (
         <div
           key={option}

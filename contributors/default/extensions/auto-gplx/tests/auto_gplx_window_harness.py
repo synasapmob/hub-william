@@ -71,7 +71,7 @@ class MacWindowCase(unittest.TestCase):
         self.asked = []  # the times the window asked with a prompt
         self.settings_opened = []  # the times the page of System Settings for Accessibility was opened
         self.answers = {}  # {number of an answer: where it is on the screen}, for a test to fill
-        self.texts = []  # what the window in front says, for a test to fill (the Smart Pointer tab reads the question in it)
+        self.texts = []  # what the window in front says, for a test to fill (the Pointer tab reads the question in it)
         self.pressed = []
         self.press_times = []  # when each key of `pressed` was pressed, on the same clock as `click_times`
         self.clicked = []

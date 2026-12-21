@@ -6,10 +6,9 @@ import AutoGplxKeyboard from "./auto-gplx-keyboard";
 import type { Scene } from "./auto-gplx-scene";
 import AutoGplxScreen from "./auto-gplx-screen";
 import AutoGplxWindow from "./auto-gplx-window";
-import type { SimTab, StepAction } from "./auto-gplx-timeline";
+import type { SimTab } from "./auto-gplx-timeline";
 
 const POPOVER_WIDTH = 262;
-const DROPDOWN_OPTIONS: readonly StepAction[] = ["none", "Retry", "Practice"];
 
 function MouseArrow() {
   return (
@@ -59,7 +58,6 @@ export default function AutoGplxSceneView({
   const cursor = useRef<HTMLDivElement>(null);
   const label = useRef<HTMLDivElement>(null);
   const popover = useRef<HTMLDivElement>(null);
-  const dropdown = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
     const scenery = root.current;
@@ -144,14 +142,6 @@ export default function AutoGplxSceneView({
     if (scene.popover) {
       under(popover.current, scene.popover.anchor, POPOVER_WIDTH, 4);
     }
-
-    if (scene.dropdown) {
-      under(dropdown.current, scene.dropdown.anchor, 96, 2);
-
-      if (dropdown.current) {
-        dropdown.current.style.minWidth = `${Math.max(84, find(scene.dropdown.anchor)?.getBoundingClientRect().width ?? 0)}px`;
-      }
-    }
   });
 
   return (
@@ -234,28 +224,6 @@ export default function AutoGplxSceneView({
             Used by: {scene.popover.users}
           </small>
         ) : null}
-      </div>
-
-      <div
-        ref={dropdown}
-        className={cn(
-          "absolute z-20 rounded-md border border-slate-300 bg-white p-0.75 text-xs text-slate-900 shadow-[0_10px_24px_rgba(15,23,42,0.28)]",
-          scene.dropdown ? "block" : "hidden",
-        )}
-      >
-        {DROPDOWN_OPTIONS.map((option) => (
-          <div
-            key={option}
-            data-sim={`dd-${option}`}
-            className={cn(
-              "rounded-lg px-2.5 py-0.75",
-              scene.dropdown?.cur === option && "bg-[#e6eefb]",
-              scene.tapped.includes(`dd-${option}`) && "bg-[#cfe4ff]",
-            )}
-          >
-            {option}
-          </div>
-        ))}
       </div>
 
       <div
