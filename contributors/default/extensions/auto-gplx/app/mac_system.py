@@ -266,7 +266,7 @@ def find_option(number):
 
 
 def read_texts():
-    """Every text the window in front of the app in front says (empty when there is none, or it is this one): what the Smart Pointer tab reads the question in."""
+    """Every text the window in front of the app in front says (empty when there is none, or it is this one): what the Pointer tab reads the question in."""
     element = front_app_element()
 
     if element is None:

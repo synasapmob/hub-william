@@ -20,7 +20,7 @@ describe("extensionsService", () => {
         contributor: "default",
         title: "Auto GPLX",
         summary:
-          "An app for macOS and Windows that clicks spots you save, and clicks the answers you choose by their number, on a schedule you set. One command installs it.",
+          "An app for macOS and Windows that clicks spots you save, and reads questions on screen and clicks their answers from its question bank, on a schedule you set. One command installs it.",
         href: "/extensions/auto-gplx",
       },
     ]);
@@ -29,7 +29,9 @@ describe("extensionsService", () => {
   it("has a page of its own for every extension it lists", () => {
     for (const { id } of extensionsService.extensions()) {
       expect(
-        existsSync(join(process.cwd(), "src/routes", `_app.extensions.${id}`)),
+        existsSync(
+          join(process.cwd(), "src/routes/third-party/extensions", id),
+        ),
         id,
       ).toBe(true);
     }

@@ -8,6 +8,7 @@ import random
 import sys
 import threading
 import unittest
+from unittest.mock import Mock
 
 SOURCE = Path(__file__).resolve().parents[1] / "app"
 
@@ -117,7 +118,7 @@ def run_pointer(stop_at, rows, delays=(0.3,), count=False, say_every=(1,), start
     steps = [keys.Step(number_of[position], entry, times) for position, entry, times in rows]
     cycle = keys.StepCycle(steps, list(delays), start, rng=rng or random)
     phases = keys.StepPhases(cycle, waited=start_delay)
-    the_engine = engine.PointerEngine(system, cycle, list(positions), phases, keys.SpokenCount(say_every), refresh, lambda: count, start_delay)
+    the_engine = engine.PointerEngine(system, cycle, list(positions), phases, keys.SpokenCount(say_every), refresh, lambda: count, start_delay, bank=Mock(answer=lambda texts: cycle.steps[cycle.index].code))
 
     the_engine.run(threading.Event())
 
@@ -381,7 +382,7 @@ class PointerLoopTest(StepLoopCases, unittest.TestCase):
         refresh = threading.Event()
         system = FakeSystem(5.0, refresh=refresh, options={1: P1})
         cycle = keys.StepCycle([keys.Step(1, None, 0)], [0.3], 0)
-        the_engine = engine.PointerEngine(system, cycle, [None] * 3, keys.StepPhases(cycle, waited=1.0), keys.SpokenCount((1,)), refresh, lambda: False)
+        the_engine = engine.PointerEngine(system, cycle, [None] * 3, keys.StepPhases(cycle, waited=1.0), keys.SpokenCount((1,)), refresh, lambda: False, bank=question_bank.QuestionBank([]))
 
         the_engine.run(threading.Event())
 
@@ -400,7 +401,7 @@ class PointerLoopTest(StepLoopCases, unittest.TestCase):
         self.assertEqual(moves(log), [])  # no click, and no arrow either
         self.assertLess(log[-1][0], 1.3 + engine.FIND_WAIT + engine.FIND_POLL + 0.1)  # it did not wait out the 60 s: the run ended
 
-    # ----- the Smart Pointer tab (an engine with a bank)
+    # ----- the Pointer tab (an engine with a bank)
 
     def run_with_bank(self, texts, step_number=2, stop_at=5.0):
         """A run of one step (of the option `step_number`) over a window that says `texts`, with a bank that knows the colour of the sky."""
@@ -428,11 +429,6 @@ class PointerLoopTest(StepLoopCases, unittest.TestCase):
             self.assertEqual({what for _time, what in clicks(log)}, {P1}, texts)  # not the 2 of the step
             self.assertIn(R, [what for _time, what in moves(log)])  # and the right arrow after it: the run goes on to the next question
 
-    def test_without_the_extension_the_window_is_not_read(self):
-        log, _index = run_pointer(3.0, [(P1, None, 0)])
-
-        self.assertEqual(of(log, "read"), [])
-        self.assertTrue(clicks(log))
 
 
 class DefaultsTest(unittest.TestCase):

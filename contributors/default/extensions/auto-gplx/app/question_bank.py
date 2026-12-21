@@ -1,8 +1,8 @@
-"""The questions Auto GPLX knows the answer to: the bank behind the Smart Pointer tab, with nothing of any operating system in it.
+"""The questions Auto GPLX knows the answer to: the bank behind the Pointer tab, with nothing of any operating system in it.
 
 The bank is a file, questions.json, a list of {"q": the question, "a": the number of the right answer, "o": [the answers, in the order of the book]}. It is
 looked for beside the app (in its Resources when it is a bundle) and AUTO_GPLX_QUESTIONS names another file, for tests. A copy without the file has no
-Smart Pointer tab: it cannot start, and says why.
+Pointer tab: it cannot start, and says why.
 
 Given what a window says (every text in it) the bank tells which of its questions is among them, and the number of its right answer on the screen: the
 answer that has the words of the right one, wherever the window puts it. The texts are compared with no capitals, marks or spaces, so that a wrapped line
