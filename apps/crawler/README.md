@@ -10,4 +10,4 @@ Settings are environment variables; the top of `crawl.py` lists them. `API_URL` 
 
 The sources a server cannot read (ITviec, TopCV, Indeed, Startup.jobs, JobStreet) are not opened: each run sends them to the API as `blocked`, so the database records why they have no jobs, and the Jobs page shows only the sources that have jobs.
 
-Employment Hero and ONE Tech Stop are read by default but have only been run from a Mac so far, not from Railway: if the status of either there is `blocked` or `empty`, move it from `CRAWL_SOURCES` to `CRAWL_BLOCKED`.
+Employment Hero, ONE Tech Stop and Vinova are read by default but have only been run from a Mac so far, not from Railway: if the status of any of them there is `blocked` or `empty`, move it from `CRAWL_SOURCES` to `CRAWL_BLOCKED`.
