@@ -9,7 +9,7 @@ export default tseslint.config(
   // agents read as instructions (and the installers beside it): it is not
   // JavaScript this config has anything to say about.
   {
-    ignores: ["build", ".react-router", "contributors", "src/components/ui"],
+    ignores: ["build", ".react-router", "contributors"],
   },
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
@@ -27,6 +27,33 @@ export default tseslint.config(
       "react-refresh/only-export-components": [
         "warn",
         { allowConstantExport: true },
+      ],
+      // Classes are composed with `tv` from `tailwind-variants` and nothing
+      // else. A component fresh from `shadcn add` fails here until its `cn` and
+      // `cva` calls are `tv` contracts.
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            ...["cn", "clsx", "class-variance-authority", "tailwind-merge"].map(
+              (name) => ({
+                name,
+                message: "Compose classes with `tv` from `tailwind-variants`.",
+              }),
+            ),
+            {
+              name: "tailwind-variants",
+              importNames: ["cn", "cnMerge", "cx"],
+              message: "Compose classes with `tv`.",
+            },
+          ],
+          patterns: [
+            {
+              group: ["**/utils.class-names"],
+              message: "Compose classes with `tv` from `tailwind-variants`.",
+            },
+          ],
+        },
       ],
     },
   },

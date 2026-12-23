@@ -5,6 +5,8 @@ interface FlexProps extends HTMLAttributes<HTMLDivElement> {
   children?: ReactNode;
 }
 
+const flex = tv({ base: "flex" });
+
 export default function Flex({ className, ...props }: FlexProps) {
-  return <div className={tv({ base: "flex" })({ className })} {...props} />;
+  return <div className={flex({ className })} {...props} />;
 }

@@ -1,8 +1,7 @@
 import { Check } from "lucide-react";
+import { tv } from "tailwind-variants";
 
 import Flex from "@/components/ui/flex";
-
-import { cn } from "@/utils/utils.class-names";
 
 import type { Scene } from "../utils/auto-gplx-scene";
 import {
@@ -13,16 +12,69 @@ import {
   type SimTab,
 } from "../utils/auto-gplx-timeline";
 
-const BOX =
-  "flex min-h-5.5 items-center overflow-hidden rounded-lg border border-zinc-300 bg-white px-1.5 py-0.5 whitespace-nowrap";
-const BUTTON_BOX =
-  "bg-linear-to-b from-white to-zinc-200 text-zinc-800 transition-[filter,transform] duration-200";
-/** The ring a box takes when its text is taken, when it changes by itself, or when the mouse presses it. */
-const FOCUS = "bg-blue-50 bg-none outline-2 -outline-offset-1 outline-blue-500";
-const PRESSED = "translate-y-px brightness-90";
-const SILVER = "text-[#8b93a1]";
+const frame = tv({
+  base: "w-77.5 max-w-full self-start overflow-hidden rounded-[10px] border border-zinc-300 bg-[#f3f3f3] font-sans text-[12.5px] leading-tight text-zinc-800 shadow-xl transition-[opacity,transform,filter] duration-300 motion-reduce:transition-none",
+  variants: {
+    faded: { true: "scale-[0.97] opacity-30 grayscale-[0.4]" },
+  },
+});
+
+const tabName = tv({
+  base: "rounded-t-[5px] border border-b-0 border-zinc-300 bg-zinc-200 px-2.75 py-0.75 text-[11.5px] capitalize",
+  variants: { selected: { true: "bg-[#fafafa]" } },
+});
+
+/** A box with a value. It takes a ring when its text is taken, when it changes by itself, or when the mouse presses it. */
+const box = tv({
+  base: "flex min-h-5.5 items-center overflow-hidden rounded-lg border border-zinc-300 bg-white px-1.5 py-0.5 whitespace-nowrap",
+  variants: {
+    focused: {
+      true: "bg-blue-50 bg-none outline-2 -outline-offset-1 outline-blue-500",
+    },
+  },
+});
+
+/** What looks like a button: lower and darker while the mouse holds it. */
+const pressable = tv({
+  base: "bg-linear-to-b from-white to-zinc-200 text-zinc-800 transition-[filter,transform] duration-200",
+  variants: { pressed: { true: "translate-y-px brightness-90" } },
+});
+
+const segment = tv({
+  extend: pressable,
+  base: "min-h-5.5 border border-zinc-300 px-2 py-0.5 text-[11.5px] whitespace-nowrap",
+  variants: {
+    first: { true: "rounded-l-lg", false: "-ml-px rounded-r-lg" },
+    selected: {
+      true: "border-[#7aaef0] bg-[#cfe3ff] bg-none font-semibold",
+    },
+  },
+});
+
+const startButton = tv({
+  base: "grid h-7.5 place-items-center rounded-lg border border-[#007bff] bg-[#007bff] text-white transition-colors duration-200",
+  variants: {
+    red: { true: "border-red-500 bg-red-500" },
+    pressed: { true: "brightness-90" },
+  },
+});
+
+const checkMark = tv({
+  base: "grid size-2.75 place-items-center rounded-xs border border-zinc-400 bg-white",
+  variants: { checked: { true: "border-[#007bff] bg-[#007bff]" } },
+});
+
+const timesValue = tv({
+  base: "font-semibold",
+  variants: { highlighted: { true: "bg-blue-200" } },
+});
+
+const silver = tv({ base: "text-[#8b93a1]" });
+
 /** The name and the controls of a row of the Click tab: wide enough for "Click every" and "Extensions" on one line. */
-const CLICK_COLUMNS = "grid-cols-[68px_1fr]";
+const clickRow = tv({
+  base: "grid grid-cols-[68px_1fr] items-center gap-1.5",
+});
 
 interface WindowProps {
   scene: Scene;
@@ -32,12 +84,7 @@ interface WindowProps {
 function CheckBox({ checked, label }: { checked?: boolean; label: string }) {
   return (
     <span className="inline-flex items-center gap-1">
-      <span
-        className={cn(
-          "grid size-2.75 place-items-center rounded-xs border border-zinc-400 bg-white",
-          checked && "border-[#007bff] bg-[#007bff]",
-        )}
-      >
+      <span className={checkMark({ checked })}>
         {checked ? (
           <Check aria-hidden="true" className="size-2 text-white" />
         ) : null}
@@ -55,7 +102,7 @@ function Extensions({
 }) {
   return (
     <div className="flex flex-wrap items-center gap-3 text-[11.5px] text-zinc-700">
-      <span className={SILVER}>Extensions</span>
+      <span className={silver()}>Extensions</span>
       <CheckBox label={count ? "Count" : "Click"} />
       <CheckBox checked label="Camera" />
     </div>
@@ -66,11 +113,10 @@ function StartButton({ scene }: { scene: Scene }) {
   return (
     <div
       data-sim="start"
-      className={cn(
-        "grid h-7.5 place-items-center rounded-lg border border-[#007bff] bg-[#007bff] text-white transition-colors duration-200",
-        scene.button.red && "border-red-500 bg-red-500",
-        scene.tapped.includes("start") && "brightness-90",
-      )}
+      className={startButton({
+        pressed: scene.tapped.includes("start"),
+        red: scene.button.red,
+      })}
     >
       {scene.button.label}
     </div>
@@ -92,19 +138,16 @@ function Segments({
     <div className="inline-flex">
       {options.map((option, index) => {
         const id = `seg-${group}-${option.split("-")[0]}`;
-        const on = selected === option.split("-")[0];
 
         return (
           <div
             key={option}
             data-sim={id}
-            className={cn(
-              "min-h-5.5 border border-zinc-300 px-2 py-0.5 text-[11.5px] whitespace-nowrap",
-              BUTTON_BOX,
-              index === 0 ? "rounded-l-lg" : "-ml-px rounded-r-lg",
-              on && "border-[#7aaef0] bg-[#cfe3ff] bg-none font-semibold",
-              scene.tapped.includes(id) && PRESSED,
-            )}
+            className={segment({
+              first: index === 0,
+              pressed: scene.tapped.includes(id),
+              selected: selected === option.split("-")[0],
+            })}
           >
             {option}
           </div>
@@ -121,45 +164,30 @@ function Times({ scene, row }: { scene: Scene; row: number }) {
   return (
     <div
       data-sim={id}
-      className={cn(
-        BOX,
-        "gap-1 transition-colors duration-300",
-        (scene.highlighted === id || scene.flashing.includes(id)) && FOCUS,
-      )}
+      className={box({
+        focused: scene.highlighted === id || scene.flashing.includes(id),
+        className: "gap-1 transition-colors duration-300",
+      })}
     >
-      <span className={SILVER}>{scene.made[row]} /</span>
-      <span
-        className={cn(
-          "font-semibold",
-          scene.highlighted === id && "bg-blue-200",
-        )}
-      >
+      <span className={silver()}>{scene.made[row]} /</span>
+      <span className={timesValue({ highlighted: scene.highlighted === id })}>
         {scene.fields[id]}
       </span>
     </div>
   );
 }
 
-function Chip({
-  id,
-  scene,
-  className,
-}: {
-  id: string;
-  scene: Scene;
-  className?: string;
-}) {
+function Chip({ id, scene }: { id: string; scene: Scene }) {
   return (
     <div
       data-sim={id}
-      className={cn(
-        BOX,
-        BUTTON_BOX,
-        "justify-center text-[10.5px]",
-        scene.flashing.includes(id) && FOCUS,
-        scene.tapped.includes(id) && PRESSED,
-        className,
-      )}
+      className={pressable({
+        pressed: scene.tapped.includes(id),
+        className: box({
+          focused: scene.flashing.includes(id),
+          className: "justify-center text-[10.5px]",
+        }),
+      })}
     >
       {scene.fields[id]}
     </div>
@@ -172,10 +200,9 @@ function Actions({ scene }: { scene: Scene }) {
     <>
       <div className="mt-0.5 text-[12.5px] font-bold">Actions</div>
       <div
-        className={cn(
-          "grid grid-cols-[70px_66px_1fr] gap-1.5 text-[10.5px]",
-          SILVER,
-        )}
+        className={silver({
+          className: "grid grid-cols-[70px_66px_1fr] gap-1.5 text-[10.5px]",
+        })}
       >
         <span>Action</span>
         <span>Shortcut</span>
@@ -186,8 +213,12 @@ function Actions({ scene }: { scene: Scene }) {
           key={role}
           className="grid grid-cols-[70px_66px_1fr] items-center gap-1.5"
         >
-          <div className={cn(BOX, "px-1.75")}>{role}</div>
-          <div className={cn(BOX, BUTTON_BOX, "justify-center text-[10.5px]")}>
+          <div className={box({ className: "px-1.75" })}>{role}</div>
+          <div
+            className={pressable({
+              className: box({ className: "justify-center text-[10.5px]" }),
+            })}
+          >
             {MODIFIER}+{ACTION_KEYS[role]}
           </div>
           <Chip id={`ap-${role}`} scene={scene} />
@@ -198,28 +229,27 @@ function Actions({ scene }: { scene: Scene }) {
 }
 
 function ClickPane({ scene }: { scene: Scene }) {
-  const typing = scene.highlighted === "f-time";
-
   return (
     <>
-      <div className={cn("grid items-center gap-1.5", CLICK_COLUMNS)}>
+      <div className={clickRow()}>
         <span>Click every</span>
         <div className="flex items-center gap-1.5">
           <Segments group="mode" options={["Timer", "Always"]} scene={scene} />
           <div
             data-sim="f-time"
-            className={cn(
-              BOX,
-              "w-18.5",
-              (typing || scene.tapped.includes("f-time")) && FOCUS,
-            )}
+            className={box({
+              focused:
+                scene.highlighted === "f-time" ||
+                scene.tapped.includes("f-time"),
+              className: "w-18.5",
+            })}
           >
             {scene.fields["f-time"]}
           </div>
         </div>
       </div>
 
-      <div className={cn("grid items-center gap-1.5", CLICK_COLUMNS)}>
+      <div className={clickRow()}>
         <span>Click type</span>
         <Segments
           group="type"
@@ -228,7 +258,7 @@ function ClickPane({ scene }: { scene: Scene }) {
         />
       </div>
 
-      <div className={cn("grid items-center gap-1.5", CLICK_COLUMNS)}>
+      <div className={clickRow()}>
         <span>Extensions</span>
         <div className="flex items-center gap-3 text-[11.5px] text-zinc-700">
           <CheckBox label="Click" />
@@ -238,11 +268,11 @@ function ClickPane({ scene }: { scene: Scene }) {
 
       <div
         data-sim="save"
-        className={cn(
-          "grid h-7.5 place-items-center rounded-lg border border-zinc-300 transition-[filter,transform] duration-200",
-          "bg-linear-to-b from-white to-zinc-200 text-zinc-800",
-          scene.tapped.includes("save") && PRESSED,
-        )}
+        className={pressable({
+          pressed: scene.tapped.includes("save"),
+          className:
+            "grid h-7.5 place-items-center rounded-lg border border-zinc-300",
+        })}
       >
         {scene.fields.save}
       </div>
@@ -271,13 +301,7 @@ function StepsPane({ scene }: { scene: Scene }) {
 /** The window of the app, as it looks on a Mac, in a light palette. */
 export default function AutoGplxWindow({ scene, tab }: WindowProps) {
   return (
-    <div
-      data-sim="win"
-      className={cn(
-        "w-77.5 max-w-full self-start overflow-hidden rounded-[10px] border border-zinc-300 bg-[#f3f3f3] font-sans text-[12.5px] leading-tight text-zinc-800 shadow-xl transition-[opacity,transform,filter] duration-300 motion-reduce:transition-none",
-        scene.faded && "scale-[0.97] opacity-30 grayscale-[0.4]",
-      )}
-    >
+    <div data-sim="win" className={frame({ faded: scene.faded })}>
       <div className="flex items-center gap-1.5 border-b border-zinc-300 bg-linear-to-b from-zinc-100 to-zinc-200 px-2.5 py-2 text-xs text-zinc-600">
         <span className="size-2.75 rounded-full bg-[#ff5f57]" />
         <span className="size-2.75 rounded-full bg-[#febc2e]" />
@@ -287,13 +311,7 @@ export default function AutoGplxWindow({ scene, tab }: WindowProps) {
 
       <div className="mt-2.5 flex justify-center gap-0.5">
         {SIM_TABS.map((name) => (
-          <span
-            key={name}
-            className={cn(
-              "rounded-t-[5px] border border-b-0 border-zinc-300 bg-zinc-200 px-2.75 py-0.75 text-[11.5px] capitalize",
-              name === tab && "bg-[#fafafa]",
-            )}
-          >
+          <span key={name} className={tabName({ selected: name === tab })}>
             {name}
           </span>
         ))}

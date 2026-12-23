@@ -246,7 +246,7 @@ class CrawlTests(unittest.TestCase):
         self.assertEqual(
             crawl.DEFAULT_SOURCES.split(","),
             ["careerviet", "jobfound", "employmenthero", "worldquant", "topicus", "symbotic", "lecle", "luce", "axon", "jobcube",
-             "onetechstop"])
+             "onetechstop", "vinova"])
         self.assertEqual(crawl.DEFAULT_BLOCKED.split(","), ["itviec", "topcv", "indeed", "startupjobs", "jobstreet"])
         for blocked in crawl.DEFAULT_BLOCKED.split(","):
             self.assertNotIn(blocked, crawl.DEFAULT_SOURCES)

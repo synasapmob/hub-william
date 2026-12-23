@@ -1,4 +1,4 @@
-import { cn } from "@/utils/utils.class-names";
+import { tv } from "tailwind-variants";
 
 interface Key {
   /** What the script calls the key: `data-sim="k-<id>"`, and what lights it. */
@@ -66,6 +66,17 @@ function rows(): Key[][] {
   ];
 }
 
+const keycap = tv({
+  base: "grid h-7.5 min-w-0 place-items-center overflow-hidden rounded-md border border-b-[3px] border-slate-300 bg-linear-to-b from-white to-slate-100 font-mono text-[11.5px] font-semibold whitespace-nowrap text-slate-700 transition-[transform,background-color,box-shadow] duration-75 select-none",
+  variants: {
+    /** The key has a word on it, not a character. */
+    word: { true: "text-[10px] text-slate-500" },
+    lit: {
+      true: "translate-y-0.5 border-b border-[#0062cc] bg-[#007bff] bg-none text-white ring-[3px] ring-[#007bff]/25",
+    },
+  },
+});
+
 interface AutoGplxKeyboardProps {
   /** The ids of the keys that are down. */
   lit: readonly string[];
@@ -86,12 +97,10 @@ export default function AutoGplxKeyboard({ lit }: AutoGplxKeyboardProps) {
               data-sim={`k-${item.id}`}
               data-lit={lit.includes(item.id) ? "" : undefined}
               style={{ flex: `${item.width} 1 0` }}
-              className={cn(
-                "grid h-7.5 min-w-0 place-items-center overflow-hidden rounded-md border border-b-[3px] border-slate-300 bg-linear-to-b from-white to-slate-100 font-mono text-[11.5px] font-semibold whitespace-nowrap text-slate-700 transition-[transform,background-color,box-shadow] duration-75 select-none",
-                item.label.length > 2 && "text-[10px] text-slate-500",
-                lit.includes(item.id) &&
-                  "translate-y-0.5 border-b border-[#0062cc] bg-[#007bff] bg-none text-white ring-[3px] ring-[#007bff]/25",
-              )}
+              className={keycap({
+                lit: lit.includes(item.id),
+                word: item.label.length > 2,
+              })}
             >
               {item.label}
             </div>
