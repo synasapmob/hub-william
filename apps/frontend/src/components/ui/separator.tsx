@@ -1,7 +1,10 @@
 import * as React from "react";
 import { Separator as SeparatorPrimitive } from "radix-ui";
+import { tv } from "tailwind-variants";
 
-import { cn } from "@/utils/utils.class-names";
+const separator = tv({
+  base: "shrink-0 bg-border data-horizontal:h-px data-horizontal:w-full data-vertical:w-px data-vertical:self-stretch",
+});
 
 function Separator({
   className,
@@ -14,10 +17,7 @@ function Separator({
       data-slot="separator"
       decorative={decorative}
       orientation={orientation}
-      className={cn(
-        "shrink-0 bg-border data-horizontal:h-px data-horizontal:w-full data-vertical:w-px data-vertical:self-stretch",
-        className,
-      )}
+      className={separator({ className })}
       {...props}
     />
   );

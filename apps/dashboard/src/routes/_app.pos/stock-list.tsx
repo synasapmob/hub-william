@@ -1,10 +1,14 @@
+import { tv } from "tailwind-variants";
+
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { TelegramProduct } from "@/services/sales/sales-types";
 
 import StockProviderCard from "./stock-provider-card";
 
-const GRID = "grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3";
+const grid = tv({
+  base: "grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3",
+});
 
 // The packages under their provider, in the order the shop keeps them: a
 // provider stands where its first package does.
@@ -46,7 +50,7 @@ export default function StockList({
 }: StockListProps) {
   if (status === "pending") {
     return (
-      <div className={GRID} role="status">
+      <div className={grid()} role="status">
         <span className="sr-only">Đang tải kho hàng…</span>
 
         {Array.from({ length: 6 }, (_, index) => (
@@ -83,7 +87,7 @@ export default function StockList({
   }
 
   return (
-    <div className={GRID}>
+    <div className={grid()}>
       {byProvider(items).map(([provider, packages]) => (
         <StockProviderCard
           key={provider}
