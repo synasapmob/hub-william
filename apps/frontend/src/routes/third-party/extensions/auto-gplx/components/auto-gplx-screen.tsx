@@ -1,4 +1,4 @@
-import { cn } from "@/utils/utils.class-names";
+import { tv } from "tailwind-variants";
 
 import type { Scene } from "../utils/auto-gplx-scene";
 import {
@@ -17,18 +17,26 @@ const ANSWERS: Record<OptionNumber, string> = {
   4: "4- Yellow",
 };
 
-const ACTION_BORDER = {
-  Done: "border-green-300",
-  Practice: "border-indigo-300",
-} as const;
+/** What the app clicks on the screen: it takes a ring in the blue of the app while a click lands on it. */
+const target = tv({
+  base: "border-2 shadow-[0_4px_12px_rgba(30,41,59,0.12)] transition-[box-shadow,border-color] duration-150",
+  variants: {
+    landed: {
+      true: "border-[#007bff]! shadow-[0_0_0_5px_rgba(0,123,255,0.22),0_4px_12px_rgba(30,41,59,0.12)]!",
+    },
+  },
+});
 
-const ACTION_PLACE = {
-  Done: "right-2.5 -translate-y-1/2",
-  Practice: "left-2.5 -translate-y-1/2",
-} as const;
-
-const LANDED =
-  "border-[#007bff]! shadow-[0_0_0_5px_rgba(0,123,255,0.22),0_4px_12px_rgba(30,41,59,0.12)]!";
+const actionTarget = tv({
+  extend: target,
+  base: "absolute grid h-11.5 w-27 -translate-y-1/2 place-items-center rounded-[10px] bg-white text-center text-[13px] font-bold text-slate-700",
+  variants: {
+    role: {
+      Done: "right-2.5 border-green-300",
+      Practice: "left-2.5 border-indigo-300",
+    },
+  },
+});
 
 function Stat({ label, value }: { label: string; value: string | number }) {
   return (
@@ -61,12 +69,10 @@ function ActionTargets({ scene }: { scene: Scene }) {
       key={role}
       data-sim={`act-${role}`}
       style={{ top: "84%" }}
-      className={cn(
-        "absolute grid h-11.5 w-27 place-items-center rounded-[10px] border-2 bg-white text-center text-[13px] font-bold text-slate-700 shadow-[0_4px_12px_rgba(30,41,59,0.12)] transition-[box-shadow,border-color] duration-150",
-        ACTION_BORDER[role],
-        ACTION_PLACE[role],
-        scene.hit.includes(`act-${role}`) && LANDED,
-      )}
+      className={actionTarget({
+        landed: scene.hit.includes(`act-${role}`),
+        role,
+      })}
     >
       <div>
         {role}
@@ -92,10 +98,11 @@ function Answers({ scene }: { scene: Scene }) {
         <div
           key={option}
           data-sim={`ans-${option}`}
-          className={cn(
-            "flex items-center justify-between rounded-lg border-2 border-slate-300 bg-white px-3 py-1.5 text-[13px] font-semibold text-slate-700 shadow-[0_4px_12px_rgba(30,41,59,0.12)] transition-[box-shadow,border-color] duration-150",
-            scene.hit.includes(`ans-${option}`) && LANDED,
-          )}
+          className={target({
+            landed: scene.hit.includes(`ans-${option}`),
+            className:
+              "flex items-center justify-between rounded-lg border-slate-300 bg-white px-3 py-1.5 text-[13px] font-semibold text-slate-700",
+          })}
         >
           {ANSWERS[option]}
 
@@ -130,10 +137,11 @@ export default function AutoGplxScreen({ scene, tab }: AutoGplxScreenProps) {
         <div
           data-sim="zone"
           style={{ top: "46%" }}
-          className={cn(
-            "absolute left-1/2 grid h-14 w-37.5 place-items-center rounded-xl border-2 border-[#0062cc] bg-[#007bff] text-center text-[15px] font-bold text-white shadow-[0_4px_12px_rgba(30,41,59,0.12)] transition-[box-shadow,border-color] duration-150 -translate-1/2",
-            scene.hit.includes("zone") && LANDED,
-          )}
+          className={target({
+            landed: scene.hit.includes("zone"),
+            className:
+              "absolute left-1/2 grid h-14 w-37.5 place-items-center rounded-xl border-[#0062cc] bg-[#007bff] text-center text-[15px] font-bold text-white -translate-1/2",
+          })}
         >
           <div>
             Next ▸

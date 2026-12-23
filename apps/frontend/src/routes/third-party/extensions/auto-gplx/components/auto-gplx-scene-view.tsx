@@ -1,6 +1,5 @@
 import { useLayoutEffect, useRef } from "react";
-
-import { cn } from "@/utils/utils.class-names";
+import { tv } from "tailwind-variants";
 
 import AutoGplxKeyboard from "./auto-gplx-keyboard";
 import type { Scene } from "../utils/auto-gplx-scene";
@@ -9,6 +8,37 @@ import AutoGplxWindow from "./auto-gplx-window";
 import type { SimTab } from "../utils/auto-gplx-timeline";
 
 const POPOVER_WIDTH = 262;
+
+const stage = tv({
+  base: "relative grid gap-x-4 gap-y-3 bg-[#e8edf5] p-4 lg:grid-cols-[310px_minmax(0,1fr)] lg:grid-rows-[430px_auto]",
+  variants: {
+    /** The scene jumped: nothing glides to where it is. */
+    instant: { true: "**:transition-none!" },
+  },
+});
+
+const markerLabel = tv({
+  base: "pointer-events-none absolute z-20 -translate-x-1/2 translate-y-10 rounded-md bg-slate-900 px-2 py-0.5 font-mono text-[11px] whitespace-nowrap text-white data-[low=true]:-translate-y-17.5",
+  variants: { shown: { true: "block", false: "hidden" } },
+});
+
+const popoverCard = tv({
+  base: "absolute z-20 w-65.5 gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-xs text-slate-900 shadow-[0_12px_30px_rgba(15,23,42,0.3)]",
+  variants: { shown: { true: "grid", false: "hidden" } },
+});
+
+const popoverButton = tv({
+  base: "flex-1 rounded-[5px] border border-zinc-300 bg-zinc-100 px-1.5 py-1 text-center",
+  variants: { pressed: { true: "border-[#007bff] bg-[#cfe4ff]" } },
+});
+
+const mouseArrow = tv({
+  base: "pointer-events-none absolute top-0 left-0 z-30 -mt-0.75 -ml-1.25 ease-in-out drop-shadow-md transition-transform",
+  variants: {
+    /** The mouse goes there at once, and not at the pace of a hand. */
+    warp: { true: "duration-150", false: "duration-550" },
+  },
+});
 
 function MouseArrow() {
   return (
@@ -145,15 +175,7 @@ export default function AutoGplxSceneView({
   });
 
   return (
-    <div
-      ref={root}
-      aria-hidden="true"
-      className={cn(
-        "relative grid gap-x-4 gap-y-3 bg-[#e8edf5] p-4 lg:grid-cols-[310px_minmax(0,1fr)] lg:grid-rows-[430px_auto]",
-        // The scene jumped: nothing glides to where it is.
-        instant && "**:transition-none!",
-      )}
-    >
+    <div ref={root} aria-hidden="true" className={stage({ instant })}>
       <AutoGplxWindow scene={scene} tab={tab} />
       <AutoGplxScreen scene={scene} tab={tab} />
       <AutoGplxKeyboard lit={scene.lit} />
@@ -179,20 +201,14 @@ export default function AutoGplxSceneView({
 
       <div
         ref={label}
-        className={cn(
-          "pointer-events-none absolute z-20 -translate-x-1/2 translate-y-10 rounded-md bg-slate-900 px-2 py-0.5 font-mono text-[11px] whitespace-nowrap text-white data-[low=true]:-translate-y-17.5",
-          scene.marker ? "block" : "hidden",
-        )}
+        className={markerLabel({ shown: Boolean(scene.marker) })}
       >
         {scene.marker?.label}
       </div>
 
       <div
         ref={popover}
-        className={cn(
-          "absolute z-20 w-65.5 gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-xs text-slate-900 shadow-[0_12px_30px_rgba(15,23,42,0.3)]",
-          scene.popover ? "grid" : "hidden",
-        )}
+        className={popoverCard({ shown: Boolean(scene.popover) })}
       >
         <b className="text-[12.5px]">{scene.popover?.title}</b>
         <p className="text-[11.5px] leading-snug text-slate-600">
@@ -207,17 +223,14 @@ export default function AutoGplxSceneView({
         <div className="flex gap-1.5">
           <span
             data-sim="pop-pick"
-            className={cn(
-              "flex-1 rounded-[5px] border border-zinc-300 bg-zinc-100 px-1.5 py-1 text-center transition-colors duration-200",
-              scene.tapped.includes("pop-pick") &&
-                "border-[#007bff] bg-[#cfe4ff]",
-            )}
+            className={popoverButton({
+              pressed: scene.tapped.includes("pop-pick"),
+              className: "transition-colors duration-200",
+            })}
           >
             Pick on screen
           </span>
-          <span className="flex-1 rounded-[5px] border border-zinc-300 bg-zinc-100 px-1.5 py-1 text-center">
-            Clear
-          </span>
+          <span className={popoverButton()}>Clear</span>
         </div>
         {scene.popover?.users ? (
           <small className="text-[10.5px] text-slate-500">
@@ -226,13 +239,7 @@ export default function AutoGplxSceneView({
         ) : null}
       </div>
 
-      <div
-        ref={cursor}
-        className={cn(
-          "pointer-events-none absolute top-0 left-0 z-30 -mt-0.75 -ml-1.25 ease-in-out drop-shadow-md transition-transform",
-          scene.cursor.warp ? "duration-150" : "duration-550",
-        )}
-      >
+      <div ref={cursor} className={mouseArrow({ warp: scene.cursor.warp })}>
         <MouseArrow />
       </div>
     </div>
