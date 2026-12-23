@@ -1347,6 +1347,7 @@ class JobCrawlerTests(unittest.TestCase):
         for name, label in (
             ("worldquant", "WorldQuant"), ("topicus", "Topicus Vietnam"), ("symbotic", "Symbotic"),
             ("lecle", "Lecle Vietnam"), ("luce", "Luce"), ("axon", "Axon"), ("onetechstop", "ONE Tech Stop"),
+            ("vinova", "Vinova"),
         ):
             with self.subTest(name):
                 source = tool.SOURCES[name]
@@ -1356,6 +1357,7 @@ class JobCrawlerTests(unittest.TestCase):
                 self.assertTrue(source.extract.lstrip().startswith("() =>"))
         self.assertEqual(tool.SOURCES["axon"].start_url(""), "https://www.axon.com/careers/all")
         self.assertEqual(tool.SOURCES["onetechstop"].start_url(""), "https://ots.one-line.com/vi/careers")
+        self.assertEqual(tool.SOURCES["vinova"].start_url(""), "https://vinova.sg/jobs/")
 
     def test_one_tech_stop_cards_keep_their_own_link_place_and_years(self):
         # rows as ONETECHSTOP_EXTRACT read them from the page on 2026-12-21
@@ -1377,6 +1379,26 @@ class JobCrawlerTests(unittest.TestCase):
              ("Da Nang", "2 years", "https://ots.one-line.com/vi/careers/d6sakt68dybdr2b")])
         self.assertEqual(result["filtered_out"], 1)
         self.assertEqual(tool.format_experience(rows[2]["experience"]), "5+ years")
+
+    def test_vinova_cards_keep_their_own_link_and_place_and_the_list_is_one_page(self):
+        # rows as VINOVA_EXTRACT read them from the page on 2026-12-23; the first has a blank department
+        rows = [
+            card("Front-end Engineer – SG", url="https://vinova.sg/jobs/front-end-engineer-sg/", company="Vinova",
+                 location="Singapore", tags=[]),
+            card("Senior .NET Developer", url="https://vinova.sg/jobs/senior-net-developer/", company="Vinova",
+                 location="Ho Chi Minh, Vietnam", tags=["Tech"]),
+            card("Sales Manager", url="https://vinova.sg/jobs/sales-manager/", company="Vinova",
+                 location="Ho Chi Minh, Vietnam", tags=["Non-tech"]),
+        ]
+        vinova = tool.SOURCES["vinova"]
+        jobs, result = self.crawl(FakePage({tool.VINOVA_CAREERS: {"cards": rows}}), vinova, "--role=Frontend,Backend")
+        self.assertEqual((result["status"], result["pages"], result["filtered_out"]), ("ok", 1, 1))
+        self.assertEqual(
+            [(job["role"], job["places"], job["tags"], job["url"]) for job in jobs],
+            [("Frontend", ["Asia-Pacific"], "", "https://vinova.sg/jobs/front-end-engineer-sg"),
+             ("Backend", ["HCM"], "Tech", "https://vinova.sg/jobs/senior-net-developer")])
+        # /jobs/page/2/ holds the same cards again
+        self.assertEqual(vinova.next_page, tool.NO_NEXT)
 
     def test_a_page_the_browser_did_not_leave_is_an_error_that_says_so(self):
         # what the Luce and Axon screenshots showed: the Lecle page, because the browser never moved on

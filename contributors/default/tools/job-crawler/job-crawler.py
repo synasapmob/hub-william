@@ -3,7 +3,7 @@
 #
 # Opens windows in your own Chrome (on a Mac; it finds the profile that has View > Developer > Allow JavaScript
 # from Apple Events turned on), loads the job lists of ITviec, TopCV, CareerViet, Indeed, Startup.jobs, Jobfound,
-# Employment Hero, JobCube, JobStreet and the career pages of WorldQuant, Topicus Vietnam, Symbotic, Lecle Vietnam, Luce, Axon and ONE Tech Stop and reads
+# Employment Hero, JobCube, JobStreet and the career pages of WorldQuant, Topicus Vietnam, Symbotic, Lecle Vietnam, Luce, Axon, ONE Tech Stop and Vinova and reads
 # the job cards each page renders: title, company, location, salary, experience, work model, posted
 # age, skills and the link. It writes a dated folder with jobs.xlsx (click a job's title to open it),
 # jobs.csv (the same jobs as plain text, with a url column) and report.json, which says for each site
@@ -349,6 +349,24 @@ ONETECHSTOP_EXTRACT = """() => {
       tags: [...card.querySelectorAll('[aria-description="tag-content"]:not([class*="JobsCard_jobsCompanyTag"])')].map(clean),
     };
   });
+}"""
+
+VINOVA_CAREERS = "https://vinova.sg/jobs/"
+
+# Vinova (a WordPress site) draws its whole list at once: "Postings found: 29" and 29 cards on 2026-12-23. Its head names a
+# next page (/jobs/page/2/), but that page holds the same cards again, so there is no next page to read. A card is a link
+# to the job and reads: title, department ("Tech", "Non-tech", sometimes blank), place ("Ho Chi Minh, Vietnam",
+# "Singapore"), then the number of openings, which is not a tag of the job and is left out. The date is only on the job's
+# own page, which the tool does not open.
+VINOVA_EXTRACT = """() => {
+  const clean = (el) => (el ? el.textContent.replace(/\\s+/g, " ").trim() : "");
+  return [...document.querySelectorAll("a.careers-job")].map((card) => ({
+    title: clean(card.querySelector("h3")),
+    url: card.href,
+    company: "Vinova",
+    location: clean(card.querySelector(".careers-job__tag--location")),
+    tags: [clean(card.querySelector(".careers-job__tag--department"))].filter(Boolean),
+  }));
 }"""
 
 
@@ -807,6 +825,11 @@ SOURCES = {
     "onetechstop": Source(
         "onetechstop", "ONE Tech Stop", "ots.one-line.com", lambda keyword: ONETECHSTOP_CAREERS,
         '[class*="JobsCard_wrapper"]', "", ONETECHSTOP_EXTRACT, NO_NEXT, False, searchable=False,
+    ),
+    "vinova": Source(
+        "vinova", "Vinova", "vinova.sg", lambda keyword: VINOVA_CAREERS,
+        "a.careers-job", "", VINOVA_EXTRACT, NO_NEXT, False,
+        no_results='.careers-openings__count:has-text("Postings found: 0")', searchable=False,
     ),
 }
 
