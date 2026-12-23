@@ -62,6 +62,14 @@ The app is a client-rendered SPA: `ssr: false` in `react-router.config.ts`, with
 - **Prerendered:** `/`, `/tools`, `/agents`, `/playground`, and `/tools/<contributor>` for every contributor, `default` included, that has at least one recognised tool Markdown file.
 - **Everything else**, including all `/organization*` URLs, is served by the SPA shell. Nginx tries `$uri/index.html`, then `$uri`, then `/__spa-fallback.html` (`infra/nginx/default.conf.template`). See [Deployment](./deployment.md).
 
+## Styling
+
+`tv` from `tailwind-variants` is the only way either app composes classes. ESLint rejects imports of `cn`, `clsx`, `class-variance-authority` and `tailwind-merge`.
+
+- **`src/components/ui/` is ours.** The primitives began as shadcn output and are now maintained by hand, under the same ESLint rules and `check:tailwind` as the rest of the app. Do not overwrite one with `shadcn add`.
+- **Adding a primitive.** `shadcn add <name>` writes it with `cn` calls and adds the package they come from. Turn the calls into `tv` contracts, remove the package, then run `check:tailwind --write`. ESLint fails until the calls are gone.
+- **`utils` in `components.json`** names a file that does not exist. The shadcn schema requires the key, and nothing here reads it.
+
 ## Loading states
 
 Every page renders its final layout from the first paint and fills in data as it arrives.
