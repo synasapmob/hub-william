@@ -1,6 +1,6 @@
 ---
 name: frontend-convention
-description: "Frontend conventions for React, TypeScript and Tailwind — blank-line blocking in TS and JSX, merging adjacent conditionals on the same value, returning early for each render state with all logic above the first guard, inlining values and handlers that are used once, carrying list indexes instead of searching for them, passing cohesive state objects instead of flat prop lists, typing children with PropsWithChildren, adding DOM attributes and ARIA only when a consumer uses them, composing classes with tailwind-variants, and choosing between space-y, Flex and Center layout primitives."
+description: "Frontend conventions for React, TypeScript and Tailwind — blank-line blocking in TS and JSX, merging adjacent conditionals on the same value, returning early for each render state with all logic above the first guard, inlining values and handlers that are used once, carrying list indexes instead of searching for them, writing every component as a function, declaring props in an interface, passing cohesive state objects instead of flat prop lists, typing children with PropsWithChildren, adding DOM attributes and ARIA only when a consumer uses them, composing classes with tailwind-variants, and choosing between space-y, Flex and Center layout primitives."
 ---
 
 # Frontend conventions
@@ -247,6 +247,33 @@ appears twice.
 
 
 ## Components and props
+
+### Write components as functions
+
+Write every component as a function with hooks. Never write a class component,
+such as `class Panel extends Component`.
+
+React cannot express an error boundary as a function. Use `ErrorBoundary` from
+`react-error-boundary` instead of writing that class.
+
+
+### Declare props in an interface
+
+Give every component that takes its own props an `interface <Component>Props`,
+directly above the component and its comment. Do not declare props in the
+parameter list, even when there is only one.
+
+```tsx
+interface PanelProps {
+  title: string;
+}
+
+/** A titled box. */
+export default function Panel({ title }: PanelProps) {
+  return <h2>{title}</h2>;
+}
+```
+
 
 ### Pass cohesive state objects
 

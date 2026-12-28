@@ -15,7 +15,8 @@ Settings come from the environment:
   API_URL               where the API is, such as http://api.railway.internal:8080 (required)
   CRAWLER_KEY           the key issued to the name `crawler` in the API's SHOP_KEYS (required)
   CRAWL_SOURCES         comma-separated source names (default: the sources a server could read in the test of 2026-12-01,
-                        Employment Hero, ONE Tech Stop and Vinova, which only a local run has read so far, and JobCube, read from Railway on 2026-12-16)
+                        JobCube, Employment Hero, ONE Tech Stop and Vinova, read from Railway since, and Airwallex, which only a local
+                        run has read so far)
   CRAWL_BLOCKED         comma-separated names of sources to mark blocked and not read (default: the four a server could
                         not read in that test, and JobStreet, blocked from Railway on 2026-12-16); a source in CRAWL_SOURCES is read, whatever this says; empty marks none
   CRAWL_MAX_PAGES       pages per source, 0 for all of them (default 0)
@@ -45,7 +46,10 @@ from pathlib import Path
 # ONE Tech Stop was added on 2026-12-21 after a headless run on a Mac (12 jobs, no human check); like Employment Hero,
 # it is a candidate for CRAWL_BLOCKED if its status from Railway is not ok. So is Vinova, added on 2026-12-23 after a
 # headless run on a Mac (29 jobs, no human check) and one in this job's image there (5 jobs of the roles below).
-DEFAULT_SOURCES = "careerviet,jobfound,employmenthero,worldquant,topicus,symbotic,lecle,luce,axon,jobcube,onetechstop,vinova"
+# Employment Hero, ONE Tech Stop and Vinova have all come back ok from Railway since (its logs, seen on 2026-12-28).
+# Airwallex was added on 2026-12-28 after a headless run on a Mac (522 jobs, 86 of the roles below, no human check): it is
+# a candidate for CRAWL_BLOCKED if its status from Railway is not ok.
+DEFAULT_SOURCES = "careerviet,jobfound,employmenthero,worldquant,topicus,symbotic,lecle,luce,axon,jobcube,onetechstop,vinova,airwallex"
 # Tested from a Railway container on 2026-12-01: their sites asked the browser for a human check or blocked it, in
 # headless Chrome and with a window under Xvfb. JobStreet answered the same way on 2026-12-16 (Cloudflare or a rate
 # limit). They are read by the tool on a person's Mac, not by this job.

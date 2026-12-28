@@ -3,7 +3,7 @@
 #
 # Opens windows in your own Chrome (on a Mac; it finds the profile that has View > Developer > Allow JavaScript
 # from Apple Events turned on), loads the job lists of ITviec, TopCV, CareerViet, Indeed, Startup.jobs, Jobfound,
-# Employment Hero, JobCube, JobStreet and the career pages of WorldQuant, Topicus Vietnam, Symbotic, Lecle Vietnam, Luce, Axon, ONE Tech Stop and Vinova and reads
+# Employment Hero, JobCube, JobStreet and the career pages of WorldQuant, Topicus Vietnam, Symbotic, Lecle Vietnam, Luce, Axon, ONE Tech Stop, Vinova and Airwallex and reads
 # the job cards each page renders: title, company, location, salary, experience, work model, posted
 # age, skills and the link. It writes a dated folder with jobs.xlsx (click a job's title to open it),
 # jobs.csv (the same jobs as plain text, with a url column) and report.json, which says for each site
@@ -367,6 +367,45 @@ VINOVA_EXTRACT = """() => {
     location: clean(card.querySelector(".careers-job__tag--location")),
     tags: [clean(card.querySelector(".careers-job__tag--department"))].filter(Boolean),
   }));
+}"""
+
+AIRWALLEX_CAREERS = "https://jobs.ashbyhq.com/airwallex"
+
+# Airwallex's board is hosted by Ashby, which draws the whole list at once: "Open Positions (522)" and 522 cards on
+# 2026-12-28. A card is a link to the job and reads: title, then "Risk Platform • SG - Singapore; US - Seattle • Full time •
+# Hybrid" (team, places, type, and the work model on two jobs of three), then on some the pay: "$200K – $280K • Offers Equity".
+# A place starts with a country code, which would be taken for a US state ("DE - Berlin" is Delaware, "IN - Bangalore"
+# Indiana), so it is written with the country's name, once for its cities: "Sydney or Melbourne, Australia". The pay is for a year unless the card says "per
+# month". The class names carry a build hash, so the ashby-* ones, which do not, are used. The list shows no date.
+AIRWALLEX_EXTRACT = """() => {
+  const clean = (el) => (el ? el.textContent.replace(/\\s+/g, " ").trim() : "");
+  const countries = new Intl.DisplayNames(["en"], { type: "region" });
+  const where = (places) => {
+    const cities = new Map();
+    for (const text of places.split(";").map((part) => part.trim()).filter(Boolean)) {
+      const [, code, city] = text.match(/^([A-Z]{2}) - (.+)$/) || [, "", text];
+      cities.set(code, [...(cities.get(code) || []), city]);
+    }
+    return [...cities].map(([code, names]) => {
+      const country = code && countries.of(code);
+      // "SG - Singapore" and "MX - Mexico City" name their country already
+      return names.join(" or ") + (country && !names[0].startsWith(country) ? ", " + country : "");
+    }).join("; ");
+  };
+  return [...document.querySelectorAll('a[href^="/airwallex/"]')].map((card) => {
+    const [facts, pay] = [...card.querySelectorAll(".ashby-job-posting-brief-details > p")].map(clean);
+    const [team, places, , model] = (facts || "").split(" • ");
+    const salary = (pay || "").split(" • ").find((part) => /\\d/.test(part)) || "";
+    return {
+      title: clean(card.querySelector(".ashby-job-posting-brief-title")),
+      url: card.href,
+      company: "Airwallex",
+      location: where(places || ""),
+      salary: salary && !/ per /.test(salary) ? salary + " per year" : salary,
+      work_model: model || "",
+      tags: [team].filter(Boolean),
+    };
+  });
 }"""
 
 
@@ -830,6 +869,11 @@ SOURCES = {
         "vinova", "Vinova", "vinova.sg", lambda keyword: VINOVA_CAREERS,
         "a.careers-job", "", VINOVA_EXTRACT, NO_NEXT, False,
         no_results='.careers-openings__count:has-text("Postings found: 0")', searchable=False,
+    ),
+    "airwallex": Source(
+        "airwallex", "Airwallex", "jobs.ashbyhq.com", lambda keyword: AIRWALLEX_CAREERS,
+        'a[href^="/airwallex/"]', "", AIRWALLEX_EXTRACT, NO_NEXT, False,
+        no_results='.ashby-job-board-heading-count:has-text("(0)")', searchable=False,
     ),
 }
 
@@ -1409,6 +1453,12 @@ def visible_columns(names, jobs):
 
 EXCEL_EPOCH = date(1899, 12, 30)  # day 0 of Excel's dates
 MILLION_DONG_PER_USD = 0.025  # 25,000 dong to the dollar; only used to put dollar and dong salaries in one order
+# What one of another currency is worth in dollars, about, for the same use (Airwallex pays in the money of each office). Any
+# salary with a dollar sign, "A$" and "CA$" too, is read as US dollars.
+OTHER_CURRENCIES = (
+    (re.compile(r"£|\bgbp\b"), 1.3), (re.compile(r"€|\beur\b"), 1.1), (re.compile(r"\bcn¥|\bcny\b"), 0.14),
+    (re.compile(r"\bsgd\b"), 0.75), (re.compile(r"\bmyr\b"), 0.24),
+)
 HOURS_PER_YEAR = 2080  # 40 hours, 52 weeks: an hourly dollar rate in the order of the monthly salaries
 DAYS_PER_YEAR = 260  # 5 days, 52 weeks: a daily dollar rate likewise
 # Excel keeps about 206 custom number formats in a workbook and shows General for the others (measured on
@@ -1426,13 +1476,16 @@ def parse_amount(token):
 
 def salary_amount(text):
     """A number to order a salary by, in millions of dong a month: its top amount, with dollars converted ($100K and
-    "/yr" are a year, "/hr" an hour; a dollar amount with neither is a month, as the Vietnamese boards write it). A
-    salary that names no amount ("Thoả thuận", "Competitive") is 0, so it sorts apart from the ones that
-    do; None for no salary at all, which a spreadsheet always sorts last."""
+    "/yr" are a year, "/hr" an hour; a dollar amount with neither is a month, as the Vietnamese boards write it). The
+    currencies of OTHER_CURRENCIES are read the same way. A salary that names no amount ("Thoả thuận", "Competitive")
+    is 0, so it sorts apart from the ones that do; None for no salary at all, which a spreadsheet always sorts last."""
     folded = fold(text)
     if not folded:
         return None
-    dollars = bool(re.search(r"usd|\$|us dollar", folded))
+    if re.search(r"usd|\$|us dollar", folded):
+        dollars = 1.0
+    else:
+        dollars = next((worth for name, worth in OTHER_CURRENCIES if name.search(folded)), 0)  # 0 for dong
     amounts, thousands = [], False
     for token, thousand in re.findall(r"(\d[\d.,]*\d|\d)\s*(k\b)?", folded):
         try:
@@ -1450,9 +1503,11 @@ def salary_amount(text):
             top *= DAYS_PER_YEAR / 12
         elif re.search(r"/\s*(?:wk|week)\b|per week|weekly|\ban? week\b", folded):
             top *= 52 / 12
+        elif re.search(r"/\s*month\b|per month|monthly|\ba month\b", folded):  # Airwallex: "CN¥30K – CN¥45K per month"
+            pass
         elif thousands or re.search(r"/\s*(?:yr|year)\b|per year|annual|\ban? year\b", folded):
             top /= 12
-        top *= MILLION_DONG_PER_USD
+        top *= dollars * MILLION_DONG_PER_USD
     elif top >= 100000:  # dong written in full
         top /= 1000000
     return round(top, 3)
