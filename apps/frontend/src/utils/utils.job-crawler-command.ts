@@ -26,6 +26,7 @@ export const JOB_CRAWLER_CAREER_PAGES: readonly JobCrawlerOption[] = [
   { value: "axon", label: "Axon" },
   { value: "onetechstop", label: "ONE Tech Stop" },
   { value: "vinova", label: "Vinova" },
+  { value: "airwallex", label: "Airwallex" },
 ];
 
 export const JOB_CRAWLER_SITES: readonly JobCrawlerOption[] = [

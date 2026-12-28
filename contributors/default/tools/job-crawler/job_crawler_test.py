@@ -1347,7 +1347,7 @@ class JobCrawlerTests(unittest.TestCase):
         for name, label in (
             ("worldquant", "WorldQuant"), ("topicus", "Topicus Vietnam"), ("symbotic", "Symbotic"),
             ("lecle", "Lecle Vietnam"), ("luce", "Luce"), ("axon", "Axon"), ("onetechstop", "ONE Tech Stop"),
-            ("vinova", "Vinova"),
+            ("vinova", "Vinova"), ("airwallex", "Airwallex"),
         ):
             with self.subTest(name):
                 source = tool.SOURCES[name]
@@ -1358,6 +1358,7 @@ class JobCrawlerTests(unittest.TestCase):
         self.assertEqual(tool.SOURCES["axon"].start_url(""), "https://www.axon.com/careers/all")
         self.assertEqual(tool.SOURCES["onetechstop"].start_url(""), "https://ots.one-line.com/vi/careers")
         self.assertEqual(tool.SOURCES["vinova"].start_url(""), "https://vinova.sg/jobs/")
+        self.assertEqual(tool.SOURCES["airwallex"].start_url(""), "https://jobs.ashbyhq.com/airwallex")
 
     def test_one_tech_stop_cards_keep_their_own_link_place_and_years(self):
         # rows as ONETECHSTOP_EXTRACT read them from the page on 2026-12-21
@@ -1399,6 +1400,43 @@ class JobCrawlerTests(unittest.TestCase):
              ("Backend", ["HCM"], "Tech", "https://vinova.sg/jobs/senior-net-developer")])
         # /jobs/page/2/ holds the same cards again
         self.assertEqual(vinova.next_page, tool.NO_NEXT)
+
+    def test_airwallex_cards_keep_their_places_pay_and_work_model(self):
+        # rows as AIRWALLEX_EXTRACT read them from the page on 2026-12-28 (the addresses are shortened)
+        def row(title, number, **fields):
+            return card(title, url="https://jobs.ashbyhq.com/airwallex/%d" % number, company="Airwallex", **fields)
+
+        rows = [
+            row("Software Engineer, Risk", 1, location="Singapore", work_model="On-site", tags=["Risk Platform"]),
+            row("Senior Fullstack Engineer, Scale", 2, location="London, United Kingdom",
+                salary="£74,822 – £138,955 per year", tags=["Scale Platform"]),
+            row("Software Engineer, Berlin", 3, location="Berlin or Munich, Germany; Bangalore, India", tags=[]),
+            row("Director, Sales, Enterprise", 4, location="New York, United States", tags=["Sales, Enterprise"]),
+        ]
+        airwallex = tool.SOURCES["airwallex"]
+        jobs, result = self.crawl(
+            FakePage({tool.AIRWALLEX_CAREERS: {"cards": rows}}), airwallex, "--role=Software Engineer,Fullstack")
+        self.assertEqual((result["status"], result["pages"], result["filtered_out"]), ("ok", 1, 1))
+        self.assertEqual(
+            [(job["role"], job["places"], job["work_model"], job["salary_level"]) for job in jobs],
+            [("Software Engineer", ["Asia-Pacific"], "On-site", ""),
+             ("Fullstack", ["Europe"], "", "Over 100 triệu"),
+             ("Software Engineer", ["Asia-Pacific", "Europe"], "", "")])
+        self.assertEqual(airwallex.next_page, tool.NO_NEXT)
+
+    def test_salaries_in_other_currencies_are_ordered_with_the_rest(self):
+        # as Airwallex's cards write them, with the period the reader adds
+        for written, amount in (
+            ("£95,796 – £177,907 per year", 481.831),
+            ("€25K – €45K per year", 103.125),
+            ("SGD\xa0220K – SGD\xa0300K per year", 468.75),
+            ("MYR\xa0125K – MYR\xa0165K per year", 82.5),
+            ("CN¥30K – CN¥45K per month", 157.5),
+            ("$200K – $280K per year", 583.333),
+            ("$4K - $5K per month", 125.0),
+        ):
+            with self.subTest(written):
+                self.assertEqual(tool.salary_amount(written), amount)
 
     def test_a_page_the_browser_did_not_leave_is_an_error_that_says_so(self):
         # what the Luce and Axon screenshots showed: the Lecle page, because the browser never moved on
