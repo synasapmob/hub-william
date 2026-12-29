@@ -119,6 +119,13 @@ class GatewayShTest(unittest.TestCase):
             json.dumps({"permissions": {"allow": ["Read"]}}),
             encoding="utf-8",
         )
+        # An install from before Grok read its models from the Hub.
+        grok_dir = Path(self.home.name, ".grok")
+        grok_dir.mkdir(parents=True)
+        (grok_dir / "config.toml").write_text(
+            '[cli]\nauto_update = false\n\n[model.grok-build]\nbase_url = "https://old.example.com"\n',
+            encoding="utf-8",
+        )
 
         result = self.run_piped_bash(
             self.rendered_script(),
@@ -141,9 +148,10 @@ class GatewayShTest(unittest.TestCase):
             claude_doc["env"]["ANTHROPIC_BASE_URL"],
             f"http://127.0.0.1:{self.port}/gateway/claude",
         )
+        self.assertEqual(claude_doc["env"]["CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY"], "1")
 
         grok_text = Path(self.home.name, ".grok/config.toml").read_text(encoding="utf-8")
-        self.assertIn("[model.grok-build]", grok_text)
+        self.assert_grok_uses_only_the_hub(grok_text)
 
         agy_doc = json.loads(
             Path(self.home.name, ".gemini/antigravity-cli/settings.json").read_text(
@@ -210,10 +218,76 @@ class GatewayShTest(unittest.TestCase):
         self.assertIn("[model_providers.hub-william]", Path(self.home.name, ".codex/config.toml").read_text(encoding="utf-8"))
         claude_doc = json.loads(Path(self.home.name, ".claude/settings.json").read_text(encoding="utf-8"))
         self.assertEqual(claude_doc["env"]["ANTHROPIC_AUTH_TOKEN"], MockGatewayHandler.expected_key)
+        self.assertEqual(claude_doc["env"]["CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY"], "1")
+        self.assert_grok_uses_only_the_hub(Path(self.home.name, ".grok/config.toml").read_text(encoding="utf-8"))
         opencode_doc = json.loads(Path(self.home.name, ".config/opencode/opencode.json").read_text(encoding="utf-8"))
         self.assertIn("hub-codex", opencode_doc["provider"])
         omp_text = Path(self.home.name, ".omp/agent/models.yml").read_text(encoding="utf-8")
         self.assertIn("hub-claude:", omp_text)
+
+    def assert_grok_uses_only_the_hub(self, config):
+        url = f"http://127.0.0.1:{self.port}/gateway/grok/v1"
+        self.assertIn(f'models_base_url = "{url}"', config)
+        self.assertIn(f'cli_chat_proxy_base_url = "{url}"', config)
+        self.assertIn(
+            f'auth_provider_command = "printf %s {MockGatewayHandler.expected_key}"', config
+        )
+        self.assertNotIn("grok-build", config)
+
+    def test_claude_discovery_is_written_once_without_python3_or_node(self):
+        settings = Path(self.home.name, ".claude/settings.json")
+        settings.parent.mkdir(parents=True)
+        functions = self.rendered_script().split("\nparse_models_json() {")[0]
+        script = functions + """
+json_runtime() { printf 'awk'; }
+first="$(mutate_claude_json "$SETTINGS_FILE" install https://hub.example/gateway/claude hw_fake_key)"
+printf '%s\n' "$first" > "$SETTINGS_FILE"
+mutate_claude_json "$SETTINGS_FILE" install https://hub.example/gateway/claude hw_fake_key
+"""
+        for before in ("", '{"env": {}}', '{\n  "env": {\n    "KEEP": "1"\n  }\n}', '{\n  "theme": "dark"\n}'):
+            with self.subTest(before=before):
+                settings.write_text(before, encoding="utf-8")
+                result = self.run_piped_bash(
+                    script, [], extra_env={"SETTINGS_FILE": str(settings)}
+                )
+                self.assertEqual(result.returncode, 0, msg=result.stderr)
+                self.assertEqual(result.stdout.count("CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY"), 1)
+                removed = self.run_piped_bash(
+                    functions
+                    + "\njson_runtime() { printf 'awk'; }\n"
+                    + 'mutate_claude_json "$SETTINGS_FILE" remove "" ""\n',
+                    [],
+                    extra_env={"SETTINGS_FILE": str(settings)},
+                )
+                self.assertNotIn("hw_fake_key", json.dumps(json.loads(removed.stdout)))
+                self.assertEqual(json.loads(result.stdout)["env"]["CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY"], "1")
+
+    def test_remove_mode_signs_grok_out_of_the_hub_key_first(self):
+        self.run_piped_bash(
+            self.rendered_script(), ["--tool", "grok", MockGatewayHandler.expected_key]
+        )
+        config = Path(self.home.name, ".grok/config.toml")
+        auth = Path(self.home.name, ".grok/auth.json")
+        bin_dir = Path(self.home.name, "bin")
+        bin_dir.mkdir()
+        grok = bin_dir / "grok"
+        env = {"PATH": f"{bin_dir}:{os.environ['PATH']}"}
+        remove = ["--tool", "grok", "--remove"]
+
+        # A login that stays would be sent to xAI once the Hub endpoints are gone.
+        auth.write_text('{"x": {"auth_mode": "external"}}', encoding="utf-8")
+        grok.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+        grok.chmod(0o755)
+        result = self.run_piped_bash(self.rendered_script(), remove, extra_env=env)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("cli_chat_proxy_base_url", config.read_text(encoding="utf-8"))
+
+        grok.write_text('#!/bin/sh\n[ "$1" = logout ] && rm "$HOME/.grok/auth.json"\n', encoding="utf-8")
+        result = self.run_piped_bash(self.rendered_script(), remove, extra_env=env)
+        self.assertEqual(result.returncode, 0, msg=result.stderr + result.stdout)
+        left = config.read_text(encoding="utf-8")
+        for gone in ("gateway/grok", MockGatewayHandler.expected_key, "Hub William"):
+            self.assertNotIn(gone, left)
 
     def test_remove_mode_cleans_managed_blocks(self):
         self.run_piped_bash(

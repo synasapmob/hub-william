@@ -58,6 +58,7 @@ fn groq_chat_preserves_namespaced_model_ids_and_rejects_other_models() {
         "qwen/qwen3.8-27b",
         "openai/gpt-oss-20b",
         "openai/gpt-oss-120b",
+        "example/new-chat-model",
     ] {
         input.model = model.into();
         let body = request_body(&input).unwrap();
@@ -69,8 +70,8 @@ fn groq_chat_preserves_namespaced_model_ids_and_rejects_other_models() {
     for model in [
         "",
         "qwen/qwen3.8-27b ",
-        "Qwen/Qwen3.8-27B",
         "qwen/qwen3.6-27b",
+        "whisper-large-v3",
         "https://example.com/model",
     ] {
         input.model = model.into();
@@ -165,8 +166,9 @@ fn native_attachments_are_validated_and_mapped() {
 
 #[test]
 fn catalogue_uses_existing_names_and_deduplicates_ids() {
-    let models = normalize_models(AgentProvider::Gemini, &json!({"data":[{"id":"gemini-3.8-flash-high", "display_name":"One"},{"id":"gemini-3.8-flash-high"},{"id":"gemini-3.8-flash-medium", "name":"Two"},{"id":"gemini-3.8-flash-low"},{"id":"unreviewed-model"},{"name":"invalid"}]}), None).unwrap();
-    assert_eq!(models.len(), 3);
+    let models = normalize_models(AgentProvider::Gemini, &json!({"data":[{"id":"gemini-3.8-flash-high", "display_name":"One"},{"id":"gemini-3.8-flash-high"},{"id":"gemini-3.8-flash-medium", "name":"Two"},{"id":"gemini-3.8-flash-low"},{"id":"new-model"},{"id":"gemini-2.5-pro"},{"name":"invalid"}]}), None).unwrap();
+    assert_eq!(models.len(), 4);
+    assert_eq!(models[3].id, "new-model");
     assert_eq!(models[0].name, "One");
     assert_eq!(models[2].name, "gemini-3.8-flash-low");
     assert!(normalize_models(AgentProvider::Gemini, &json!({"unknown":[]}), None).is_err());
@@ -224,6 +226,20 @@ fn current_lineup_only_includes_ids_advertised_by_selected_account() {
     assert_eq!(
         codex.into_iter().map(|model| model.id).collect::<Vec<_>>(),
         ["gpt-5.6-sol", "gpt-6-astra", "gpt-6-sol"]
+    );
+}
+
+#[test]
+fn a_new_model_the_account_lists_reaches_the_picker() {
+    let models = normalize_models(
+        AgentProvider::Grok,
+        &json!({"data": [{"id": "grok-9-fixture"}, {"id": "grok-build"}]}),
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        models.into_iter().map(|model| model.id).collect::<Vec<_>>(),
+        ["grok-9-fixture"]
     );
 }
 

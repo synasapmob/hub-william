@@ -207,8 +207,15 @@
       "usage_metrics": false,
       "chat_capabilities": ["chat", "image_input"],
       "discovery": {
-        "strategy": "live_intersection",
-        "docs_url": "https://www.antigravity.google/docs/models/"
+        "strategy": "live_account",
+        "docs_url": "https://www.antigravity.google/docs/models/",
+        "hidden_models": [
+          "chat_*",
+          "tab_*",
+          "*-image*",
+          "gemini-2.5-*",
+          "gemini-3-*"
+        ]
       },
       "gateway": {
         "base_path": "/gateway/gemini/v1beta",
@@ -353,8 +360,9 @@
       "usage_metrics": false,
       "chat_capabilities": ["chat"],
       "discovery": {
-        "strategy": "live_intersection",
-        "docs_url": "https://docs.x.ai/developers/models"
+        "strategy": "live_account",
+        "docs_url": "https://docs.x.ai/developers/models",
+        "hidden_models": ["grok-build*", "grok-4.2*", "*imagine*", "*voice*"]
       },
       "gateway": {
         "base_path": "/gateway/grok/v1",
@@ -387,7 +395,7 @@
         "path": ".grok/config.toml",
         "base_path": "/gateway/grok/v1",
         "protocol": "OpenAI-compatible chat",
-        "model_key": "grok-build"
+        "retired_model_key": "grok-build"
       }
     },
     {
@@ -405,8 +413,9 @@
       "usage_metrics": false,
       "chat_capabilities": ["chat"],
       "discovery": {
-        "strategy": "live_intersection",
-        "docs_url": "https://api-docs.deepseek.com/quick_start/pricing/"
+        "strategy": "live_account",
+        "docs_url": "https://api-docs.deepseek.com/quick_start/pricing/",
+        "hidden_models": ["deepseek-v4-flash*"]
       },
       "gateway": {
         "base_path": "/gateway/deepseek",
@@ -455,8 +464,15 @@
       "usage_metrics": false,
       "chat_capabilities": ["chat"],
       "discovery": {
-        "strategy": "live_intersection",
-        "docs_url": "https://console.groq.com/docs/models"
+        "strategy": "live_account",
+        "docs_url": "https://console.groq.com/docs/models",
+        "hidden_models": [
+          "whisper*",
+          "*orpheus*",
+          "*prompt-guard*",
+          "*safeguard*",
+          "qwen/qwen3.6-*"
+        ]
       },
       "gateway": {
         "base_path": "/gateway/groq/v1",

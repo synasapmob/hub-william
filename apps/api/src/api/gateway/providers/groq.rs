@@ -8,7 +8,7 @@ use axum::{
 };
 
 use crate::{
-    api::gateway::{catalogue::filter_current_live_model_response, proxy::proxy_request},
+    api::gateway::{catalogue::filter_live_chat_model_response, proxy::proxy_request},
     core::{ApiError, AppState},
     utils::provider_catalogue::AgentProvider,
 };
@@ -64,5 +64,5 @@ pub async fn groq_models(
         Bytes::new(),
     )
     .await?;
-    filter_current_live_model_response(response, AgentProvider::Groq).await
+    filter_live_chat_model_response(response, AgentProvider::Groq).await
 }

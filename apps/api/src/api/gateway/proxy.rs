@@ -819,10 +819,13 @@ pub(super) fn grok_proxy_headers(
     headers
 }
 
+/// `accept-encoding` stays behind because the gateway reads what comes back (model
+/// lists, usage, rate-limit details) and its HTTP client does not decompress.
 fn should_forward_request_header(name: &HeaderName) -> bool {
     !matches!(
         name.as_str(),
-        "authorization"
+        "accept-encoding"
+            | "authorization"
             | "connection"
             | "content-length"
             | "cookie"

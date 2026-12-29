@@ -228,7 +228,8 @@ acted on, its stream is relayed and never replayed on another account.
 
 ## Streaming and sizing
 
-- Request headers are forwarded except `authorization`, `cookie`, `host`,
+- Request headers are forwarded except `accept-encoding` (the gateway reads the
+  answers and does not decompress), `authorization`, `cookie`, `host`,
   `content-length`, `x-api-key`, `x-goog-api-key` and hop-by-hop headers. The
   gateway adds the account's bearer token. The query string is kept. Response
   headers are forwarded except hop-by-hop headers and `set-cookie`. The Gemini
@@ -335,17 +336,17 @@ request, userAgent: "antigravity", requestType: "agent"}` and post it to
 
 Availability always comes from the live account; the reviewed catalogue
 ([provider-catalogue.md](../provider-catalogue.md)) supplies names, effort
-metadata and the current lineup. Key clients and the Playground share
+metadata and the ids to hide. Key clients and the Playground share
 `models_for_selection`.
 
 | Provider | Live source                                                            | Result                                                                           |
 | -------- | ---------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
 | ChatGPT  | `CHATGPT_CODEX_MODELS_URL`, then `chatgpt.com/backend-api/models`      | Official-docs lineup that the account also lists (`intersect_live_catalogue`)    |
 | Claude   | `CLAUDE_MODELS_URL` (`…/v1/models?limit=1000`; the default page is 20) | Official-docs lineup that the account also lists                                 |
-| Gemini   | `POST v1internal:fetchAvailableModels` with the project                | Reviewed chat models the account lists with a `displayName` and not `isInternal` |
-| Grok     | `cli-chat-proxy.grok.com/v1/models-v2`                                 | Live list filtered to reviewed, non-deprecated chat models                       |
-| DeepSeek | `<DEEPSEEK_API_URL>/models`                                            | Live list filtered to reviewed, non-deprecated chat models                       |
-| Groq     | `<GROQ_API_URL>/models`                                                | Key route: filtered like DeepSeek. Playground path: unfiltered here (see below)  |
+| Gemini   | `POST v1internal:fetchAvailableModels` with the project                | Models of Google's own picker (`agentModelSorts`) and the reviewed ones it lists |
+| Grok     | `cli-chat-proxy.grok.com/v1/models-v2`                                 | Live list without hidden, inactive and non-text models                           |
+| DeepSeek | `<DEEPSEEK_API_URL>/models`                                            | Live list without hidden, inactive and non-text models                           |
+| Groq     | `<GROQ_API_URL>/models`                                                | Live list without hidden, inactive and non-text models                           |
 
 - The Codex CLI fills its `/model` picker from `GET /gateway/openai/v1/models`. It
   adds `?client_version=<its version>` and reads only its own format,
@@ -370,10 +371,19 @@ metadata and the current lineup. Key clients and the Playground share
   docs and in the live list is offered without a code change.
 - For ChatGPT and Claude, live entries marked `active: false` or hidden do not
   count as available.
+- Gemini, Grok, DeepSeek and Groq offer a new model as soon as the account lists it.
+  `hidden_models` in the catalogue names the ones that must not show
+  ([provider-catalogue.md](../provider-catalogue.md#discovery-and-the-current-lineup)).
+- Gemini skips models without a `displayName`, `isInternal` ones and the keys of
+  `deprecatedModelIds`. When the answer has no `agentModelSorts`, every named model
+  that is not hidden counts.
+- Claude Code reads `/gateway/claude/v1/models` at every start when
+  `CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY=1`, which the Gateway installers set.
+  Grok CLI reads `/gateway/grok/v1/models` with its login, which is why they make the
+  Hub key that login. OpenCode and OMP keep the list from their last install.
 - Gemini's list is OpenAI-shaped (`{object: "list", data: [{id, object: "model",
 owned_by: "google", name}]}`) rather than Google's native shape.
-- Groq's list is filtered like Grok's and DeepSeek's: the live list intersected with
-  the reviewed chat models. `apps/api/src/api/playground/mod.rs` adds the call
+- `apps/api/src/api/playground/mod.rs` adds the call
   entry for providers with a call profile (`provider_catalogue::call_available`).
 
 ## Usage recording

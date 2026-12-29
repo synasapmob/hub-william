@@ -674,31 +674,65 @@ pub(crate) fn antigravity_model_id(model: &str, request: &Value) -> String {
     }
 }
 
+/// Collects every id of `available` named inside `value`, in order.
+fn collect_model_ids<'a>(
+    value: &'a Value,
+    available: &serde_json::Map<String, Value>,
+    ids: &mut Vec<&'a str>,
+) {
+    match value {
+        Value::String(id) if available.contains_key(id) => ids.push(id),
+        Value::Array(items) => items
+            .iter()
+            .for_each(|item| collect_model_ids(item, available, ids)),
+        Value::Object(fields) => fields
+            .values()
+            .for_each(|field| collect_model_ids(field, available, ids)),
+        _ => {}
+    }
+}
+
+/// The account's Antigravity models as an OpenAI-style list. `agentModelSorts`
+/// holds the models Google's own picker offers, in its order; `models` also has
+/// completion, image and internal ones. Without it every named model counts.
 pub(crate) fn gemini_model_catalogue(payload: &Value) -> Value {
-    let available = payload
-        .get("models")
-        .and_then(Value::as_object)
-        .cloned()
-        .unwrap_or_default();
-    let models = crate::utils::provider_catalogue::provider(AgentProvider::Gemini)
-        .chat_models()
-        .filter_map(|model| {
-            let identifier = &model.id;
-            let metadata = available.get(identifier)?;
-            let display_name = metadata.get("displayName").and_then(Value::as_str)?;
-            if display_name.is_empty()
-                || metadata
-                    .get("isInternal")
-                    .and_then(Value::as_bool)
-                    .unwrap_or(false)
-            {
+    let Some(available) = payload.get("models").and_then(Value::as_object) else {
+        return json!({ "object": "list", "data": [] });
+    };
+    let definition = crate::utils::provider_catalogue::provider(AgentProvider::Gemini);
+    let mut ids = Vec::new();
+    if let Some(sorts) = payload.get("agentModelSorts") {
+        collect_model_ids(sorts, available, &mut ids);
+    }
+    let picker_is_known = !ids.is_empty();
+    ids.extend(definition.chat_models().map(|model| model.id.as_str()));
+    if !picker_is_known {
+        ids.extend(available.keys().map(String::as_str));
+    }
+
+    let mut seen = std::collections::HashSet::new();
+    let models = ids
+        .into_iter()
+        .filter(|id| seen.insert(*id) && definition.offers_chat(id))
+        .filter(|id| {
+            payload
+                .get("deprecatedModelIds")
+                .is_none_or(|retired| retired.get(id).is_none())
+        })
+        .filter_map(|id| {
+            let metadata = available.get(id)?;
+            let name = metadata
+                .get("displayName")
+                .and_then(Value::as_str)
+                .filter(|name| !name.is_empty())?;
+            if metadata.get("isInternal") == Some(&Value::Bool(true)) {
                 return None;
             }
             Some(json!({
-                "id": identifier,
+                "id": id,
                 "object": "model",
                 "owned_by": "google",
-                "name": display_name,
+                "name": name,
             }))
         })
         .collect::<Vec<_>>();
