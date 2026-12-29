@@ -96,11 +96,9 @@ async fn models_for_selection(
         AgentProvider::Gemini => Ok(gemini_models_for_user(state, selection)
             .await?
             .into_response()),
-        AgentProvider::Grok | AgentProvider::Deepseek | AgentProvider::Groq => {
+        AgentProvider::Grok | AgentProvider::Deepseek => {
             let url = if provider == AgentProvider::Grok {
                 GROK_MODELS_URL.to_owned()
-            } else if provider == AgentProvider::Groq {
-                format!("{}/models", state.config.groq_api_url)
             } else {
                 format!("{}/models", state.config.deepseek_api_url)
             };

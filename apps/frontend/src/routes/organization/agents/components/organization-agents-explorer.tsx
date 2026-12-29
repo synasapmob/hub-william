@@ -105,7 +105,9 @@ export default function OrganizationAgentsExplorer({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const selectedProvider =
-    provider ?? (agents[0] ? agentProvider(agents[0]) : AGENT_PROVIDERS[0]);
+    provider ??
+    agents.map(agentProvider).find((item) => AGENT_PROVIDERS.includes(item)) ??
+    AGENT_PROVIDERS[0];
   const normalizedQuery = query.trim().toLowerCase();
   const filteredAgents = agents.filter(
     (agent) =>

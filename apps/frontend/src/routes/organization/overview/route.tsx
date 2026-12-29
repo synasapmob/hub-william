@@ -20,6 +20,7 @@ import {
   availabilityLabel,
   formatCount,
   formatTokenCount,
+  isListedProvider,
   providerLabel,
 } from "@/routes/organization/utils/organization-format";
 import OrganizationMetricStrip from "@/routes/organization/components/organization-metric-strip";
@@ -53,6 +54,9 @@ export default function OrganizationOverviewRoute() {
     ],
   });
   const overview = overviewQuery.data;
+  const agents = (overview?.agents ?? []).filter((agent) =>
+    isListedProvider(agent.provider),
+  );
   const pending = overviewQuery.isPending;
   const knownTokens = overview
     ? overview.knownInputTokens + overview.knownOutputTokens
@@ -114,7 +118,7 @@ export default function OrganizationOverviewRoute() {
           {
             label: "Agents",
             note: "Shared with the team",
-            value: overview ? formatCount(overview.agentCount) : "—",
+            value: overview ? formatCount(agents.length) : "—",
           },
           {
             label: "Members",
@@ -186,9 +190,9 @@ export default function OrganizationOverviewRoute() {
                 </li>
               ))}
             </ul>
-          ) : overview?.agents.length ? (
+          ) : agents.length > 0 ? (
             <ul className="mt-3 divide-y divide-zinc-100">
-              {overview.agents.map((agent) => (
+              {agents.map((agent) => (
                 <li key={agent.id} className="flex items-center gap-3 py-2.5">
                   <Center className="size-8 shrink-0 rounded-lg border border-zinc-200 bg-zinc-50 font-mono text-xs font-semibold text-zinc-600">
                     {providerLabel(agent.provider).slice(0, 1)}

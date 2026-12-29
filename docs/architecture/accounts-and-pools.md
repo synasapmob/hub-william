@@ -69,7 +69,7 @@ Client IP is the socket peer address. When `TRUST_PROXY_HEADERS` is true it is t
 | `AuthLogin`            | 10         | `POST /auth/login`                                                                                   |
 | `AuthRefresh`          | 10         | `POST /auth/refresh`                                                                                 |
 | `AgentOAuth`           | 10         | `POST /agent-connections/start` and `POST /agent-connections/{id}/complete` (shared)                 |
-| `AgentKeyConnect`      | 10         | `POST /agent-connections/deepseek` and `/groq` (shared)                                              |
+| `AgentKeyConnect`      | 10         | `POST /agent-connections/deepseek`                                                                   |
 | `AgentRefresh`         | 10         | `POST /agent-connections/{id}/refresh`                                                               |
 | `AgentResetCredits`    | 10         | `POST /agent-connections/{id}/reset-credits`                                                         |
 | `PoolRequest`          | 10         | `POST /agent-pools/{id}/requests`                                                                    |
@@ -84,17 +84,17 @@ Budgets for other features (organization writes, Playground, TTS, reel) are defi
 
 ## Provider connections
 
-A user can hold any number of connections, including several of the same provider. Providers are `chatgpt`, `claude`, `gemini`, `grok`, `deepseek` and `groq`. A row has a `status` (`pending`, `connected`, `failed`; `disconnected` is in the status enum but no code path writes it) and, independently, an `availability_status` (next section).
+A user can hold any number of connections, including several of the same provider. Providers are `chatgpt`, `claude`, `gemini`, `grok` and `deepseek`. A row has a `status` (`pending`, `connected`, `failed`; `disconnected` is in the status enum but no code path writes it) and, independently, an `availability_status` (next section).
 
 ### Connect flows
 
-| Provider       | Flow                                                                                      | User action                                                                                | After the exchange                                                                                                 |
-| -------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
-| ChatGPT        | Authorization code with PKCE (S256); fixed redirect `http://localhost:1455/auth/callback` | Opens the authorization URL, signs in, pastes the redirect URL into `POST …/{id}/complete` | Token exchange at `CODEX_AUTH_ISSUER` (default `https://auth.openai.com`)                                          |
-| Claude         | Authorization code with PKCE; redirect `CLAUDE_REDIRECT_URL`                              | Pastes the callback URL, or `code#state`                                                   | Plan comes from the profile API (`CLAUDE_PROFILE_URL`)                                                             |
-| Gemini (AGY)   | Google authorization code with PKCE, `access_type=offline`, `prompt=consent`              | Pastes the callback URL                                                                    | `userinfo` gives the email; Code Assist `loadCodeAssist` must return `cloudaicompanionProject`; plan from the tier |
-| Grok           | OAuth device code (`urn:ietf:params:oauth:grant-type:device_code`) at `GROK_AUTH_ISSUER`  | Opens the verification URL and enters the user code; `complete` is rejected                | The browser polls `GET /agent-connections/{id}`, which polls the token endpoint                                    |
-| DeepSeek, Groq | API key sent to `POST /agent-connections/deepseek` or `/groq`                             | Enters a 20–512 character key from `[A-Za-z0-9_-]`                                         | Validated by `GET {base}/models` (401/403 gives 422); plan is `API`; no refresh token                              |
+| Provider     | Flow                                                                                      | User action                                                                                | After the exchange                                                                                                 |
+| ------------ | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| ChatGPT      | Authorization code with PKCE (S256); fixed redirect `http://localhost:1455/auth/callback` | Opens the authorization URL, signs in, pastes the redirect URL into `POST …/{id}/complete` | Token exchange at `CODEX_AUTH_ISSUER` (default `https://auth.openai.com`)                                          |
+| Claude       | Authorization code with PKCE; redirect `CLAUDE_REDIRECT_URL`                              | Pastes the callback URL, or `code#state`                                                   | Plan comes from the profile API (`CLAUDE_PROFILE_URL`)                                                             |
+| Gemini (AGY) | Google authorization code with PKCE, `access_type=offline`, `prompt=consent`              | Pastes the callback URL                                                                    | `userinfo` gives the email; Code Assist `loadCodeAssist` must return `cloudaicompanionProject`; plan from the tier |
+| Grok         | OAuth device code (`urn:ietf:params:oauth:grant-type:device_code`) at `GROK_AUTH_ISSUER`  | Opens the verification URL and enters the user code; `complete` is rejected                | The browser polls `GET /agent-connections/{id}`, which polls the token endpoint                                    |
+| DeepSeek     | API key sent to `POST /agent-connections/deepseek`                                        | Enters a 20–512 character key from `[A-Za-z0-9_-]`                                         | Validated by `GET {base}/models` (401/403 gives 422); plan is `API`; no refresh token                              |
 
 Mechanics of the browser flows:
 
@@ -107,10 +107,10 @@ Mechanics of the browser flows:
 
 A provider account is represented by at most one connected row. `provider_account_identity` derives a stable string and the connection fails with 422 when the provider returns none:
 
-| Provider            | Identity, first match wins                                                                                                             |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| ChatGPT             | `chatgpt:sub:<JWT sub>`, else `chatgpt:email:<email>`                                                                                  |
-| All other providers | The stored `hub_account_identity`; `id:<provider account id or JWT sub>`; `key:<SHA-256 of the key>` (DeepSeek, Groq); `email:<email>` |
+| Provider            | Identity, first match wins                                                                                                       |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| ChatGPT             | `chatgpt:sub:<JWT sub>`, else `chatgpt:email:<email>`                                                                            |
+| All other providers | The stored `hub_account_identity`; `id:<provider account id or JWT sub>`; `key:<SHA-256 of the key>` (DeepSeek); `email:<email>` |
 
 Under a Postgres advisory lock keyed on the SHA-256 of the identity, `finish_connection` decrypts every other connected row of the same provider and compares identities. On a match the credential is written onto the matched row, `user_id` moves to the connecting user (a trigger deletes that connection's organization shares when the owner changes), the connecting user's join requests on it are deleted, and the new pending row is deleted. A reconnect of a row that already has a credential must present the same identity, otherwise 422 "Reconnect with the same provider account that owns this pool."
 
@@ -181,7 +181,7 @@ Requests read the credential without a row lock, so many members sharing one acc
 
 1. **Nightly sweep**, when the Vietnam calendar day (UTC+7) differs from the last day it completed (kept in memory; if the account selection query fails the sweep is retried on the next tick, while a failure on one account is counted and the day is still marked done).
 2. **`expire_abandoned_authorizations`.**
-3. **`refresh_due_provider_credentials`**, oldest `next_refresh_at` first and one account at a time. It selects connected rows with `next_refresh_at <= now` that are either OAuth providers not in `reauth_required` (`Stale`) or `reauth_required` rows with a recoverable `failure_message` and no pending prompt (`Recover`). DeepSeek and Groq keys are never `Stale`.
+3. **`refresh_due_provider_credentials`**, oldest `next_refresh_at` first and one account at a time. It selects connected rows with `next_refresh_at <= now` that are either OAuth providers not in `reauth_required` (`Stale`) or `reauth_required` rows with a recoverable `failure_message` and no pending prompt (`Recover`). DeepSeek keys are never `Stale`.
 
 A scheduled attempt first sets `refresh_attempted_at = now` and `next_refresh_at = now + 30 minutes`, so an aborted attempt cannot make the next tick pick the account up again. A successful refresh sets `next_refresh_at` to 30 minutes ahead, or to 5 minutes before the refresh token expires when the provider reports an expiry earlier than that (never less than 60 seconds out; an expiry already past is ignored).
 
@@ -195,7 +195,7 @@ The rotated credential is written before the metadata lookup and the verificatio
 | Network error, timeout, 408, 429, 5xx, or an unparseable success body                         | Retry once after 3 seconds under the same lock (2 attempts); then wait for the regular `next_refresh_at`; no mark | Returned to the caller; no mark, no retry |
 | Any other 4xx                                                                                 | No retry, no mark; waits for the regular schedule                                                                 | Returned to the caller                    |
 
-A `Recover` attempt that finds the refresh token dead rewrites a recoverable message to the terminal one, which stops further retries. DeepSeek and Groq have no refresh token: their "refresh" validates the key with `GET {base}/models`, a 401/403 marks `reauth_required`, and other failures are returned without marking.
+A `Recover` attempt that finds the refresh token dead rewrites a recoverable message to the terminal one, which stops further retries. DeepSeek has no refresh token: its "refresh" validates the key with `GET {base}/models`, a 401/403 marks `reauth_required`, and other failures are returned without marking.
 
 ### Request-time recovery
 
@@ -203,7 +203,7 @@ When a provider rejects an access token on a gateway request, the gateway calls 
 
 ### Nightly check
 
-`refresh_nightly_provider_credentials` selects connected rows that are not `reauth_required` and whose last refresh activity (the later of `updated_at` and `refresh_attempted_at`) predates the Vietnam day start. OAuth accounts rotate; DeepSeek and Groq keys, which are never in the `Stale` set, are validated. The row lock re-check keeps the sweep idempotent across replicas and restarts.
+`refresh_nightly_provider_credentials` selects connected rows that are not `reauth_required` and whose last refresh activity (the later of `updated_at` and `refresh_attempted_at`) predates the Vietnam day start. OAuth accounts rotate; DeepSeek keys, which are never in the `Stale` set, are validated. The row lock re-check keeps the sweep idempotent across replicas and restarts.
 
 ### Shutdown and operator tool
 
@@ -250,7 +250,6 @@ An accepted row grants gateway access to the pool: the account joins the member'
 | Grok     | false           | Usage metrics (still fetched; the UI hides them)                  |
 | Gemini   | false           | One `unavailable` metric: Google exposes no stable quota endpoint |
 | DeepSeek | false           | One `unavailable` metric                                          |
-| Groq     | false           | One `unavailable` metric                                          |
 
 Window values read "N% remaining" with N rounded to an integer, so under 0.5% remaining reads as 0%. The `usage_metrics` flag comes from the provider catalogue (see [gateway](./gateway.md)); the organization agents endpoint fetches usage only for providers where it is true, and the frontend shows usage only for those providers.
 

@@ -16,17 +16,14 @@ pub enum AgentProvider {
     Grok,
     #[serde(rename = "deepseek")]
     Deepseek,
-    #[serde(rename = "groq")]
-    Groq,
 }
 impl AgentProvider {
-    pub(crate) const ALL: [Self; 6] = [
+    pub(crate) const ALL: [Self; 5] = [
         Self::Chatgpt,
         Self::Claude,
         Self::Gemini,
         Self::Grok,
         Self::Deepseek,
-        Self::Groq,
     ];
     pub(crate) fn as_str(self) -> &'static str {
         match self {
@@ -35,7 +32,6 @@ impl AgentProvider {
             Self::Gemini => "gemini",
             Self::Grok => "grok",
             Self::Deepseek => "deepseek",
-            Self::Groq => "groq",
         }
     }
 }

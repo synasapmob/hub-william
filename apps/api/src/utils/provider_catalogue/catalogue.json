@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "retired_hub_ids": [],
+  "retired_hub_ids": ["hub-groq"],
   "providers": [
     {
       "id": "chatgpt",
@@ -448,69 +448,6 @@
           "capabilities": ["chat"]
         }
       ]
-    },
-    {
-      "id": "groq",
-      "label": "Groq",
-      "connect_label": "Groq",
-      "icon": "assets/groq-icon.png",
-      "catalogue_key": "groq",
-      "hub_id": "hub-groq",
-      "auth": {
-        "kind": "api_key",
-        "connect_path": "/agent-connections/groq",
-        "key_placeholder": "gsk_\u2026"
-      },
-      "usage_metrics": false,
-      "chat_capabilities": ["chat"],
-      "discovery": {
-        "strategy": "live_account",
-        "docs_url": "https://console.groq.com/docs/models",
-        "hidden_models": [
-          "whisper*",
-          "*orpheus*",
-          "*prompt-guard*",
-          "*safeguard*",
-          "qwen/qwen3.6-*"
-        ]
-      },
-      "gateway": {
-        "base_path": "/gateway/groq/v1",
-        "models_path": "/gateway/groq/v1/models",
-        "owned_by": "groq"
-      },
-      "clients": {
-        "opencode": {
-          "npm": "@ai-sdk/openai",
-          "auth": "api_key",
-          "effort_option": null,
-          "metadata_adapter": null,
-          "preferred_models": []
-        },
-        "omp": {
-          "api": "openai-responses"
-        }
-      },
-      "models": [
-        {
-          "id": "qwen/qwen3.8-27b",
-          "name": "Qwen 3.8 27B",
-          "status": "preview",
-          "capabilities": ["chat"]
-        },
-        {
-          "id": "openai/gpt-oss-20b",
-          "name": "GPT OSS 20B",
-          "status": "current",
-          "capabilities": ["chat"]
-        },
-        {
-          "id": "openai/gpt-oss-120b",
-          "name": "GPT OSS 120B",
-          "status": "current",
-          "capabilities": ["chat"]
-        }
-      ]
     }
   ],
   "call_profiles": [
@@ -528,10 +465,10 @@
     }
   ],
   "surfaces": {
-    "agents": ["chatgpt", "claude", "gemini", "grok", "deepseek", "groq"],
-    "connect": ["chatgpt", "claude", "gemini", "deepseek", "groq", "grok"],
-    "playground": ["chatgpt", "claude", "gemini", "grok", "deepseek", "groq"],
-    "installers": ["chatgpt", "claude", "gemini", "grok", "deepseek", "groq"]
+    "agents": ["chatgpt", "claude", "grok", "deepseek"],
+    "connect": ["chatgpt", "claude", "deepseek", "grok"],
+    "playground": ["chatgpt", "claude", "grok", "deepseek"],
+    "installers": ["chatgpt", "claude", "gemini", "grok", "deepseek"]
   },
   "opencode_default_providers": ["chatgpt", "claude"]
 }

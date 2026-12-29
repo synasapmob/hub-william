@@ -329,7 +329,6 @@ describe("PosRoute, adding", () => {
       "Claude",
       "DeepSeek",
       "Grok",
-      "Groq",
     ]);
   });
 
@@ -348,7 +347,6 @@ describe("PosRoute, adding", () => {
       "Claude",
       "DeepSeek",
       "Grok",
-      "Groq",
       "Acme",
     ]);
   });

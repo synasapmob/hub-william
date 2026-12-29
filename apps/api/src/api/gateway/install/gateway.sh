@@ -13,16 +13,16 @@ fi
 
 # provider-catalogue: begin (generated)
 MANAGED_PROVIDER_IDS=('hub-codex' 'hub-claude' 'hub-gemini' 'hub-grok' 'hub-deepseek' 'hub-groq')
-PROVIDER_KEYS=('codex' 'claude' 'gemini' 'grok' 'deepseek' 'groq')
-PROVIDER_HUB_IDS=('hub-codex' 'hub-claude' 'hub-gemini' 'hub-grok' 'hub-deepseek' 'hub-groq')
-PROVIDER_NAMES=('Hub William · ChatGPT' 'Hub William · Claude' 'Hub William · Gemini' 'Hub William · Grok' 'Hub William · DeepSeek' 'Hub William · Groq')
-PROVIDER_BASE_PATHS=('/gateway/openai/v1' '/gateway/claude/v1' '/gateway/gemini/v1beta' '/gateway/grok/v1' '/gateway/deepseek' '/gateway/groq/v1')
-PROVIDER_MODELS_PATHS=('/gateway/openai/v1/models' '/gateway/claude/v1/models?limit=1000' '/gateway/gemini/v1beta/models' '/gateway/grok/v1/models' '/gateway/deepseek/models' '/gateway/groq/v1/models')
-OPENCODE_NPMS=('@ai-sdk/openai' '@ai-sdk/anthropic' '@ai-sdk/google' '@ai-sdk/openai' '@ai-sdk/openai' '@ai-sdk/openai')
-OPENCODE_AUTHS=('api_key' 'auth_token' 'bearer_header' 'api_key' 'api_key' 'api_key')
-OPENCODE_EFFORT_OPTIONS=('reasoningEffort' 'effort' '' '' '' '')
+PROVIDER_KEYS=('codex' 'claude' 'gemini' 'grok' 'deepseek')
+PROVIDER_HUB_IDS=('hub-codex' 'hub-claude' 'hub-gemini' 'hub-grok' 'hub-deepseek')
+PROVIDER_NAMES=('Hub William · ChatGPT' 'Hub William · Claude' 'Hub William · Gemini' 'Hub William · Grok' 'Hub William · DeepSeek')
+PROVIDER_BASE_PATHS=('/gateway/openai/v1' '/gateway/claude/v1' '/gateway/gemini/v1beta' '/gateway/grok/v1' '/gateway/deepseek')
+PROVIDER_MODELS_PATHS=('/gateway/openai/v1/models' '/gateway/claude/v1/models?limit=1000' '/gateway/gemini/v1beta/models' '/gateway/grok/v1/models' '/gateway/deepseek/models')
+OPENCODE_NPMS=('@ai-sdk/openai' '@ai-sdk/anthropic' '@ai-sdk/google' '@ai-sdk/openai' '@ai-sdk/openai')
+OPENCODE_AUTHS=('api_key' 'auth_token' 'bearer_header' 'api_key' 'api_key')
+OPENCODE_EFFORT_OPTIONS=('reasoningEffort' 'effort' '' '' '')
 OPENCODE_DEFAULT_PROVIDERS=('codex' 'claude')
-OMP_APIS=('openai-responses' 'anthropic-messages' 'google-generative-ai' 'openai-responses' 'openai-responses' 'openai-responses')
+OMP_APIS=('openai-responses' 'anthropic-messages' 'google-generative-ai' 'openai-responses' 'openai-responses')
 CODEX_BASE_PATH='/gateway/openai/v1'
 CODEX_WIRE_API='responses'
 CLAUDE_BASE_PATH='/gateway/claude'

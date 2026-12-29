@@ -26,6 +26,7 @@ import { useOrganizationContext } from "@/hooks/use-organization-context";
 import {
   formatCount,
   formatTokenCount,
+  isListedProvider,
   providerLabel,
 } from "@/routes/organization/utils/organization-format";
 import OrganizationMetricStrip from "@/routes/organization/components/organization-metric-strip";
@@ -323,11 +324,13 @@ export default function OrganizationUsageRoute() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All agents</SelectItem>
-                {(agentsQuery.data ?? []).map((agent) => (
-                  <SelectItem key={agent.id} value={agent.id}>
-                    {providerLabel(agent.provider)} · @{agent.ownerUsername}
-                  </SelectItem>
-                ))}
+                {(agentsQuery.data ?? [])
+                  .filter((agent) => isListedProvider(agent.provider))
+                  .map((agent) => (
+                    <SelectItem key={agent.id} value={agent.id}>
+                      {providerLabel(agent.provider)} · @{agent.ownerUsername}
+                    </SelectItem>
+                  ))}
               </SelectContent>
             </Select>
           </div>

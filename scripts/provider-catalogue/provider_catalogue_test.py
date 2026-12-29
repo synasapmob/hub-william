@@ -30,6 +30,20 @@ class CatalogueTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     generator.validate(value)
 
+    def test_a_web_surface_can_hide_a_provider_but_installers_cannot(self):
+        provider = self.catalogue["providers"][0]["id"]
+        for surface in ("agents", "connect", "playground"):
+            with self.subTest(surface=surface):
+                value = copy.deepcopy(self.catalogue)
+                value["surfaces"][surface].remove(provider)
+                generator.validate(value)
+                value["surfaces"][surface].append("unknown")
+                with self.assertRaisesRegex(ValueError, "unknown provider"):
+                    generator.validate(value)
+        self.catalogue["surfaces"]["installers"].remove(provider)
+        with self.assertRaisesRegex(ValueError, "must list each provider"):
+            generator.validate(self.catalogue)
+
     def test_rejects_unknown_adapter_and_incomplete_native_config(self):
         provider = self.catalogue["providers"][0]
         provider["clients"]["opencode"]["npm"] = "@unknown/unsupported"
@@ -41,8 +55,8 @@ class CatalogueTest(unittest.TestCase):
             generator.validate(self.catalogue)
 
     def test_rejects_hidden_patterns_that_would_hide_current_models(self):
-        discovery = next(p for p in self.catalogue["providers"] if p["id"] == "groq")["discovery"]
-        for pattern, message in (("openai/*", "must not match a current"), ("*", "invalid hidden model pattern")):
+        discovery = next(p for p in self.catalogue["providers"] if p["id"] == "grok")["discovery"]
+        for pattern, message in (("grok-4*", "must not match a current"), ("*", "invalid hidden model pattern")):
             with self.subTest(pattern=pattern):
                 discovery["hidden_models"] = [pattern]
                 with self.assertRaisesRegex(ValueError, message):

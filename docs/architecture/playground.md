@@ -57,13 +57,13 @@ Setup queries (`setupQueryOptions`) do not refetch on window focus or network re
 
 ## Modes
 
-|                     | Chat                                                                                      | Call Live                                                                                                                                                  | Call Whisper                                                                               |
-| ------------------- | ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| Providers listed    | Every provider with the `chat` capability (ChatGPT, Claude, Gemini, Grok, DeepSeek, Groq) | Providers with a `native_realtime` call profile: ChatGPT only                                                                                              | Every provider with the `chat` capability                                                  |
-| Models listed       | Entries whose `modes` include `chat`, shown by name                                       | Entries whose `modes` include `voice` and whose call profile matches the provider, the entry id and `callMode(profile) === "call-live"`, shown by exact id | Entries whose `modes` include `chat`, shown by exact id                                    |
-| Transport           | `POST /playground/chat`, text event stream                                                | WebRTC to the Codex realtime endpoint; SDP offer through `POST /playground/voice`                                                                          | Audio stays in the browser; each turn sends text through `POST /playground/chat`           |
-| Start or Send needs | Signed in, an account, a model with chat support                                          | An account and a model; browser with `getUserMedia` and `RTCPeerConnection`                                                                                | An account and a model; browser with `getUserMedia`, `AudioContext` and `AudioWorkletNode` |
-| Conversation state  | Mounted page only; nothing persisted                                                      | Transcripts from the data channel                                                                                                                          | Transcripts built locally                                                                  |
+|                     | Chat                                                                                                                | Call Live                                                                                                                                                  | Call Whisper                                                                               |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| Providers listed    | Every provider on the catalogue's `playground` surface with the `chat` capability (ChatGPT, Claude, Grok, DeepSeek) | Providers with a `native_realtime` call profile: ChatGPT only                                                                                              | Every provider with the `chat` capability                                                  |
+| Models listed       | Entries whose `modes` include `chat`, shown by name                                                                 | Entries whose `modes` include `voice` and whose call profile matches the provider, the entry id and `callMode(profile) === "call-live"`, shown by exact id | Entries whose `modes` include `chat`, shown by exact id                                    |
+| Transport           | `POST /playground/chat`, text event stream                                                                          | WebRTC to the Codex realtime endpoint; SDP offer through `POST /playground/voice`                                                                          | Audio stays in the browser; each turn sends text through `POST /playground/chat`           |
+| Start or Send needs | Signed in, an account, a model with chat support                                                                    | An account and a model; browser with `getUserMedia` and `RTCPeerConnection`                                                                                | An account and a model; browser with `getUserMedia`, `AudioContext` and `AudioWorkletNode` |
+| Conversation state  | Mounted page only; nothing persisted                                                                                | Transcripts from the data channel                                                                                                                          | Transcripts built locally                                                                  |
 
 Eligibility lives in `supportsMode`: Chat and Call Whisper need the provider's `chat` capability; Call Live needs a call profile whose kind maps to `call-live`. The catalogue's call profile of kind `native_realtime` (transport `codex_v3_webrtc`) is ChatGPT's. See [provider-catalogue.md](../provider-catalogue.md) and [gateway.md](./gateway.md).
 
@@ -95,24 +95,23 @@ The Mode select is the only Setup control that stays enabled during a call. Choo
 
 ### API rules (`apps/api/src/api/playground/`)
 
-| Rule              | Value                                                                                                                                |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| Authentication    | Session cookie, resolved by `authorize_chat` before the body is buffered                                                             |
-| Origin            | The `Origin` header must be in the browser origin allow-list, otherwise `403`                                                        |
-| Body size         | 32 MiB for the route group (nginx mirrors it for `/api/playground/chat`)                                                             |
-| Rate limit        | 30 requests per minute per user, shared by chat and voice                                                                            |
-| Messages          | Alternating `user` / `assistant`, ending with `user`; a message needs text or attachments; assistant messages carry no attachments   |
-| Attachments       | At most 4 per message; 5 MiB each; images must be PNG, JPEG, GIF or WebP with matching magic bytes                                   |
-| Images            | Accepted only for providers with the `image_input` chat capability: ChatGPT, Claude and Gemini. Grok, DeepSeek and Groq return `422` |
-| Model id          | Non-empty and without `/` or `:`; for Groq it must be a current catalogue model                                                      |
-| Voice-only models | A call-profile model without the `chat` capability (`gpt-live-1-codex`) is refused: "Select Call to use this voice model."           |
+| Rule              | Value                                                                                                                              |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Authentication    | Session cookie, resolved by `authorize_chat` before the body is buffered                                                           |
+| Origin            | The `Origin` header must be in the browser origin allow-list, otherwise `403`                                                      |
+| Body size         | 32 MiB for the route group (nginx mirrors it for `/api/playground/chat`)                                                           |
+| Rate limit        | 30 requests per minute per user, shared by chat and voice                                                                          |
+| Messages          | Alternating `user` / `assistant`, ending with `user`; a message needs text or attachments; assistant messages carry no attachments |
+| Attachments       | At most 4 per message; 5 MiB each; images must be PNG, JPEG, GIF or WebP with matching magic bytes                                 |
+| Images            | Accepted only for providers with the `image_input` chat capability: ChatGPT, Claude and Gemini. Grok and DeepSeek return `422`     |
+| Model id          | Non-empty and without `/` or `:`                                                                                                   |
+| Voice-only models | A call-profile model without the `chat` capability (`gpt-live-1-codex`) is refused: "Select Call to use this voice model."         |
 
 Text attachments reach the prompt as `Attached file: {name}` followed by the content. The request body depends on the provider:
 
 | Provider                | Body sent to the gateway                                                                                                                 |
 | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | ChatGPT, Grok, DeepSeek | Responses-style `input` with `stream: true`, `store: false` and the instruction "Answer the user's questions helpfully."                 |
-| Groq                    | Same, without `store`                                                                                                                    |
 | Claude                  | Messages with `stream: true` and `max_tokens: 4096`; reaching the limit fails the turn with an error, and the partial text stays visible |
 | Gemini                  | `contents` with `user` and `model` roles and `inlineData` for images                                                                     |
 

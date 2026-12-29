@@ -367,19 +367,7 @@ fn validate_attachment(
 }
 
 fn request_body(request: &PlaygroundChatRequest) -> Result<Value, ApiError> {
-    let valid_model = if request.provider == AgentProvider::Groq {
-        // Groq ids are namespaced, such as `openai/gpt-oss-20b`.
-        !request.model.is_empty()
-            && request
-                .model
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || "._-/".contains(c))
-            && crate::utils::provider_catalogue::provider(request.provider)
-                .offers_chat(&request.model)
-    } else {
-        !request.model.trim().is_empty() && !request.model.contains(['/', ':'])
-    };
-    if !valid_model {
+    if request.model.trim().is_empty() || request.model.contains(['/', ':']) {
         return Err(ApiError::Validation("Choose a valid model."));
     }
     if request.messages.is_empty()
@@ -435,9 +423,6 @@ fn request_body(request: &PlaygroundChatRequest) -> Result<Value, ApiError> {
             }
             json!({"role": if message.role == PlaygroundRole::User {"user"} else {"model"}, "parts":parts})
         }).collect::<Vec<_>>() }),
-        AgentProvider::Groq => {
-            json!({ "model": request.model, "input": messages, "stream": true, "instructions": "Answer the user's questions helpfully." })
-        }
         AgentProvider::Chatgpt | AgentProvider::Grok | AgentProvider::Deepseek => {
             json!({ "model": request.model, "input": messages, "stream": true, "store": false, "instructions": "Answer the user's questions helpfully." })
         }

@@ -113,6 +113,57 @@ fn token(provider: &str, subject: &str, access: &str) -> Value {
 }
 
 #[sqlx::test]
+async fn removing_groq_deletes_only_its_connections(pool: PgPool) {
+    let state = state(pool);
+    let owner = user(&state.pool).await;
+    // The database as it was before the migration, which is then run again.
+    sqlx::query("ALTER TABLE agent_connections DROP CONSTRAINT agent_connections_provider_check")
+        .execute(&state.pool)
+        .await
+        .unwrap();
+    sqlx::query("ALTER TABLE agent_connections ADD CONSTRAINT agent_connections_provider_check CHECK (provider <> '')")
+        .execute(&state.pool)
+        .await
+        .unwrap();
+    let groq = connection(&state, owner, "groq").await;
+    store_credential(&state, groq.id, json!({"access_token": "fake-groq-key"})).await;
+    let mut kept = Vec::new();
+    for provider in AgentProvider::ALL {
+        let row = connection(&state, owner, provider.as_str()).await;
+        store_credential(&state, row.id, json!({"access_token": "fake-key"})).await;
+        kept.push(row.id);
+    }
+
+    sqlx::raw_sql(include_str!(
+        "../../../../migrations/20261229000041_remove_groq_provider.sql"
+    ))
+    .execute(&state.pool)
+    .await
+    .unwrap();
+
+    kept.sort();
+    for query in [
+        "SELECT id FROM agent_connections ORDER BY id",
+        "SELECT connection_id FROM agent_connection_credentials ORDER BY connection_id",
+    ] {
+        let left: Vec<Uuid> = sqlx::query_scalar(query)
+            .fetch_all(&state.pool)
+            .await
+            .unwrap();
+        assert_eq!(left, kept, "{query}");
+    }
+    let refused = sqlx::query(
+        "INSERT INTO agent_connections (id, user_id, provider, status)
+         VALUES ($1, $2, 'groq', 'pending')",
+    )
+    .bind(Uuid::new_v4())
+    .bind(owner)
+    .execute(&state.pool)
+    .await;
+    assert!(refused.is_err());
+}
+
+#[sqlx::test]
 async fn reconnect_reuses_legacy_account_and_transfers_owner_without_losing_members(pool: PgPool) {
     let state = state(pool);
     let original_owner = user(&state.pool).await;

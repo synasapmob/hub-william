@@ -912,17 +912,17 @@ fn parse_openai_models_markdown_reads_current_model_sections() {
 
 #[test]
 fn live_catalogues_offer_new_chat_models_only() {
-    let mut groq = json!({"data": [
-        {"id": "openai/gpt-oss-20b", "active": true},
+    let mut live = json!({"data": [
+        {"id": "deepseek-flash", "active": true},
         {"id": "example/new-chat-model", "active": true},
         {"id": "example/paused-model", "active": false},
         {"id": "example/new-voice", "output_modalities": ["audio"]},
         {"id": "example/new-vision", "output_modalities": ["text"]},
-        {"id": "whisper-large-v3"},
+        {"id": "deepseek-v4-flash"},
         {"name": "no id"}
     ]});
-    filter_live_chat_model_catalogue(&mut groq, AgentProvider::Groq).unwrap();
-    let ids = groq["data"]
+    filter_live_chat_model_catalogue(&mut live, AgentProvider::Deepseek).unwrap();
+    let ids = live["data"]
         .as_array()
         .unwrap()
         .iter()
@@ -931,7 +931,7 @@ fn live_catalogues_offer_new_chat_models_only() {
     assert_eq!(
         ids,
         [
-            "openai/gpt-oss-20b",
+            "deepseek-flash",
             "example/new-chat-model",
             "example/new-vision"
         ]

@@ -105,8 +105,8 @@ function options(): PlaygroundVoiceStartOptions {
   return {
     connectionId: "chosen-account",
     organizationId: "chosen-org",
-    provider: "groq",
-    model: "openai/gpt-oss-20b",
+    provider: "deepseek",
+    model: "deepseek-flash",
     signal: new AbortController().signal,
     onStatus: vi.fn(),
     onTranscripts: vi.fn(),
@@ -434,7 +434,7 @@ describe("Local Whisper call lifecycle", () => {
       expect.objectContaining({
         connectionId: "chosen-account",
         organizationId: "chosen-org",
-        model: "openai/gpt-oss-20b",
+        model: "deepseek-flash",
         messages: [],
       }),
     );
@@ -540,10 +540,10 @@ describe("Local Whisper call lifecycle", () => {
     );
     expect(chat).toHaveBeenCalledOnce();
     expect(chat.mock.calls[0][0]).toMatchObject({
-      provider: "groq",
+      provider: "deepseek",
       connectionId: "chosen-account",
       organizationId: "chosen-org",
-      model: "openai/gpt-oss-20b",
+      model: "deepseek-flash",
       messages: [{ role: "user", content: "Hello" }],
     });
     expect(tts.synthesize.mock.calls.length).toBeGreaterThan(0);
@@ -621,11 +621,13 @@ describe("Local Whisper call lifecycle", () => {
 
   it("does not replay a failed provider turn and releases media", async () => {
     const input = options();
-    input.sendTurn = vi.fn().mockRejectedValue(new Error("Groq quota reached"));
+    input.sendTurn = vi
+      .fn()
+      .mockRejectedValue(new Error("DeepSeek quota reached"));
     await playgroundWhisperVoiceService.start(input);
     speak();
     await vi.waitFor(() =>
-      expect(input.onError).toHaveBeenCalledWith("Groq quota reached"),
+      expect(input.onError).toHaveBeenCalledWith("DeepSeek quota reached"),
     );
     speak();
     expect(input.sendTurn).toHaveBeenCalledOnce();

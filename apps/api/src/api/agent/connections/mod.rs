@@ -122,11 +122,6 @@ pub struct ConnectDeepseekRequest {
     pub api_key: String,
 }
 
-#[derive(Debug, Deserialize, ToSchema)]
-pub struct ConnectGroqRequest {
-    pub api_key: String,
-}
-
 #[derive(Debug, Serialize, ToSchema)]
 pub struct AgentAuthorizationPrompt {
     pub authorization_url: String,

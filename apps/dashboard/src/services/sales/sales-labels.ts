@@ -38,7 +38,6 @@ export const agentProviderLabels: Record<AgentProvider, string> = {
   claude: "Claude",
   deepseek: "DeepSeek",
   grok: "Grok",
-  groq: "Groq",
 };
 
 export const roleLabels: Record<Role, string> = {

@@ -53,9 +53,6 @@ behind the Hub-key limiter, with the request-body limit disabled.
 | DeepSeek | POST   | `/gateway/deepseek/chat/completions`                          |
 | DeepSeek | POST   | `/gateway/deepseek/responses`                                 |
 | DeepSeek | GET    | `/gateway/deepseek/models` (no `/v1` segment)                 |
-| Groq     | POST   | `/gateway/groq/v1/chat/completions`                           |
-| Groq     | POST   | `/gateway/groq/v1/responses`                                  |
-| Groq     | GET    | `/gateway/groq/v1/models`                                     |
 
 Key management and the usage read-back use the session cookie and are the
 gateway surface in `apps/api/openapi.json`: `GET`/`POST /gateway-keys` and
@@ -254,7 +251,7 @@ acted on, its stream is relayed and never replayed on another account.
 
 The ChatGPT, Claude and Grok message URLs, the ChatGPT models URL, the Claude
 count-tokens URL, the Grok models URL, the Codex voice URL and the Antigravity
-`user-agent` string are constants. The Code Assist, DeepSeek, Groq, Claude and
+`user-agent` string are constants. The Code Assist, DeepSeek, Claude and
 ChatGPT discovery URLs and the Codex, Claude and Grok client versions come from
 `apps/api/src/core/config.rs`, each with an environment override.
 
@@ -265,7 +262,6 @@ ChatGPT discovery URLs and the Codex, Claude and Grok client versions come from
 | Grok     | `cli-chat-proxy.grok.com/v1/{chat/completions,responses}`         | `GROK_CLIENT_VERSION`    |
 | Gemini   | Code Assist `v1internal:*` at `daily-cloudcode-pa.googleapis.com` | `GEMINI_CODE_ASSIST_URL` |
 | DeepSeek | `api.deepseek.com/{chat/completions,responses}`                   | `DEEPSEEK_API_URL`       |
-| Groq     | `api.groq.com/openai/v1/{chat/completions,responses}`             | `GROQ_API_URL`           |
 
 **ChatGPT (Codex).** `strip_unsupported_codex_fields` drops top-level
 `max_output_tokens`, which the subscription endpoint rejects. Headers:
@@ -291,7 +287,7 @@ Non-`GET` requests add `x-grok-conv-id` and `x-grok-session-id` (one fresh UUID 
 both), `x-grok-req-id` (another fresh UUID) and `x-grok-model-override` (the body's `model`, else `grok-build`).
 A Grok `403` is treated as a rejected login, not an account-level refusal.
 
-**DeepSeek and Groq.** Plain bearer-token requests to the provider API. Their
+**DeepSeek.** Plain bearer-token requests to the provider API. Its
 accounts are API keys with no refresh token, so the rejected-login path
 revalidates the key with the provider and marks the account `reauth_required`
 when the provider refuses it ([accounts-and-pools.md](./accounts-and-pools.md)).
@@ -346,7 +342,6 @@ metadata and the ids to hide. Key clients and the Playground share
 | Gemini   | `POST v1internal:fetchAvailableModels` with the project                | Models of Google's own picker (`agentModelSorts`) and the reviewed ones it lists |
 | Grok     | `cli-chat-proxy.grok.com/v1/models-v2`                                 | Live list without hidden, inactive and non-text models                           |
 | DeepSeek | `<DEEPSEEK_API_URL>/models`                                            | Live list without hidden, inactive and non-text models                           |
-| Groq     | `<GROQ_API_URL>/models`                                                | Live list without hidden, inactive and non-text models                           |
 
 - The Codex CLI fills its `/model` picker from `GET /gateway/openai/v1/models`. It
   adds `?client_version=<its version>` and reads only its own format,
@@ -371,7 +366,7 @@ metadata and the ids to hide. Key clients and the Playground share
   docs and in the live list is offered without a code change.
 - For ChatGPT and Claude, live entries marked `active: false` or hidden do not
   count as available.
-- Gemini, Grok, DeepSeek and Groq offer a new model as soon as the account lists it.
+- Gemini, Grok and DeepSeek offer a new model as soon as the account lists it.
   `hidden_models` in the catalogue names the ones that must not show
   ([provider-catalogue.md](../provider-catalogue.md#discovery-and-the-current-lineup)).
 - Gemini skips models without a `displayName`, `isInternal` ones and the keys of
@@ -441,11 +436,11 @@ only when all hold:
 - the stream is read to its end without error and carries the provider's
   terminal marker (`UsageObserver`).
 
-| Provider family               | Counts as complete                                                                                                                                                                          |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ChatGPT, Grok, DeepSeek, Groq | `response.completed` and no failure; or a Chat Completions `finish_reason` of `stop`, `tool_calls` or `function_call` followed by `[DONE]`. A `failed` or `incomplete` status never counts. |
-| Claude                        | `message_stop` after a stop reason of `end_turn`, `stop_sequence` or `refusal` (`tool_use` and `max_tokens` turns are not recorded)                                                         |
-| Gemini                        | candidate index 0 with `finishReason: STOP`                                                                                                                                                 |
+| Provider family         | Counts as complete                                                                                                                                                                          |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ChatGPT, Grok, DeepSeek | `response.completed` and no failure; or a Chat Completions `finish_reason` of `stop`, `tool_calls` or `function_call` followed by `[DONE]`. A `failed` or `incomplete` status never counts. |
+| Claude                  | `message_stop` after a stop reason of `end_turn`, `stop_sequence` or `refusal` (`tool_use` and `max_tokens` turns are not recorded)                                                         |
+| Gemini                  | candidate index 0 with `finishReason: STOP`                                                                                                                                                 |
 
 A non-streaming JSON body is recorded unless its status is `failed` or
 `incomplete`; Claude and Gemini JSON bodies also need their stop marker. A JSON
@@ -481,7 +476,7 @@ organization_id?, provider, model, messages}` with alternating user and assistan
   only for providers whose `chat_capabilities` include `image_input` (ChatGPT,
   Claude, Gemini); text files join the prompt. The request is turned into the
   provider's native body (Claude Messages with `max_tokens: 4096`, Gemini
-  `contents`, Responses `input` for ChatGPT, Grok, DeepSeek and Groq) and sent
+  `contents`, Responses `input` for ChatGPT, Grok and DeepSeek) and sent
   through the same engine. A call-only model such as `gpt-live-1-codex` is refused.
 - `gateway/voice.rs` creates the Codex session with `openai-alpha: quicksilver=v2`
   and a 35 s timeout. Session creation is not idempotent, so a lost answer is never
@@ -492,7 +487,7 @@ organization_id?, provider, model, messages}` with alternating user and assistan
 
 The tools in [tools.md](./tools.md) configure local coding agents against these
 routes with a Workspace key. `gateway.py` writes the native CLI configuration for Codex,
-Claude Code, AGY and Grok; DeepSeek and Groq have no native CLI entry, so they are
+Claude Code, AGY and Grok; DeepSeek has no native CLI entry, so it is
 reached through OpenCode and OMP. The OpenCode and OMP installers read each
 provider's `models_path` from the catalogue, install only the models the Hub
 returns and never add a model the live list lacks.
