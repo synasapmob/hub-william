@@ -48,7 +48,7 @@ Top-level keys: `schema_version` (`1`), `providers`, `call_profiles`, `surfaces`
   quota. It is `true` for ChatGPT and Claude.
 - `chat_capabilities`: `chat` plus optionally `image_input`. They apply to any model
   id the provider lists that the catalogue does not.
-- `discovery`: `strategy` and `docs_url` (below).
+- `discovery`: `strategy`, `docs_url` and, for `live_account`, `hidden_models` (below).
 - `gateway`: `base_path`, `models_path` and `owned_by`.
 - `clients`: `opencode` (`npm` adapter, `auth`, `effort_option`, `metadata_adapter`,
   `preferred_models`, optional `base_path`) and `omp` (`api`). The set of values is fixed in the
@@ -109,16 +109,20 @@ and `models` (its dependencies by role). There is one:
 account discovery always decides availability; the catalogue supplies names, effort
 metadata and the lineup, and never adds a model the account does not list.
 
-| Strategy            | Providers                    | Lineup source                                                                    |
-| ------------------- | ---------------------------- | -------------------------------------------------------------------------------- |
-| `official_docs`     | ChatGPT, Claude              | The provider's docs page is parsed at runtime and intersected with the live list |
-| `live_intersection` | Gemini, Grok, DeepSeek, Groq | The reviewed `models[]` list is intersected with the live list                   |
+| Strategy        | Providers                    | Lineup source                                                                    |
+| --------------- | ---------------------------- | -------------------------------------------------------------------------------- |
+| `official_docs` | ChatGPT, Claude              | The provider's docs page is parsed at runtime and intersected with the live list |
+| `live_account`  | Gemini, Grok, DeepSeek, Groq | The live list, without the models that are not current chat models               |
 
-For `official_docs`, a current id that appears in the docs and the live list is
-offered without a code change; the catalogue snapshot is the fallback when the docs
-fetch fails and supplies metadata for ids it knows. For `live_intersection`, the
-reviewed list is the lineup, so it needs a manual refresh. `docs_url` is only fetched
-at runtime for `official_docs`. Details and caching are in
+A new model is offered without a code change under both strategies. For
+`official_docs` it must appear in the docs and the live list; the catalogue snapshot
+is the fallback when the docs fetch fails and supplies metadata for ids it knows. For
+`live_account` (`ProviderDefinition::offers_chat`) the catalogue decides for the ids
+in `models[]`, and any other id is offered unless it matches `hidden_models`.
+`hidden_models` lists the ids an account may return that cannot chat (speech, image,
+safety) or are retired but still listed; `*` matches any text, and a pattern must not
+match a current chat model. A new model of those kinds appears in the pickers until a
+pattern covers it. `docs_url` is only fetched at runtime for `official_docs`. Details and caching are in
 [architecture/gateway.md](./architecture/gateway.md#model-discovery).
 
 ### Current lineup
@@ -132,7 +136,7 @@ top model:
   official guidance explicitly keeps during a transition.
 - Exclude legacy, deprecated, retired, previous-generation and duplicate alias
   entries, even when an upstream endpoint still lists them. A provider's `/models`
-  response is not a current-only list.
+  response is not a current-only list: add what must not show to `hidden_models`.
 - Regeneration synchronizes reviewed metadata. It does not research new releases
   and does not prove that an account can use a model; report an unchecked
   entitlement as a gap.

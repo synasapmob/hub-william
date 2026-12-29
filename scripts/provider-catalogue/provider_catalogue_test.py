@@ -40,6 +40,14 @@ class CatalogueTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "native metadata"):
             generator.validate(self.catalogue)
 
+    def test_rejects_hidden_patterns_that_would_hide_current_models(self):
+        discovery = next(p for p in self.catalogue["providers"] if p["id"] == "groq")["discovery"]
+        for pattern, message in (("openai/*", "must not match a current"), ("*", "invalid hidden model pattern")):
+            with self.subTest(pattern=pattern):
+                discovery["hidden_models"] = [pattern]
+                with self.assertRaisesRegex(ValueError, message):
+                    generator.validate(self.catalogue)
+
     def test_rejects_wrong_call_capability_and_missing_dependency(self):
         call = next(c for c in self.catalogue["call_profiles"] if c["provider"] == "chatgpt")
         chat_model = next(m["id"] for m in self.catalogue["providers"][0]["models"] if "chat" in m["capabilities"])

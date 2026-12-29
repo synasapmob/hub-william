@@ -78,8 +78,12 @@ def validate(catalogue):
         require(p["auth"]["kind"] in ("oauth", "api_key"), "invalid auth kind")
         if p["auth"]["kind"] == "api_key":
             require(p["auth"].get("connect_path") == "/agent-connections/" + p["id"] and p["auth"].get("key_placeholder"), "API-key connection metadata is incomplete")
-        fields(p["discovery"], ("strategy", "docs_url"))
-        require(p["discovery"]["strategy"] in ("official_docs", "live_intersection"), "invalid discovery strategy")
+        fields(p["discovery"], ("strategy", "docs_url"), ("hidden_models",))
+        require(p["discovery"]["strategy"] in ("official_docs", "live_account"), "invalid discovery strategy")
+        hidden = p["discovery"].get("hidden_models", [])
+        require(not hidden or p["discovery"]["strategy"] == "live_account", "hidden_models applies to live_account discovery")
+        require(all(isinstance(h, str) and re.fullmatch(r"[A-Za-z0-9*._/-]+", h) and h.strip("*") for h in hidden), "invalid hidden model pattern")
+        unique(hidden, "hidden model pattern")
         require(p["discovery"]["docs_url"].startswith("https://"), "official source must use HTTPS")
         fields(p["gateway"], ("base_path", "models_path", "owned_by"))
         path(p["gateway"]["base_path"])
@@ -110,18 +114,19 @@ def validate(catalogue):
         unique([m["id"] for m in p["models"]], "model ID within " + p["id"])
         current_chat = {m["id"] for m in p["models"] if m["status"] != "deprecated" and "chat" in m["capabilities"]}
         require(current_chat, "provider must define at least one current Chat model")
+        require(not any(re.fullmatch(".*".join(map(re.escape, h.split("*"))), mid) for h in hidden for mid in current_chat), "hidden_models must not match a current Chat model")
         if oc:
             require(set(oc["preferred_models"]) <= current_chat, "preferred model must be a current Chat model")
         if "native_cli" in p:
             cli = p["native_cli"]
-            fields(cli, ("id", "label", "path", "base_path", "protocol"), ("wire_api", "model_provider", "model_key"))
+            fields(cli, ("id", "label", "path", "base_path", "protocol"), ("wire_api", "model_provider", "retired_model_key"))
             require(cli["id"] in ("codex", "claude", "agy", "grok"), "unknown native CLI renderer")
             if cli["id"] == "codex":
                 require(cli.get("wire_api") == "responses", "Codex native metadata is incomplete")
             if cli["id"] == "agy":
                 require(cli.get("model_provider") == "gemini", "AGY native metadata is incomplete")
             if cli["id"] == "grok":
-                require(cli.get("model_key"), "Grok native metadata is incomplete")
+                require(cli.get("retired_model_key"), "Grok native metadata is incomplete")
             require(isinstance(cli["path"], str) and cli["path"].startswith(".") and ".." not in cli["path"], "invalid native CLI config path")
             path(cli["base_path"])
     for key in ("id", "label", "catalogue_key", "hub_id"):
@@ -258,7 +263,7 @@ def artifacts(catalogue):
         "AGY_BASE_PATH=" + bash_single_quoted(native_data["agy"]["base_path"]),
         "AGY_MODEL_PROVIDER=" + bash_single_quoted(native_data["agy"]["model_provider"]),
         "GROK_BASE_PATH=" + bash_single_quoted(native_data["grok"]["base_path"]),
-        "GROK_MODEL_KEY=" + bash_single_quoted(native_data["grok"]["model_key"]),
+        "GROK_RETIRED_MODEL_KEY=" + bash_single_quoted(native_data["grok"]["retired_model_key"]),
         "OPENCODE_CODEX_METADATA=" + bash_single_quoted("\n".join(codex_meta_lines)),
     ]
     sh_text = (ROOT / gateway_sh).read_text()

@@ -57,6 +57,10 @@ pub(crate) struct ModelDefinition {
 pub(crate) struct DiscoveryDefinition {
     pub strategy: String,
     pub docs_url: String,
+    /// Ids an account may list that are not current chat models. `*` matches any
+    /// text.
+    #[serde(default)]
+    pub hidden_models: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -107,6 +111,20 @@ impl ProviderDefinition {
         })
     }
 
+    /// Whether a model the account lists belongs in a chat model picker. The
+    /// catalogue decides for the ids it knows; any other id is a newer model and is
+    /// offered unless it is hidden.
+    pub(crate) fn offers_chat(&self, id: &str) -> bool {
+        if self.models.iter().any(|model| model.id == id) {
+            return self.chat_models().any(|model| model.id == id);
+        }
+        !self
+            .discovery
+            .hidden_models
+            .iter()
+            .any(|pattern| matches_pattern(pattern, id))
+    }
+
     pub(crate) fn capabilities(&self, id: &str) -> Vec<ModelCapability> {
         self.models
             .iter()
@@ -119,10 +137,16 @@ impl ProviderDefinition {
     }
 }
 
-pub(crate) fn current_chat_model(provider_id: AgentProvider, id: &str) -> bool {
-    provider(provider_id)
-        .chat_models()
-        .any(|model| model.id == id)
+fn matches_pattern(pattern: &str, id: &str) -> bool {
+    let Some((prefix, rest)) = pattern.split_once('*') else {
+        return pattern == id;
+    };
+    id.strip_prefix(prefix).is_some_and(|tail| {
+        tail.char_indices()
+            .map(|(start, _)| start)
+            .chain([tail.len()])
+            .any(|start| matches_pattern(rest, &tail[start..]))
+    })
 }
 
 pub(crate) fn effort_capability(efforts: &[String]) -> Value {
@@ -207,11 +231,37 @@ mod tests {
                 );
             }
         }
-        assert!(!current_chat_model(
-            AgentProvider::Chatgpt,
-            "gpt-live-1-codex"
-        ));
-        assert!(current_chat_model(AgentProvider::Groq, "qwen/qwen3.8-27b"));
+        assert!(!provider(AgentProvider::Chatgpt).offers_chat("gpt-live-1-codex"));
+        assert!(provider(AgentProvider::Groq).offers_chat("qwen/qwen3.8-27b"));
+    }
+
+    #[test]
+    fn a_model_the_catalogue_does_not_know_is_offered_unless_it_is_hidden() {
+        let groq = provider(AgentProvider::Groq);
+        assert!(groq.offers_chat("example/new-chat-model"));
+        for hidden in [
+            "whisper-large-v3-turbo",
+            "canopylabs/orpheus-v1-english",
+            "meta-llama/llama-prompt-guard-2-22m",
+            "openai/gpt-oss-safeguard-20b",
+        ] {
+            assert!(!groq.offers_chat(hidden), "offered {hidden}");
+        }
+    }
+
+    #[test]
+    fn hidden_patterns_match_whole_ids() {
+        for (pattern, id, expected) in [
+            ("whisper", "whisper", true),
+            ("whisper", "whisper-large", false),
+            ("whisper*", "whisper-large", true),
+            ("whisper*", "openai/whisper-large", false),
+            ("*guard*", "meta/prompt-guard-2", true),
+            ("*-image", "example-image-2", false),
+            ("a*b*c", "a-b-b-c", true),
+        ] {
+            assert_eq!(matches_pattern(pattern, id), expected, "{pattern} {id}");
+        }
     }
 
     #[test]

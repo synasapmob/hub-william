@@ -45,7 +45,7 @@ class GatewayInstallerTest(unittest.TestCase):
         )
         grok_path = self.write(
             ".grok/config.toml",
-            '[telemetry]\nenabled = false\n',
+            '[telemetry]\nenabled = false\n\n[model.grok-build]\nbase_url = "https://old.example.com"\n',
         )
         agy_path = self.write(
             ".gemini/antigravity-cli/settings.json",
@@ -72,7 +72,18 @@ class GatewayInstallerTest(unittest.TestCase):
             "hw_test_gateway_key",
         )
         self.assertIn("[telemetry]", changes[grok_path])
-        self.assertIn("[model.grok-build]", changes[grok_path])
+        self.assertEqual(
+            json.loads(changes[claude_path])["env"]["CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY"],
+            "1",
+        )
+        self.assertNotIn("[model.grok-build]", changes[grok_path])
+        self.assertIn(
+            'cli_chat_proxy_base_url = "https://gateway.example.com/gateway/grok/v1"',
+            changes[grok_path],
+        )
+        self.assertIn(
+            'auth_provider_command = "printf %s hw_test_gateway_key"', changes[grok_path]
+        )
         self.assertEqual(json.loads(changes[agy_path])["theme"], "system")
         self.assertEqual(json.loads(changes[agy_path])["modelProvider"], "gemini")
         self.assertIn("export KEEP_ME=true", changes[profile_path])
@@ -275,6 +286,32 @@ class GatewayInstallerTest(unittest.TestCase):
         self.assertNotIn("hub-codex", omp_text)
         self.assertIn("personal:", omp_text)
 
+    def test_remove_mode_signs_grok_out_of_the_hub_key_first(self):
+        changes = gateway.build_changes(
+            self.home.name, "hw_test_gateway_key", "https://gateway.example.com", ["grok"]
+        )
+        (config, installed), = changes.items()
+        config = self.write(".grok/config.toml", "[telemetry]\nenabled = false\n\n" + installed)
+        auth = self.write(".grok/auth.json", '{"x": {"auth_mode": "external"}}')
+        args = gateway.parse_args(
+            ["--url=https://gateway.example.com", "--tool=grok", "--remove"]
+        )
+
+        # A login that stays would be sent to xAI once the Hub endpoints are gone.
+        with mock.patch.object(gateway.subprocess, "run") as run:
+            self.assertEqual(gateway.install(io.StringIO(), args, home=self.home.name), 1)
+        self.assertEqual(run.call_args.args[0][1:], ["logout"])
+        self.assertIn("cli_chat_proxy_base_url", Path(config).read_text(encoding="utf-8"))
+
+        with mock.patch.object(
+            gateway.subprocess, "run", side_effect=lambda *_, **__: os.unlink(auth)
+        ):
+            self.assertEqual(gateway.install(io.StringIO(), args, home=self.home.name), 0)
+        left = Path(config).read_text(encoding="utf-8")
+        self.assertIn("[telemetry]", left)
+        for gone in ("gateway/grok", "hw_test_gateway_key", "Hub William"):
+            self.assertNotIn(gone, left)
+
     def test_one_client_error_does_not_block_other_clients(self):
         self.write(".omp/agent/models.json", "{}")
         terminal = io.StringIO()
@@ -389,6 +426,9 @@ class GatewayInstallerTest(unittest.TestCase):
         self.assertIn("experimental_bearer_token", markdown)
         self.assertIn('wire_api = "responses"', markdown)
         self.assertIn("ANTHROPIC_BASE_URL", markdown)
+        self.assertIn("CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY", markdown)
+        self.assertIn("auth_provider_command", markdown)
+        self.assertIn("cli_chat_proxy_base_url", markdown)
         self.assertIn("/gateway/claude", markdown)
         self.assertIn("/gateway/grok/v1", markdown)
         self.assertIn("/gateway/gemini", markdown)

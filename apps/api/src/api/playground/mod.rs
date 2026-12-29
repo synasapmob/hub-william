@@ -182,9 +182,8 @@ pub async fn models(
     Ok(Json(models))
 }
 
-// The picker intersects the chosen account's live models with each provider's
-// current catalogue. Grok and DeepSeek are filtered at the gateway boundary as
-// well so every client sees their current lineup.
+// ChatGPT and Claude are intersected with the official lineup. The other providers
+// offer what the account lists, which the gateway has already filtered.
 fn current_playground_model(
     provider: AgentProvider,
     id: &str,
@@ -199,7 +198,7 @@ fn current_playground_model(
             .and_then(|catalogue| catalogue.get("data"))
             .and_then(Value::as_array)
             .is_some_and(|models| models.iter().any(|model| model["id"] == id)),
-        _ => crate::utils::provider_catalogue::current_chat_model(provider, id),
+        _ => crate::utils::provider_catalogue::provider(provider).offers_chat(id),
     }
 }
 
@@ -369,7 +368,14 @@ fn validate_attachment(
 
 fn request_body(request: &PlaygroundChatRequest) -> Result<Value, ApiError> {
     let valid_model = if request.provider == AgentProvider::Groq {
-        gateway::current_live_model_id(request.provider, &request.model)
+        // Groq ids are namespaced, such as `openai/gpt-oss-20b`.
+        !request.model.is_empty()
+            && request
+                .model
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "._-/".contains(c))
+            && crate::utils::provider_catalogue::provider(request.provider)
+                .offers_chat(&request.model)
     } else {
         !request.model.trim().is_empty() && !request.model.contains(['/', ':'])
     };

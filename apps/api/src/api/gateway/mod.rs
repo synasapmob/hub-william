@@ -10,9 +10,7 @@ mod rate_limit;
 mod selection;
 mod usage;
 
-pub(crate) use catalogue::{
-    current_live_model_id, fetch_openai_catalogue, fetch_or_cached_claude_catalogue,
-};
+pub(crate) use catalogue::{fetch_openai_catalogue, fetch_or_cached_claude_catalogue};
 // The Playground tests compare their catalogues with these.
 #[cfg(test)]
 pub(crate) use catalogue::{default_claude_model_catalogue, default_openai_model_catalogue};

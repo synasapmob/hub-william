@@ -1,5 +1,5 @@
 //! Live model catalogues read from the provider documentation, and the filter that
-//! keeps only current models.
+//! keeps only the models a chat client can use.
 
 use std::sync::{OnceLock, RwLock};
 use std::time::{Duration as StdDuration, Instant};
@@ -301,11 +301,22 @@ pub(crate) async fn fetch_or_cached_claude_catalogue(http: &reqwest::Client) -> 
     default_claude_model_catalogue()
 }
 
-pub(crate) fn current_live_model_id(provider: AgentProvider, id: &str) -> bool {
-    crate::utils::provider_catalogue::current_chat_model(provider, id)
+/// Whether an entry of the account's own list can be offered for chat.
+fn offers_live_chat(provider: AgentProvider, model: &Value) -> bool {
+    let writes_text = model
+        .get("output_modalities")
+        .and_then(Value::as_array)
+        .is_none_or(|modalities| modalities.iter().any(|modality| modality == "text"));
+    writes_text
+        && model.get("active") != Some(&Value::Bool(false))
+        && model
+            .get("id")
+            .or_else(|| model.get("slug"))
+            .and_then(Value::as_str)
+            .is_some_and(|id| crate::utils::provider_catalogue::provider(provider).offers_chat(id))
 }
 
-pub(super) fn filter_current_live_model_catalogue(
+pub(super) fn filter_live_chat_model_catalogue(
     payload: &mut Value,
     provider: AgentProvider,
 ) -> Result<(), ApiError> {
@@ -320,17 +331,11 @@ pub(super) fn filter_current_live_model_catalogue(
         .ok_or_else(|| {
             ApiError::Provider("The provider returned an invalid model catalogue.".to_owned())
         })?;
-    models.retain(|model| {
-        model
-            .get("id")
-            .or_else(|| model.get("slug"))
-            .and_then(Value::as_str)
-            .is_some_and(|id| current_live_model_id(provider, id))
-    });
+    models.retain(|model| offers_live_chat(provider, model));
     Ok(())
 }
 
-pub(super) async fn filter_current_live_model_response(
+pub(super) async fn filter_live_chat_model_response(
     response: Response,
     provider: AgentProvider,
 ) -> Result<Response, ApiError> {
@@ -344,7 +349,7 @@ pub(super) async fn filter_current_live_model_response(
     let mut payload: Value = serde_json::from_slice(&bytes).map_err(|_| {
         ApiError::Provider("The provider returned an invalid model catalogue.".to_owned())
     })?;
-    filter_current_live_model_catalogue(&mut payload, provider)?;
+    filter_live_chat_model_catalogue(&mut payload, provider)?;
     parts.headers.remove(header::CONTENT_LENGTH);
     parts.headers.remove(header::CONTENT_ENCODING);
     parts.headers.remove(header::ETAG);

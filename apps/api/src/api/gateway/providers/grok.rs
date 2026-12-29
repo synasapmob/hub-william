@@ -9,7 +9,7 @@ use axum::{
 
 use crate::{
     api::gateway::{
-        GROK_MODELS_URL, GROK_RESPONSES_URL, catalogue::filter_current_live_model_response,
+        GROK_MODELS_URL, GROK_RESPONSES_URL, catalogue::filter_live_chat_model_response,
         proxy::proxy_request,
     },
     core::{ApiError, AppState},
@@ -69,5 +69,5 @@ pub async fn grok_models(
         Bytes::new(),
     )
     .await?;
-    filter_current_live_model_response(response, AgentProvider::Grok).await
+    filter_live_chat_model_response(response, AgentProvider::Grok).await
 }

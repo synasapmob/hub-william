@@ -101,8 +101,8 @@ use crate::utils::provider_catalogue::AgentProvider;
 
 use crate::api::gateway::catalogue::{
     default_claude_model_catalogue, default_openai_model_catalogue,
-    filter_current_live_model_catalogue, filter_current_live_model_response,
-    intersect_live_catalogue, parse_claude_models_markdown, parse_openai_models_markdown,
+    filter_live_chat_model_catalogue, filter_live_chat_model_response, intersect_live_catalogue,
+    parse_claude_models_markdown, parse_openai_models_markdown,
 };
 use crate::api::gateway::keys::hash_gateway_key;
 use crate::api::gateway::models::is_release_version;
@@ -628,19 +628,56 @@ fn gemini_native_base_models_map_to_current_agy_effort_ids() {
 }
 
 #[test]
-fn gemini_model_catalogue_keeps_only_current_antigravity_models() {
-    let catalogue = gemini_model_catalogue(&json!({
+fn gemini_model_catalogue_offers_every_named_chat_model_of_the_account() {
+    let mut payload = json!({
         "models": {
             "gemini-3.8-flash-high": {"displayName": "Gemini 3.8 Flash (High)"},
             "gemini-3.7-flash-medium": {"displayName": "Gemini 3.7 Flash (Medium)"},
             "gemini-3.6-flash-low": {"displayName": "Gemini 3.6 Flash (Low)", "isInternal": true},
-            "gemini-2.5-pro": {"displayName": "Gemini 2.5 Pro"}
-        }
-    }));
-    assert_eq!(catalogue["object"], "list");
-    assert_eq!(catalogue["data"].as_array().unwrap().len(), 2);
-    assert_eq!(catalogue["data"][0]["id"], "gemini-3.8-flash-high");
-    assert_eq!(catalogue["data"][1]["id"], "gemini-3.7-flash-medium");
+            "gemini-2.5-pro": {"displayName": "Gemini 2.5 Pro"},
+            "gemini-9-fixture-high": {"displayName": "Gemini 9 Fixture (High)"},
+            "gemini-8-fixture-high": {"displayName": "Gemini 8 Fixture (High)"},
+            "gemini-9-image": {"displayName": "Gemini 9 Image"},
+            "tab_fixture": {"displayName": "Tab"},
+            "gemini-9-unnamed": {}
+        },
+        "deprecatedModelIds": {"gemini-8-fixture-high": {"newModelId": "gemini-9-fixture-high"}}
+    });
+    let ids = |payload: &Value| {
+        let catalogue = gemini_model_catalogue(payload);
+        assert_eq!(catalogue["object"], "list");
+        catalogue["data"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|model| model["id"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        ids(&payload),
+        [
+            "gemini-3.8-flash-high",
+            "gemini-3.7-flash-medium",
+            "gemini-9-fixture-high"
+        ]
+    );
+
+    // Google's own picker leads when the answer describes it, and a model that is
+    // neither there nor in the reviewed catalogue is not a chat model.
+    payload["models"]["gemini-9-helper"] = json!({"displayName": "Helper"});
+    payload["agentModelSorts"] = json!([{
+        "displayName": "Recommended",
+        "groups": [{"modelIds": ["gemini-9-fixture-high", "gemini-3.7-flash-medium"]}]
+    }]);
+    assert_eq!(
+        ids(&payload),
+        [
+            "gemini-9-fixture-high",
+            "gemini-3.7-flash-medium",
+            "gemini-3.8-flash-high"
+        ]
+    );
+    assert!(ids(&json!({})).is_empty());
 }
 
 #[test]
@@ -874,13 +911,41 @@ fn parse_openai_models_markdown_reads_current_model_sections() {
 }
 
 #[test]
+fn live_catalogues_offer_new_chat_models_only() {
+    let mut groq = json!({"data": [
+        {"id": "openai/gpt-oss-20b", "active": true},
+        {"id": "example/new-chat-model", "active": true},
+        {"id": "example/paused-model", "active": false},
+        {"id": "example/new-voice", "output_modalities": ["audio"]},
+        {"id": "example/new-vision", "output_modalities": ["text"]},
+        {"id": "whisper-large-v3"},
+        {"name": "no id"}
+    ]});
+    filter_live_chat_model_catalogue(&mut groq, AgentProvider::Groq).unwrap();
+    let ids = groq["data"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|model| model["id"].as_str().unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        ids,
+        [
+            "openai/gpt-oss-20b",
+            "example/new-chat-model",
+            "example/new-vision"
+        ]
+    );
+}
+
+#[test]
 fn live_deepseek_and_grok_catalogues_drop_retired_aliases() {
     let mut deepseek = json!({"data": [
         {"id": "deepseek-flash"},
         {"id": "deepseek-v4-flash"},
         {"id": "deepseek-v4-pro"}
     ]});
-    filter_current_live_model_catalogue(&mut deepseek, AgentProvider::Deepseek).unwrap();
+    filter_live_chat_model_catalogue(&mut deepseek, AgentProvider::Deepseek).unwrap();
     assert_eq!(deepseek["data"].as_array().unwrap().len(), 2);
     assert_eq!(deepseek["data"][0]["id"], "deepseek-flash");
     assert_eq!(deepseek["data"][1]["id"], "deepseek-v4-pro");
@@ -890,7 +955,7 @@ fn live_deepseek_and_grok_catalogues_drop_retired_aliases() {
         {"id": "grok-4.2"},
         {"id": "grok-build"}
     ]});
-    filter_current_live_model_catalogue(&mut grok, AgentProvider::Grok).unwrap();
+    filter_live_chat_model_catalogue(&mut grok, AgentProvider::Grok).unwrap();
     assert_eq!(grok["data"].as_array().unwrap().len(), 1);
     assert_eq!(grok["data"][0]["id"], "grok-4.7");
 }
@@ -905,7 +970,7 @@ async fn filtered_live_catalogue_keeps_upstream_status_and_non_body_headers() {
             r#"{"data":[{"id":"grok-4.7"},{"id":"grok-build"}]}"#,
         ))
         .unwrap();
-    let filtered = filter_current_live_model_response(response, AgentProvider::Grok)
+    let filtered = filter_live_chat_model_response(response, AgentProvider::Grok)
         .await
         .unwrap();
     assert_eq!(filtered.status(), axum::http::StatusCode::PARTIAL_CONTENT);

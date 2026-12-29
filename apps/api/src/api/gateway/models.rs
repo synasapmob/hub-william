@@ -12,8 +12,8 @@ use uuid::Uuid;
 use super::{
     GROK_MODELS_URL,
     catalogue::{
-        fetch_openai_catalogue, fetch_or_cached_claude_catalogue,
-        filter_current_live_model_response, intersect_live_catalogue,
+        fetch_openai_catalogue, fetch_or_cached_claude_catalogue, filter_live_chat_model_response,
+        intersect_live_catalogue,
     },
     proxy::{GatewayUpstream, codex_client_headers, proxy_request_for_user},
     selection::GatewaySelection,
@@ -117,7 +117,7 @@ async fn models_for_selection(
                 Bytes::new(),
             )
             .await?;
-            filter_current_live_model_response(response, provider).await
+            filter_live_chat_model_response(response, provider).await
         }
     }
 }
