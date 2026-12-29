@@ -1,6 +1,6 @@
 # Organizations
 
-An organization is a team that shares provider accounts ("agents") and reads their combined usage. The API in `apps/api/src/api/organizations/` owns the data and every permission check; the pages under `apps/frontend/src/routes/_app.organization*` render it. An organization agent is a link to a connection that its sharer owns, not a copy, so it inherits that connection's credentials and lifecycle (see [Accounts and pools](./accounts-and-pools.md)). Organization requests reach providers through Playground ([Playground](./playground.md)) and the [Gateway](./gateway.md).
+An organization is a team that shares provider accounts ("agents") and reads their combined usage. The API in `apps/api/src/api/organizations/` owns the data and every permission check; the pages under `apps/frontend/src/routes/organization/` render it. An organization agent is a link to a connection that its sharer owns, not a copy, so it inherits that connection's credentials and lifecycle (see [Accounts and pools](./accounts-and-pools.md)). Organization requests reach providers through Playground ([Playground](./playground.md)) and the [Gateway](./gateway.md).
 
 ## Data model
 
@@ -65,7 +65,7 @@ The default is the organization the Organization pages open with. It lives on th
 
 - An owner invites by Hub username. The invitee sees the invitation in the sidebar bell and in the My organizations dialog (below) and accepts or declines it.
 - Accepting makes the organization the invitee's default.
-- `GET /organizations/{id}/members` is visible to every accepted member. The Members page shows each member's request count for the last 30 days with a View usage link, every member sees the pending invitations, and the owner additionally gets an invite form, Remove on accepted members and Cancel on pending invitations.
+- `GET /organizations/{id}/members` is visible to every accepted member. The Members page lists the accepted members with their usage, busiest first, then the pending invitations. Everyone sees the Invite button; for anyone but the owner it is greyed out and says so on hover. The owner additionally gets Cancel on each pending invitation and a menu on each accepted member, where Remove asks for confirmation first.
 - The owner's membership cannot be deleted, cannot be left and cannot be reassigned. Owners delete the organization.
 
 ## Linked agents
@@ -84,43 +84,47 @@ An organization agent is `organization_agents (org_id, connection_id, owner_user
 Usage events are written by the gateway (`UsageEvent::record` in `apps/api/src/api/gateway/usage/mod.rs`, which also writes the unscoped `gateway_usage_events` row described in [gateway](./gateway.md#usage-recording)) for requests whose selection carries an organization: Playground requests made in organization mode and requests sent with an organization key.
 
 - **When an event is written.** After a 2xx upstream response whose stream is read to its end and carries the provider's completion marker (for Claude only `end_turn`, `stop_sequence` and `refusal` count). Claude and Gemini count-tokens calls and model discovery are never recorded. A Call Live session (`/playground/voice`) records one event when the session is set up, with unknown tokens. Events come from Playground requests made in organization mode and from organization keys; Workspace keys never carry an organization.
-- **Unknown versus zero.** Token columns are nullable. A provider that does not report a count stores NULL. Sums skip NULL (`known_input_tokens`, `known_output_tokens`, `known_cached_tokens`). `token_known_requests` counts events that reported both input and output tokens. The UI shows "—" when it is 0. The Overview prints "Reported by N of M requests" next to token totals, and the Usage page prints "Token counts were reported for N of M requests. Requests without provider usage remain in the request count."
+- **Unknown versus zero.** Token columns are nullable. A provider that does not report a count stores NULL. Sums skip NULL (`known_input_tokens`, `known_output_tokens`, `known_cached_tokens`). `token_known_requests` counts events that reported both input and output tokens. The UI shows "—" when it is 0. Overview and Members show 0 instead when there were no requests at all, because nothing is unknown then. Pointing at the Tokens tile of the Overview reads "Reported by N of M requests".
 - **Claude token accounting.** The input total is `input_tokens` plus cache-read and cache-creation tokens; `cached_tokens` holds the cache-read part.
 - **Periods.** `days` is 1 to 365 (default 30, otherwise 422), counted in UTC calendar days including today. The window starts at 00:00 UTC of the first day and ends at the next midnight. `daily_usage` has exactly one row per day, zero-filled. The UI offers 7, 30 and 90.
 
 ## Frontend
 
-The routes live in `apps/frontend/src/routes/_app.organization*`; the service is `src/services/organizations/organizations-service.ts`, which repeats a call once after a 401 and a successful session refresh.
+The routes live in `apps/frontend/src/routes/organization/`; the service is `src/services/organizations/organizations-service.ts`, which repeats a call once after a 401 and a successful session refresh.
 
 ### Layout contract
 
-`_app.organization/route.tsx` is the layout for all four pages.
+`routes/organization/route.tsx` is the layout for all of its pages.
 
 - It loads `GET /organizations` and `GET /organization-invitations` for a signed-in user. The displayed organization is the one with `isDefault`, else the first in the list.
 - `loading` is true while the session check or the first organization list is pending. In that state it renders a header skeleton and an `<Outlet>` with `organization = null`; each page renders its own skeleton.
-- The `<Outlet>` is keyed by organization id (`"loading"` while unknown), so choosing another organization remounts the page and drops its local filters.
+- The `<Outlet>` is keyed by organization id (`"loading"` while unknown), so choosing another organization remounts the page. The layout also drops the `member`, `agent` and `model` parameters, which belonged to the organization on show.
 - Sub-pages redirect to `/organization` when the session has loaded and the viewer is signed out, or the list loaded without error and is empty.
-- A signed-out viewer sees a sign-in call to action; a signed-in viewer with no organization sees an inline create form. The New organization button appears only once the viewer belongs to one.
-- `useOrganizationContext()` gives pages `{ organization }`; `requireOrganization()` throws if a mutation runs before it is known.
+- A signed-out viewer sees a sign-in call to action; a signed-in viewer with no organization sees an inline create form and a My organizations button, so invitations stay within reach.
+- Once the viewer belongs to an organization, the header is its name. The name opens a menu that switches organization and holds New organization and My organizations.
+- `useOrganizationContext()` gives pages `{ organization, days, onDaysChange }`. `days` is the usage range, held by the layout so that a range picked on one page is still picked on the next. `requireOrganization()` throws if a mutation runs before it is known.
 
 ### Pages
 
 | Route                   | Content                                                                                                                                                                              |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `/organization`         | Overview: agents, members, requests and tokens for a 7, 30 (default) or 90 day range, daily usage chart, shared agents                                                               |
+| `/organization`         | Overview of a 7, 30 (default) or 90 day range: requests and tokens against the period before, Actives, the three most used models and a daily chart                                  |
 | `/organization/agents`  | Provider and account explorer of shared agents, fetched with `include_usage=true`. All / Mine filter and search over label, owner and plan. Opening an agent shows its detail dialog |
-| `/organization/members` | Members, pending invitations and, for the owner, the invite form                                                                                                                     |
-| `/organization/usage`   | Requests and tokens with member, agent and model filters (`?member=` in the URL), a per-member, agent and model breakdown, and a 7, 30 or 90 day range                               |
+| `/organization/members` | Each member's share, requests and tokens, with range, agent and model filters; opening a member shows their days and their usage by model and agent. Pending invitations             |
+| `/organization/usage`   | Redirects to `/organization/members` with the same parameters, for links from when usage had a page of its own                                                                       |
 
 - **Agent detail dialog.** Usage metrics show for providers with `usage_metrics`. A 30-day organization usage section appears when the agent has requests. The sharer sees credential refresh, Reset credits and, for a `reauth_required` account with a `validationUrl`, Verify with Google. The sharer and the organization owner see Remove from organization, which only unlinks.
 - **Connect Agent** offers "share a connected agent" for the viewer's unshared, connected accounts, or connects a new account and shares it automatically.
-- **Usage filters** validate themselves: a `member` that is not an accepted member is dropped from the URL once the members list loads; an agent or model that is not in the data is ignored.
+- **Actives** is the percentage of accepted members with at least one request in the range. Pending invitations and people who left do not count.
+- **Period before.** The Overview asks for twice the selected days and adds up the first half of `daily_usage`.
+- **Former members.** Usage outlives a membership, so the requests of people who left are added up in one row. Without it the shares would not reach the organization's total.
+- **Members parameters.** `agent` (a connection id), `model` and `member` (the open row) live in the URL. The Overview links its top models through `model`. The page filters one unfiltered `usage` response in the browser; only the chart of an open member makes a filtered request. The agent filter leaves out the providers the website hides (`isListedProvider`); what they served stays in the numbers. An unknown agent or member is ignored, and a model without usage in the range stays chosen and shows zeros.
 
 ### My organizations dialog
 
 The dialog is open while `?tab=my-organization` is in the URL (constants in `src/utils/utils.organization-tabs.ts`). The sidebar bell links to it, and closing it deletes the parameter.
 
 - The table comes from one `GET /organization-summaries` request, enabled only while the dialog is open. It lists every joined organization with its owner, agents, members, 30-day tokens and creation date.
-- Selecting a row calls `PUT /organizations/{id}/default` (skipped when the row is already the default), then updates the cached lists and drops the `member` filter.
+- Selecting a row calls `PUT /organizations/{id}/default` (skipped when the row is already the default), then updates the cached lists and drops the parameters of the Members page. The header menu makes the same call but switches at once, and switches back if the call fails.
 - Remove is Delete for an owner (`DELETE /organizations/{id}`) and Leave for a member (`DELETE /organizations/{id}/membership`). Afterwards cached queries for that organization are not refetched, because they would only return 403.
-- The Invitations section accepts (`POST .../accept`) or declines (`DELETE`) each pending invitation and shows their count on the My organizations button.
+- The Invitations section accepts (`POST .../accept`) or declines (`DELETE`) each pending invitation. Their count shows next to My organizations in the header.

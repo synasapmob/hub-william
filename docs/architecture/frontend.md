@@ -13,8 +13,8 @@ Routes are file-based (`flatRoutes()` in `src/routes.ts`). Every page renders in
 | `/skills`, `/skills/:contributor`                        | `_app.skills.($contributor)` | Skill catalogue, a tab per category, see [Skills](./skills.md)      |
 | `/agents`                                                | `_app.agents`                | Provider and account explorer, join requests, Workspace key dialog  |
 | `/playground`                                            | `_app.playground`            | Chat and calls, see [Playground](./playground.md)                   |
-| `/organization`                                          | `_app.organization` layout   | Wraps the four pages below, see [Organizations](./organizations.md) |
-| `/organization` (index), `/agents`, `/members`, `/usage` | `_app.organization.*`        | Overview, shared agents, members, usage                             |
+| `/organization`                                          | `_app.organization` layout   | Wraps the pages below, see [Organizations](./organizations.md)      |
+| `/organization` (index), `/agents`, `/members`, `/usage` | `_app.organization.*`        | Overview, agents, members with usage; `/usage` redirects to members |
 | any other URL                                            | `$.tsx`                      | `<Navigate replace to="/" />`                                       |
 
 For an unknown URL nginx serves `/__spa-fallback.html`, and the `$.tsx` splat route redirects the client to `/`.
@@ -25,7 +25,7 @@ For an unknown URL nginx serves `/__spa-fallback.html`, and the `$.tsx` splat ro
 
 - **Layout.** From the `md` breakpoint up, `WorkspaceShellDesktop` pins a 256px sidebar. Below `md`, `WorkspaceShellMobile` shows a sticky header with a menu button that opens the same sidebar in a `Sheet` drawer. Both consume `workspace-shell-navigation-items.ts`, so every page is reachable on either layout.
 - **Contained pages.** `useMatch("/agents")` switches the shell to `h-svh overflow-hidden`. The Agents explorer owns its scroll container, so the page header and mobile header stay visible. Every other page scrolls inside `main`.
-- **Navigation groups.** Workspace lists Home, Tools, Agents and Playground. Organization lists Overview, Agents, Members and Usage. Only Overview is a link until the organizations query returns at least one organization; the other three render as disabled buttons.
+- **Navigation groups.** Workspace lists Home, Tools, Agents and Playground. Organization lists Overview, Agents and Members. Only Overview is a link until the organizations query returns at least one organization; the other two render as disabled buttons.
 - **Notifications.** For a signed-in user a bell sits beside Log out in the sidebar and lists pending organization invitations. Each entry links to `/organization?tab=my-organization`, where the user accepts or declines it. Invitations are the only notification type.
 - **Account area.** A guest sees a Login button (disabled while the session check runs). A signed-in user sees an avatar, the username, the notification bell and Log out. The avatar is `https://github.com/<username>.png` when the username is a valid GitHub login (`authService.githubAvatarUrl`), otherwise the first three letters of the username. It is display-only and proves nothing about identity.
 
@@ -77,7 +77,7 @@ Every page renders its final layout from the first paint and fills in data as it
 - Static text is real text. Values, lists and charts are `Skeleton` blocks or `animate-pulse` placeholders sized like the content that replaces them. No empty-state message appears for data that is still in flight.
 - A loading region carries `role="status"` and an `sr-only` message (for example "Loading connected accounts", "Loading members", "Loading overview") and `aria-busy` where the region is a container.
 - Organization pages receive `organization = null` from the layout until the session check and the organization list resolve, and render their skeletons meanwhile.
-- Visible loading text is the exception. The Login button reads "Checking session…" while the session status is `loading`; the gateway key dialog shows a spinner and "Loading gateway keys…"; the Usage member filter shows "Loading member…" while `?member=` names a member the list has not returned yet. The Playground selects ("Loading providers…", "Loading accounts…", "Loading models…"), the recordings dialog and the Vosk tool's model loader also print loading text.
+- Visible loading text is the exception. The Login button reads "Checking session…" while the session status is `loading`; the gateway key dialog shows a spinner and "Loading gateway keys…". The Playground selects ("Loading providers…", "Loading accounts…", "Loading models…"), the recordings dialog and the Vosk tool's model loader also print loading text.
 
 ## Agents page
 

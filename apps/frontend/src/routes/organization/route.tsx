@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Navigate, Outlet, useLocation, useSearchParams } from "react-router";
+import { toast } from "sonner";
 
+import FocusReturnDialogContent from "@/components/focus-return-dialog-content";
 import { useWorkspaceSession } from "@/components/workspace-shell/workspace-shell-session-context";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
-  DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
@@ -42,6 +43,7 @@ export default function OrganizationRoute() {
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const [creating, setCreating] = useState(false);
+  const [days, setDays] = useState(30);
   const userId = session.user?.id;
   const organizationsKey = [
     ...organizationsService.queryKey,
@@ -89,6 +91,20 @@ export default function OrganizationRoute() {
       setCreating(false);
     },
   });
+  const chooseMutation = useMutation({
+    mutationFn: (chosen: Organization) =>
+      organizationsService.setDefault(chosen.id),
+    // The pages switch at once. Only remembering the choice needs the server.
+    onMutate: (chosen) => {
+      chooseOrganization(chosen);
+
+      return organization;
+    },
+    onError: (error, _, previous) => {
+      toast.error(error.message);
+      if (previous) chooseOrganization(previous);
+    },
+  });
   const organizations = organizationsQuery.data ?? [];
   // The server remembers the default. Until there is one, the oldest
   // organization stands in for it.
@@ -110,15 +126,16 @@ export default function OrganizationRoute() {
       setSearchParams(next, { replace: true });
   }
 
-  // Filters that belonged to the organization on show do not carry over.
+  // The open member and the filters belonged to the organization on show, so
+  // they do not carry over.
   function showChosenOrganization(closeManage = false) {
     updateSearchParams((params) => {
-      params.delete("member");
+      for (const name of ["member", "agent", "model"]) params.delete(name);
       if (closeManage) params.delete(ORGANIZATION_TAB_PARAM);
     });
   }
 
-  function chooseOrganization(chosen: OrganizationSummary) {
+  function chooseOrganization(chosen: Organization) {
     queryClient.setQueryData<Organization[]>(organizationsKey, (current) =>
       withDefault(current, chosen.id),
     );
@@ -157,14 +174,16 @@ export default function OrganizationRoute() {
         loading={loading}
         onCreate={() => setCreating(true)}
         onManage={() => setManaging(true)}
+        onSelect={(chosen) => chooseMutation.mutate(chosen)}
         organization={organization}
+        organizations={organizations}
         signedIn={Boolean(session.user)}
       />
 
       {session.user ? (
         <>
           <Dialog onOpenChange={setCreating} open={creating}>
-            <DialogContent className="sm:max-w-md">
+            <FocusReturnDialogContent className="sm:max-w-md">
               <DialogHeader>
                 <DialogTitle>Create an organization</DialogTitle>
                 <DialogDescription>
@@ -176,7 +195,7 @@ export default function OrganizationRoute() {
                 onCancel={() => setCreating(false)}
                 onCreate={createOrganization}
               />
-            </DialogContent>
+            </FocusReturnDialogContent>
           </Dialog>
 
           <OrganizationManageDialog
@@ -233,7 +252,13 @@ export default function OrganizationRoute() {
           {loading || organization ? (
             <Outlet
               key={organization?.id ?? "loading"}
-              context={{ organization } satisfies OrganizationContextValue}
+              context={
+                {
+                  days,
+                  onDaysChange: setDays,
+                  organization,
+                } satisfies OrganizationContextValue
+              }
             />
           ) : null}
         </>
