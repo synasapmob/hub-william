@@ -90,7 +90,7 @@ export function gatewayAgentConfigs(
             {
               ...common,
               agent: "claude",
-              source: `${JSON.stringify({ env: { ANTHROPIC_BASE_URL: baseUrl, ANTHROPIC_AUTH_TOKEN: key } }, null, 2)}\n`,
+              source: `${JSON.stringify({ env: { ANTHROPIC_BASE_URL: baseUrl, ANTHROPIC_AUTH_TOKEN: key, CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY: "1" } }, null, 2)}\n`,
             },
           ];
         case "agy":
@@ -123,10 +123,11 @@ export function gatewayAgentConfigs(
               source: [
                 "[endpoints]",
                 `models_base_url = "${baseUrl}"`,
+                `cli_chat_proxy_base_url = "${baseUrl}"`,
                 "",
-                `[model.${client.model_key}]`,
-                `base_url = "${baseUrl}"`,
-                `api_key = "${key}"`,
+                "[auth]",
+                `auth_provider_command = "printf %s ${key}"`,
+                `auth_provider_label = "Hub William"`,
                 "",
               ].join("\n"),
             },

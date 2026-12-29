@@ -29,7 +29,7 @@ CLAUDE_BASE_PATH='/gateway/claude'
 AGY_BASE_PATH='/gateway/gemini'
 AGY_MODEL_PROVIDER='gemini'
 GROK_BASE_PATH='/gateway/grok/v1'
-GROK_MODEL_KEY='grok-build'
+GROK_RETIRED_MODEL_KEY='grok-build'
 OPENCODE_CODEX_METADATA='gpt-6-astra|GPT-6 Astra|low,medium,high,xhigh,max,ultra
 gpt-6-sol|GPT-6 Sol|low,medium,high,xhigh,max,ultra
 gpt-6-luna|GPT-6 Luna|low,medium,high,xhigh,max
@@ -45,6 +45,7 @@ GROUP_LABELS=('Hub William configured' 'Detected' 'Not detected')
 
 OMP_BEGIN='  # hub-william: providers begin'
 OMP_END='  # hub-william: providers end'
+GROK_AUTH_LABEL='Hub William'
 AGY_START='# >>> hub-william agy >>>'
 AGY_END='# <<< hub-william agy <<<'
 
@@ -653,6 +654,18 @@ json_strip_comments_node() {
   ' <<< "$raw"
 }
 
+# Drops the comma that a removed or added line leaves before a closing brace.
+drop_dangling_commas() {
+  run_awk_on_text "$1" '
+    NR > 1 {
+      if ($0 ~ /^[[:space:]]*\}/) sub(/,[[:space:]]*$/, "", held)
+      print held
+    }
+    { held = $0 }
+    END { if (NR) print held }
+  '
+}
+
 mutate_claude_json() {
   local path="$1" op="$2" claude_base="$3" key="$4"
   local existing="" runtime
@@ -702,10 +715,12 @@ mutate_claude_json() {
         }
         doc.env.ANTHROPIC_BASE_URL = base;
         doc.env.ANTHROPIC_AUTH_TOKEN = key;
+        doc.env.CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY = "1";
       } else {
         if (doc.env && typeof doc.env === "object" && String(doc.env.ANTHROPIC_BASE_URL || "").includes("/gateway/claude")) {
           delete doc.env.ANTHROPIC_BASE_URL;
           delete doc.env.ANTHROPIC_AUTH_TOKEN;
+          delete doc.env.CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY;
           if (Object.keys(doc.env).length === 0) delete doc.env;
         }
       }
@@ -745,11 +760,13 @@ if op == "install":
     if not isinstance(env, dict): raise SystemExit("env must be a JSON object")
     env["ANTHROPIC_BASE_URL"] = base
     env["ANTHROPIC_AUTH_TOKEN"] = key
+    env["CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY"] = "1"
 else:
     env = doc.get("env")
     if isinstance(env, dict) and "/gateway/claude" in str(env.get("ANTHROPIC_BASE_URL") or ""):
         env.pop("ANTHROPIC_BASE_URL", None)
         env.pop("ANTHROPIC_AUTH_TOKEN", None)
+        env.pop("CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY", None)
         if not env: doc.pop("env", None)
 sys.stdout.write(json.dumps(doc, indent=2, sort_keys=True) + "\n")
 ' "$op" "$claude_base" "$key"
@@ -762,33 +779,40 @@ sys.stdout.write(json.dumps(doc, indent=2, sort_keys=True) + "\n")
       printf '{}\n'
       return 0
     fi
-    run_awk_on_text "$existing" '
-      /ANTHROPIC_BASE_URL|ANTHROPIC_AUTH_TOKEN/ { next }
+    drop_dangling_commas "$(run_awk_on_text "$existing" '
+      /ANTHROPIC_BASE_URL|ANTHROPIC_AUTH_TOKEN|CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY/ { next }
       { print }
-    '
+    ')"
     return 0
   fi
   local eb ek
   eb="$(json_escape "$claude_base")"
   ek="$(json_escape "$key")"
   if [[ -z "${existing//[[:space:]]/}" ]] || [[ "${existing//[[:space:]]/}" == "{}" ]]; then
-    printf '{\n  "env": {\n    "ANTHROPIC_AUTH_TOKEN": "%s",\n    "ANTHROPIC_BASE_URL": "%s"\n  }\n}\n' "$ek" "$eb"
+    printf '{\n  "env": {\n    "ANTHROPIC_AUTH_TOKEN": "%s",\n    "ANTHROPIC_BASE_URL": "%s",\n    "CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY": "1"\n  }\n}\n' "$ek" "$eb"
     return 0
   fi
   if printf '%s' "$existing" | grep -Eq '"env"[[:space:]]*:'; then
-    run_awk_on_text "$existing" -v eb="$eb" -v ek="$ek" '
-      /ANTHROPIC_BASE_URL|ANTHROPIC_AUTH_TOKEN/ { next }
-      !done && /"env"[[:space:]]*:[[:space:]]*\{/ {
-        sub(/\{/, "{\n    \"ANTHROPIC_AUTH_TOKEN\": \"" ek "\",\n    \"ANTHROPIC_BASE_URL\": \"" eb "\",")
+    local merged
+    merged="$(run_awk_on_text "$existing" -v eb="$eb" -v ek="$ek" '
+      /ANTHROPIC_BASE_URL|ANTHROPIC_AUTH_TOKEN|CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY/ { next }
+      !done && match($0, /"env"[[:space:]]*:[[:space:]]*\{/) {
+        rest = substr($0, RSTART + RLENGTH)
+        $0 = substr($0, 1, RSTART + RLENGTH - 1) \
+          "\n    \"ANTHROPIC_AUTH_TOKEN\": \"" ek "\"," \
+          "\n    \"ANTHROPIC_BASE_URL\": \"" eb "\"," \
+          "\n    \"CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY\": \"1\"," \
+          (rest ~ /^[[:space:]]*$/ ? "" : "\n    " rest)
         done = 1
       }
       { print }
       END { if (!done) exit 2 }
-    '
+    ')" || return $?
+    drop_dangling_commas "$merged"
   else
     run_awk_on_text "$existing" -v eb="$eb" -v ek="$ek" '
       !done && /\{/ {
-        sub(/\{/, "{\n  \"env\": {\n    \"ANTHROPIC_AUTH_TOKEN\": \"" ek "\",\n    \"ANTHROPIC_BASE_URL\": \"" eb "\"\n  },")
+        sub(/\{/, "{\n  \"env\": {\n    \"ANTHROPIC_AUTH_TOKEN\": \"" ek "\",\n    \"ANTHROPIC_BASE_URL\": \"" eb "\",\n    \"CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY\": \"1\"\n  },")
         done = 1
       }
       { print }
@@ -867,6 +891,17 @@ sys.stdout.write(json.dumps(doc, indent=2, sort_keys=True) + "\n")
       END { if (!done) exit 2 }
     '
   fi
+}
+
+# Grok keeps the Hub key as its login. Without the Hub endpoints it would send that
+# key to xAI, so the login goes before they do.
+sign_out_of_grok() {
+  local auth="$home_dir/.grok/auth.json" grok_bin
+  file_contains_fixed "$home_dir/.grok/config.toml" "$GROK_AUTH_LABEL" || return 0
+  file_contains_fixed "$auth" '"external"' || return 0
+  grok_bin="$(command -v grok || printf '%s' "$home_dir/.grok/bin/grok")"
+  HOME="$home_dir" "$grok_bin" logout </dev/null >/dev/null 2>&1 || true
+  ! file_contains_fixed "$auth" '"external"'
 }
 
 parse_models_json() {
@@ -1901,8 +1936,17 @@ for item in "${selected_actions[@]}"; do
       grok)
         path="$home_dir/.grok/config.toml"
         if [[ -f "$path" ]]; then
-          updated="$(remove_toml_entries "$(cat "$path")" "" "" "endpoints" "0" "models_base_url")"
-          updated="$(remove_toml_entries "$updated" "" "" "model.${GROK_MODEL_KEY}" "1" "")"
+          if ! sign_out_of_grok; then
+            failures=$((failures + 1))
+            result_lines+=("$(printf '  %-10s %-10s %s' "$cid" "error" 'still signed in with the Hub key; run "grok logout", then remove it again')")
+            continue
+          fi
+          updated="$(cat "$path")"
+          if file_contains_fixed "$path" "$GROK_AUTH_LABEL"; then
+            updated="$(remove_toml_entries "$updated" "" "" "auth" "0" "auth_provider_command,auth_provider_label")"
+          fi
+          updated="$(remove_toml_entries "$updated" "" "" "endpoints" "0" "models_base_url,cli_chat_proxy_base_url")"
+          updated="$(remove_toml_entries "$updated" "" "" "model.${GROK_RETIRED_MODEL_KEY}" "1" "")"
           atomic_write "$path" "${updated}"$'\n'
         fi
         result_lines+=("$(printf '  %-10s %-10s %s' "$cid" "removed" "$path")")
@@ -1983,10 +2027,16 @@ for item in "${selected_actions[@]}"; do
       existing=''
       [[ -f "$path" ]] && existing="$(cat "$path")"
       grok_url="${base_url}${GROK_BASE_PATH}"
-      updated="$(upsert_toml_top_and_table "$existing" "" "" "endpoints" "models_base_url	${grok_url}")"
+      # Grok reads its model list with its login, so the Hub key is that login. Both
+      # endpoints point at Hub William to keep the key from reaching xAI.
+      updated="$(upsert_toml_top_and_table "$existing" "" "" "endpoints" "models_base_url	${grok_url}"$'\n'"cli_chat_proxy_base_url	${grok_url}")"
       rc=$?
       if ((rc == 0)); then
-        updated="$(upsert_toml_top_and_table "$updated" "" "" "model.${GROK_MODEL_KEY}" "base_url	${grok_url}"$'\n'"api_key	${api_key}")"
+        updated="$(upsert_toml_top_and_table "$updated" "" "" "auth" "auth_provider_command	printf %s ${api_key}"$'\n'"auth_provider_label	${GROK_AUTH_LABEL}")"
+        rc=$?
+      fi
+      if ((rc == 0)); then
+        updated="$(remove_toml_entries "$updated" "" "" "model.${GROK_RETIRED_MODEL_KEY}" "1" "")"
         rc=$?
       fi
       if ((rc == 0)); then
@@ -2064,7 +2114,9 @@ if ((${#installed_clients[@]} > 0)); then
   tty_write $'Restart the selected agent CLIs to load the new gateway.\n'
   for cid in "${installed_clients[@]}"; do
     case "$cid" in
+      claude) tty_write $'Claude Code: use /model to pick any Claude model your Hub accounts have.\n' ;;
       agy) tty_write $'Open a new shell before starting AGY so its environment is loaded.\n' ;;
+      grok) tty_write $'Grok: signs in with your Hub key in place of an xAI login. Use /model to switch models.\n' ;;
       opencode) tty_write $'OpenCode: run opencode, use /models to switch models and /variants for effort.\n' ;;
       omp) tty_write $'OMP: run omp and use /model to switch provider or model.\n' ;;
     esac

@@ -44,7 +44,7 @@ The workspace is keyed by `userId:organizationId`. Changing the signed-in user o
 `models` in `apps/api/src/api/playground/mod.rs` asks the gateway for the account's live model list (personal or organization variant), then:
 
 1. Normalizes the entries into `{ id, name, modes, capabilities, call? }` with `modes` containing `chat`.
-2. Keeps only current models. ChatGPT and Claude (`discovery.strategy = official_docs`) are intersected with the provider's official model list, which the gateway caches for one hour. Other providers use the catalogue's current chat models (`current_chat_model`).
+2. Keeps only current models. ChatGPT and Claude (`discovery.strategy = official_docs`) are intersected with the provider's official model list, which the gateway caches for one hour. Other providers offer every chat model the account lists, which the gateway has already filtered (`offers_chat`).
 3. For every call profile of the provider whose availability rule passes, adds the `voice` mode to the model matching the profile's `selector_model`, or appends a voice-only entry carrying the profile's name. For ChatGPT this yields `Codex Voice` (`gpt-live-1-codex`) whenever the account has at least one current chat model.
 
 The wire value `voice` therefore means "this entry can run a call profile". Entitlement to the Codex realtime endpoint is only tested when the session is created.

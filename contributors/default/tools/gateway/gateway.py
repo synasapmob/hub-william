@@ -56,7 +56,7 @@ NATIVE_CLIENTS = json.loads(r'''
     "path": ".grok/config.toml",
     "base_path": "/gateway/grok/v1",
     "protocol": "OpenAI-compatible chat",
-    "model_key": "grok-build"
+    "retired_model_key": "grok-build"
   }
 }
 ''')
@@ -323,6 +323,7 @@ AGENTS = CLIENTS
 GROUP_LABELS = ("Hub William configured", "Detected", "Not detected")
 OMP_BEGIN = "  # hub-william: providers begin"
 OMP_END = "  # hub-william: providers end"
+GROK_AUTH_LABEL = "Hub William"
 AGY_START = "# >>> hub-william agy >>>"
 AGY_END = "# <<< hub-william agy <<<"
 ESCAPE_GRACE = 0.06
@@ -985,6 +986,7 @@ def build_changes(home, key, gateway_url, agents):
             raise ValueError("cannot update %s: env must be a JSON object" % path)
         environment["ANTHROPIC_BASE_URL"] = gateway_url + NATIVE_CLIENTS["claude"]["base_path"]
         environment["ANTHROPIC_AUTH_TOKEN"] = key
+        environment["CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY"] = "1"
         changes[path] = json.dumps(document, indent=2, sort_keys=True) + "\n"
     if "agy" in agents:
         path = os.path.join(home, NATIVE_CLIENTS["agy"]["path"])
@@ -1010,13 +1012,59 @@ def build_changes(home, key, gateway_url, agents):
         path = os.path.join(home, NATIVE_CLIENTS["grok"]["path"])
         text = _read_text(path)
         base_url = gateway_url + NATIVE_CLIENTS["grok"]["base_path"]
-        text = _upsert_toml_table(text, "endpoints", {"models_base_url": base_url})
-        changes[path] = _upsert_toml_table(
+        # Grok reads its model list with its login, so the Hub key is that login. Both
+        # endpoints point at Hub William to keep the key from reaching xAI.
+        text = _upsert_toml_table(
             text,
-            "model." + NATIVE_CLIENTS["grok"]["model_key"],
-            {"base_url": base_url, "api_key": key},
+            "endpoints",
+            {"models_base_url": base_url, "cli_chat_proxy_base_url": base_url},
+        )
+        text = _upsert_toml_table(
+            text,
+            "auth",
+            {
+                "auth_provider_command": "printf %s " + shlex.quote(key),
+                "auth_provider_label": GROK_AUTH_LABEL,
+            },
+        )
+        changes[path] = _remove_toml_table(
+            text, "model." + NATIVE_CLIENTS["grok"]["retired_model_key"]
         )
     return changes
+
+
+def _sign_out_of_grok(home):
+    """Drop the Hub key Grok keeps as its login.
+
+    Without the Hub endpoints Grok would send that key to xAI, so the login goes
+    before they do.
+    """
+    folder = os.path.join(home, ".grok")
+    auth = os.path.join(folder, "auth.json")
+
+    def signed_in():
+        return '"external"' in _safe_read_text(auth)
+
+    if GROK_AUTH_LABEL not in _safe_read_text(os.path.join(folder, "config.toml")):
+        return
+    if not signed_in():
+        return
+    command = shutil.which("grok") or os.path.join(folder, "bin", "grok")
+    try:
+        subprocess.run(
+            [command, "logout"],
+            env=dict(os.environ, HOME=home),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=30,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    if signed_in():
+        raise ValueError(
+            'Grok is still signed in with the Hub key. Run "grok logout", then remove it again.'
+        )
 
 
 def build_removal_changes(home, agent_id):
@@ -1036,6 +1084,7 @@ def build_removal_changes(home, agent_id):
                 if "/gateway/claude" in str(environment.get("ANTHROPIC_BASE_URL") or ""):
                     environment.pop("ANTHROPIC_BASE_URL", None)
                     environment.pop("ANTHROPIC_AUTH_TOKEN", None)
+                    environment.pop("CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY", None)
                 if not environment:
                     document.pop("env", None)
             changes[path] = json.dumps(document, indent=2, sort_keys=True) + "\n"
@@ -1056,8 +1105,16 @@ def build_removal_changes(home, agent_id):
         path = os.path.join(home, NATIVE_CLIENTS["grok"]["path"])
         if os.path.exists(path):
             text = _read_text(path)
-            text = _remove_toml_keys(text, "endpoints", ("models_base_url",))
-            text = _remove_toml_table(text, "model." + NATIVE_CLIENTS["grok"]["model_key"])
+            if GROK_AUTH_LABEL in text:
+                text = _remove_toml_keys(
+                    text, "auth", ("auth_provider_command", "auth_provider_label")
+                )
+            text = _remove_toml_keys(
+                text, "endpoints", ("models_base_url", "cli_chat_proxy_base_url")
+            )
+            text = _remove_toml_table(
+                text, "model." + NATIVE_CLIENTS["grok"]["retired_model_key"]
+            )
             changes[path] = text
     return changes
 
@@ -1713,6 +1770,8 @@ def install(terminal, args, home=None):
                         _atomic_write(path, updated)
                     results.append((client_id, "removed", path))
                 else:
+                    if client_id == "grok":
+                        _sign_out_of_grok(base_home)
                     changes = build_removal_changes(base_home, client_id)
                     for path, text in changes.items():
                         _atomic_write(path, text)
@@ -1776,6 +1835,15 @@ def install(terminal, args, home=None):
             "\nInstalled Hub William gateway for %s.\n" % ", ".join(installed_clients)
         )
         terminal.write("Restart the selected agent CLIs to load the new gateway.\n")
+        if "claude" in installed_clients:
+            terminal.write(
+                "Claude Code: use /model to pick any Claude model your Hub accounts have.\n"
+            )
+        if "grok" in installed_clients:
+            terminal.write(
+                "Grok: signs in with your Hub key in place of an xAI login. "
+                "Use /model to switch models.\n"
+            )
         if "agy" in installed_clients:
             terminal.write(
                 "Open a new shell before starting AGY so its environment is loaded.\n"

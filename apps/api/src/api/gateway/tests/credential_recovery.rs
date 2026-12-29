@@ -27,7 +27,7 @@ use axum::{
     Form, Json, Router,
     body::{Bytes, to_bytes},
     extract::State,
-    http::{HeaderMap, StatusCode, header},
+    http::{HeaderMap, HeaderValue, Method, StatusCode, Uri, header},
     response::Response,
     routing::{get, post},
 };
@@ -41,7 +41,10 @@ use uuid::Uuid;
 use crate::{
     api::gateway::{
         providers::gemini::{GeminiOperation, gemini_proxy_request_for_user},
-        proxy::{RejectedCredential, handle_rejected_credential, response_for_selection},
+        proxy::{
+            GatewayUpstream, RejectedCredential, handle_rejected_credential,
+            proxy_request_for_user, response_for_selection,
+        },
         selection::{GatewaySelection, SERVED_CONNECTION_HEADER, mark_reauth_required},
     },
     core::{ApiError, AppConfig, AppState},
@@ -147,6 +150,10 @@ async fn deepseek_models(
     State(fake): State<FakeProvider>,
     headers: HeaderMap,
 ) -> (StatusCode, Json<Value>) {
+    assert!(
+        !headers.contains_key(header::ACCEPT_ENCODING),
+        "the gateway cannot read a compressed model list"
+    );
     let api_key = bearer_token(&headers);
     fake.key_checks.lock().unwrap().push(api_key.clone());
     let status = fake
@@ -1126,6 +1133,39 @@ async fn generic_gateway_moves_past_an_account_without_balance(pool: PgPool) {
     assert!(fake.key_checks().is_empty());
     assert_eq!(availability(state, empty).await, active());
     assert_eq!(availability(state, funded).await, active());
+}
+
+#[sqlx::test]
+async fn a_client_that_accepts_compression_still_gets_a_readable_model_list(pool: PgPool) {
+    let Harness { state, .. } = &Harness::start(pool).await;
+    let owner = user(state).await;
+    deepseek_account(state, owner, "ds-models-key", 0).await;
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        header::ACCEPT_ENCODING,
+        HeaderValue::from_static("gzip, br, zstd, deflate"),
+    );
+
+    let response = proxy_request_for_user(
+        state,
+        GatewaySelection::from(owner),
+        GatewayUpstream {
+            provider: AgentProvider::Deepseek,
+            url: &format!("{}/models", state.config.deepseek_api_url),
+        },
+        Method::GET,
+        &Uri::from_static("/"),
+        &headers,
+        Bytes::new(),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        forwarded_body(response).await["data"][0]["id"],
+        "deepseek-chat"
+    );
 }
 
 #[sqlx::test]

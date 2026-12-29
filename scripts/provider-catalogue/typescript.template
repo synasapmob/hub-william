@@ -35,8 +35,9 @@ export interface CatalogueAuth {
   key_placeholder?: string;
 }
 export interface CatalogueDiscovery {
-  strategy: "official_docs" | "live_intersection";
+  strategy: "official_docs" | "live_account";
   docs_url: string;
+  hidden_models?: string[];
 }
 export interface CatalogueGateway {
   base_path: string;
@@ -66,7 +67,7 @@ export interface CatalogueNativeCli {
   protocol: string;
   wire_api?: string;
   model_provider?: string;
-  model_key?: string;
+  retired_model_key?: string;
 }
 export interface CatalogueProvider {
   id: ProviderId;

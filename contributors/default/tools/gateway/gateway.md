@@ -82,12 +82,15 @@ the file:
 {
   "env": {
     "ANTHROPIC_BASE_URL": "https://<hub-william-origin>/api/gateway/claude",
-    "ANTHROPIC_AUTH_TOKEN": "YOUR_GATEWAY_KEY"
+    "ANTHROPIC_AUTH_TOKEN": "YOUR_GATEWAY_KEY",
+    "CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY": "1"
   }
 }
 ```
 
 Claude appends `/v1/messages` itself, so the base URL stops at `/gateway/claude`.
+The last variable makes Claude Code read the models of your Hub accounts at every
+start, so `/model` shows a new model without another install.
 
 ## Antigravity (AGY)
 
@@ -122,11 +125,19 @@ a new shell after installation so the managed environment block is loaded.
 ```toml
 [endpoints]
 models_base_url = "https://<hub-william-origin>/api/gateway/grok/v1"
+cli_chat_proxy_base_url = "https://<hub-william-origin>/api/gateway/grok/v1"
 
-[model.grok-build]
-base_url = "https://<hub-william-origin>/api/gateway/grok/v1"
-api_key = "YOUR_GATEWAY_KEY"
+[auth]
+auth_provider_command = "printf %s YOUR_GATEWAY_KEY"
+auth_provider_label = "Hub William"
 ```
+
+Grok signs in with the Hub key at its next start and fills `/model` from your Hub
+accounts. The Hub key takes the place of an xAI login. Keep both URLs: without
+`cli_chat_proxy_base_url` Grok sends the key to xAI's own servers.
+
+To undo this by hand, run `grok logout` before you delete the lines above, then
+`grok login` to use an xAI account again.
 
 ## Shared provider catalogue
 

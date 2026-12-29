@@ -72,6 +72,7 @@ describe("gatewayAgentConfigs", () => {
       env: {
         ANTHROPIC_AUTH_TOKEN: GATEWAY_KEY_PLACEHOLDER,
         ANTHROPIC_BASE_URL: "https://hub.example/api/gateway/claude",
+        CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY: "1",
       },
     });
   });
@@ -81,9 +82,11 @@ describe("gatewayAgentConfigs", () => {
     expect(byAgent.grok?.source).toContain(
       'models_base_url = "https://hub.example/api/gateway/grok/v1"',
     );
-    expect(byAgent.grok?.source).toContain("[model.grok-build]");
     expect(byAgent.grok?.source).toContain(
-      `api_key = "${GATEWAY_KEY_PLACEHOLDER}"`,
+      'cli_chat_proxy_base_url = "https://hub.example/api/gateway/grok/v1"',
+    );
+    expect(byAgent.grok?.source).toContain(
+      `auth_provider_command = "printf %s ${GATEWAY_KEY_PLACEHOLDER}"`,
     );
   });
 

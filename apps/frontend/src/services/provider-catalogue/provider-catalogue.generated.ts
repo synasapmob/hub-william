@@ -42,8 +42,9 @@ export interface CatalogueAuth {
   key_placeholder?: string;
 }
 export interface CatalogueDiscovery {
-  strategy: "official_docs" | "live_intersection";
+  strategy: "official_docs" | "live_account";
   docs_url: string;
+  hidden_models?: string[];
 }
 export interface CatalogueGateway {
   base_path: string;
@@ -73,7 +74,7 @@ export interface CatalogueNativeCli {
   protocol: string;
   wire_api?: string;
   model_provider?: string;
-  model_key?: string;
+  retired_model_key?: string;
 }
 export interface CatalogueProvider {
   id: ProviderId;
@@ -283,8 +284,15 @@ const providerCatalogue: ProviderCatalogue = {
       usage_metrics: false,
       chat_capabilities: ["chat", "image_input"],
       discovery: {
-        strategy: "live_intersection",
+        strategy: "live_account",
         docs_url: "https://www.antigravity.google/docs/models/",
+        hidden_models: [
+          "chat_*",
+          "tab_*",
+          "*-image*",
+          "gemini-2.5-*",
+          "gemini-3-*",
+        ],
       },
       gateway: {
         base_path: "/gateway/gemini/v1beta",
@@ -429,8 +437,9 @@ const providerCatalogue: ProviderCatalogue = {
       usage_metrics: false,
       chat_capabilities: ["chat"],
       discovery: {
-        strategy: "live_intersection",
+        strategy: "live_account",
         docs_url: "https://docs.x.ai/developers/models",
+        hidden_models: ["grok-build*", "grok-4.2*", "*imagine*", "*voice*"],
       },
       gateway: {
         base_path: "/gateway/grok/v1",
@@ -463,7 +472,7 @@ const providerCatalogue: ProviderCatalogue = {
         path: ".grok/config.toml",
         base_path: "/gateway/grok/v1",
         protocol: "OpenAI-compatible chat",
-        model_key: "grok-build",
+        retired_model_key: "grok-build",
       },
     },
     {
@@ -481,8 +490,9 @@ const providerCatalogue: ProviderCatalogue = {
       usage_metrics: false,
       chat_capabilities: ["chat"],
       discovery: {
-        strategy: "live_intersection",
+        strategy: "live_account",
         docs_url: "https://api-docs.deepseek.com/quick_start/pricing/",
+        hidden_models: ["deepseek-v4-flash*"],
       },
       gateway: {
         base_path: "/gateway/deepseek",
@@ -531,8 +541,15 @@ const providerCatalogue: ProviderCatalogue = {
       usage_metrics: false,
       chat_capabilities: ["chat"],
       discovery: {
-        strategy: "live_intersection",
+        strategy: "live_account",
         docs_url: "https://console.groq.com/docs/models",
+        hidden_models: [
+          "whisper*",
+          "*orpheus*",
+          "*prompt-guard*",
+          "*safeguard*",
+          "qwen/qwen3.6-*",
+        ],
       },
       gateway: {
         base_path: "/gateway/groq/v1",
