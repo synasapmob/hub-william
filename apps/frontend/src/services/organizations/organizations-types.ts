@@ -11,19 +11,12 @@ export interface Organization {
   role: "owner" | "member";
 }
 
-// An organization as My organizations lists it: its owner, its agent and member
-// counts and its recorded usage over the last `periodDays` UTC days, the same
-// figures its Overview reports.
+// An organization as My organizations lists it: its owner, and the agent and
+// member counts its Overview reports.
 export interface OrganizationSummary extends Organization {
   agentCount: number;
-  knownCachedTokens: number;
-  knownInputTokens: number;
-  knownOutputTokens: number;
   memberCount: number;
   ownerUsername: string;
-  periodDays: number;
-  requests: number;
-  tokenKnownRequests: number;
 }
 
 export interface CreateOrganizationInput {

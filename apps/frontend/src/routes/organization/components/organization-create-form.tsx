@@ -13,6 +13,10 @@ export interface OrganizationCreateValues {
   name: string;
 }
 
+export const ORGANIZATION_NAME_FIELD_ID = "organization-name";
+// The API enforces the same limit.
+const MAX_NAME_CHARACTERS = 20;
+
 interface OrganizationCreateFormProps {
   onCancel?: () => void;
   onCreate: (values: OrganizationCreateValues) => Promise<void>;
@@ -29,13 +33,25 @@ export default function OrganizationCreateForm({
       .refine((value) => Array.from(value).length <= 350, {
         message: "Use 350 characters or fewer.",
       }),
-    name: z.string().trim().min(1, "Enter a name.").max(80),
+    // Vietnamese text can arrive with its accents as separate characters. NFC
+    // joins them, so each letter counts once here and on the API.
+    name: z
+      .string()
+      .trim()
+      .normalize("NFC")
+      .min(1, "Enter a name.")
+      .refine((value) => Array.from(value).length <= MAX_NAME_CHARACTERS, {
+        message: `Use ${MAX_NAME_CHARACTERS} characters or fewer.`,
+      }),
   });
   const form = useForm<OrganizationCreateValues>({
     defaultValues: { description: "", name: "" },
     resolver: zodResolver(schema),
   });
-  const description = useWatch({ control: form.control, name: "description" });
+  const [description, name] = useWatch({
+    control: form.control,
+    name: ["description", "name"],
+  });
 
   async function submit(values: OrganizationCreateValues) {
     try {
@@ -55,11 +71,16 @@ export default function OrganizationCreateForm({
   }
 
   return (
-    <form className="space-y-3" onSubmit={form.handleSubmit(submit)}>
+    <form className="space-y-4" onSubmit={form.handleSubmit(submit)}>
       <div className="space-y-1.5">
-        <Label htmlFor="organization-name">Organization name</Label>
+        <Flex className="items-center justify-between gap-2">
+          <Label htmlFor={ORGANIZATION_NAME_FIELD_ID}>Organization name</Label>
+          <span className="font-mono text-xs text-muted-foreground">
+            {Array.from(name.normalize("NFC")).length}/{MAX_NAME_CHARACTERS}
+          </span>
+        </Flex>
         <Input
-          id="organization-name"
+          id={ORGANIZATION_NAME_FIELD_ID}
           autoComplete="organization"
           placeholder="Team Mây"
           aria-invalid={Boolean(form.formState.errors.name)}
@@ -83,6 +104,7 @@ export default function OrganizationCreateForm({
         </Flex>
         <Textarea
           id="organization-description"
+          className="min-h-20 resize-none"
           aria-invalid={Boolean(form.formState.errors.description)}
           placeholder="What is this team for?"
           rows={3}
@@ -102,11 +124,20 @@ export default function OrganizationCreateForm({
       ) : null}
 
       <Flex className="flex-wrap gap-2">
-        <Button disabled={form.formState.isSubmitting} type="submit">
+        <Button
+          className="h-10 px-4"
+          disabled={form.formState.isSubmitting}
+          type="submit"
+        >
           {form.formState.isSubmitting ? "Creating…" : "Create organization"}
         </Button>
         {onCancel ? (
-          <Button onClick={onCancel} type="button" variant="outline">
+          <Button
+            className="h-10 px-4"
+            onClick={onCancel}
+            type="button"
+            variant="outline"
+          >
             Cancel
           </Button>
         ) : null}

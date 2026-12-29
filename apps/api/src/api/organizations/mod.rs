@@ -25,6 +25,9 @@ pub(crate) use routes::{OrganizationsApi, routes};
 
 const DEFAULT_PERIOD_DAYS: i64 = 30;
 const MAX_PERIOD_DAYS: i64 = 365;
+/// Fits the Organization header without being cut. Names saved under the earlier
+/// limit of 80 stay as they are.
+const MAX_NAME_CHARACTERS: usize = 20;
 
 mod keys;
 
@@ -42,8 +45,7 @@ pub struct Organization {
 }
 
 /// An organization the viewer belongs to, with what the My organizations table
-/// shows: the owner, the agent and member counts, and recorded usage over the
-/// last `period_days` UTC days (the same figures its Overview reports).
+/// shows: the owner, and the agent and member counts its Overview reports.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct OrganizationSummary {
     pub id: Uuid,
@@ -56,12 +58,6 @@ pub struct OrganizationSummary {
     pub owner_username: String,
     pub agent_count: i64,
     pub member_count: i64,
-    pub period_days: i64,
-    pub requests: i64,
-    pub known_input_tokens: i64,
-    pub known_output_tokens: i64,
-    pub known_cached_tokens: i64,
-    pub token_known_requests: i64,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -217,11 +213,6 @@ struct OrganizationSummaryRow {
     owner_username: String,
     agent_count: i64,
     member_count: i64,
-    requests: i64,
-    known_input_tokens: i64,
-    known_output_tokens: i64,
-    known_cached_tokens: i64,
-    token_known_requests: i64,
 }
 
 #[derive(FromRow)]
@@ -325,22 +316,19 @@ pub async fn list_organizations(
     get,
     path = "/organization-summaries",
     operation_id = "list_organization_summaries",
-    params(("days" = Option<i64>, Query, description = "UTC calendar days of usage to summarize, 1 through 365; defaults to 30")),
-    responses((status = 200, description = "Organizations where the viewer is an accepted member, with their owner, counts and recent usage", body = [OrganizationSummary])),
+    responses((status = 200, description = "Organizations where the viewer is an accepted member, with their owner and counts", body = [OrganizationSummary])),
     tag = "organizations"
 )]
 /// The My organizations table: every organization the viewer belongs to with its
-/// owner, agent and member counts and its recorded usage. Aggregating the usage
-/// costs more than the plain list, so only that table asks for it.
+/// owner and its agent and member counts. Counting costs more than the plain
+/// list, so only that table asks for it.
 pub async fn list_organization_summaries(
     State(state): State<AppState>,
     jar: CookieJar,
-    Query(query): Query<OrganizationPeriodQuery>,
 ) -> Result<Json<Vec<OrganizationSummary>>, ApiError> {
     let user_id = authenticated_user_id(&state, &jar).await?;
-    let period = period(query.days)?;
-    // The agent and member counts and the usage sums use the same rules as the
-    // Overview, so a row here always matches that organization's own page.
+    // The agent and member counts use the same rules as the Overview, so a row
+    // here always matches that organization's own page.
     let rows = sqlx::query_as::<_, OrganizationSummaryRow>(
         "SELECT organizations.id, organizations.name, organizations.description,
                 memberships.role, organizations.created_at, memberships.is_default,
@@ -358,39 +346,21 @@ pub async fn list_organization_summaries(
                 (SELECT COUNT(*)
                  FROM organization_memberships AS accepted
                  WHERE accepted.org_id = organizations.id
-                   AND accepted.status = 'accepted') AS member_count,
-                period_usage.requests, period_usage.known_input_tokens,
-                period_usage.known_output_tokens, period_usage.known_cached_tokens,
-                period_usage.token_known_requests
+                   AND accepted.status = 'accepted') AS member_count
          FROM organizations
          JOIN organization_memberships AS memberships ON memberships.org_id = organizations.id
          JOIN organization_memberships AS owner_memberships
            ON owner_memberships.org_id = organizations.id AND owner_memberships.role = 'owner'
          JOIN users AS owners ON owners.id = owner_memberships.user_id
-         CROSS JOIN LATERAL (
-             SELECT COUNT(*) AS requests,
-                    COALESCE(SUM(events.input_tokens), 0)::bigint AS known_input_tokens,
-                    COALESCE(SUM(events.output_tokens), 0)::bigint AS known_output_tokens,
-                    COALESCE(SUM(events.cached_tokens), 0)::bigint AS known_cached_tokens,
-                    COUNT(*) FILTER (WHERE events.input_tokens IS NOT NULL
-                                     AND events.output_tokens IS NOT NULL) AS token_known_requests
-             FROM organization_usage_events AS events
-             WHERE events.org_id = organizations.id
-               AND events.created_at >= $2 AND events.created_at < $3
-         ) AS period_usage
          WHERE memberships.user_id = $1 AND memberships.status = 'accepted'
          ORDER BY organizations.created_at, organizations.id",
     )
     .bind(user_id)
-    .bind(period.start)
-    .bind(period.end)
     .fetch_all(&state.pool)
     .await
     .map_err(database_error)?;
     Ok(Json(
-        rows.into_iter()
-            .map(|row| OrganizationSummary::from_row(row, period.days))
-            .collect(),
+        rows.into_iter().map(OrganizationSummary::from).collect(),
     ))
 }
 
@@ -408,9 +378,9 @@ pub async fn create_organization(
 ) -> Result<(StatusCode, Json<Organization>), ApiError> {
     let user_id = authenticated_user_id(&state, &jar).await?;
     let name = payload.name.trim();
-    if name.is_empty() || name.chars().count() > 80 {
+    if name.is_empty() || name.chars().count() > MAX_NAME_CHARACTERS {
         return Err(ApiError::Validation(
-            "Organization name must be between 1 and 80 characters.",
+            "Organization name must be between 1 and 20 characters.",
         ));
     }
     let description = payload
@@ -1385,8 +1355,8 @@ impl From<OrganizationRow> for Organization {
     }
 }
 
-impl OrganizationSummary {
-    fn from_row(row: OrganizationSummaryRow, period_days: i64) -> Self {
+impl From<OrganizationSummaryRow> for OrganizationSummary {
+    fn from(row: OrganizationSummaryRow) -> Self {
         Self {
             id: row.id,
             name: row.name,
@@ -1397,12 +1367,6 @@ impl OrganizationSummary {
             owner_username: row.owner_username,
             agent_count: row.agent_count,
             member_count: row.member_count,
-            period_days,
-            requests: row.requests,
-            known_input_tokens: row.known_input_tokens,
-            known_output_tokens: row.known_output_tokens,
-            known_cached_tokens: row.known_cached_tokens,
-            token_known_requests: row.token_known_requests,
         }
     }
 }

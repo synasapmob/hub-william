@@ -26,15 +26,11 @@ export default function OrganizationManageRowSkeleton() {
       </TableCell>
 
       <TableCell>
-        <Skeleton className="ml-auto h-3 w-8 bg-zinc-200" />
-      </TableCell>
-
-      <TableCell>
         <Skeleton className="h-3 w-20 bg-zinc-200" />
       </TableCell>
 
       <TableCell>
-        <Skeleton className="ml-auto h-7 w-16 rounded-lg bg-zinc-200" />
+        <Skeleton className="ml-auto h-8 w-18 rounded-lg bg-zinc-200" />
       </TableCell>
     </TableRow>
   );
