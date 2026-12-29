@@ -94,7 +94,7 @@ pub async fn refresh_due_provider_credentials(
            ON credentials.connection_id = connections.id
          WHERE connections.status = 'connected'
            AND (
-                 (connections.provider NOT IN ('deepseek', 'groq')
+                 (connections.provider <> 'deepseek'
                   AND connections.availability_status <> 'reauth_required')
                  OR (connections.availability_status = 'reauth_required'
                      AND connections.failure_message = ANY($1)

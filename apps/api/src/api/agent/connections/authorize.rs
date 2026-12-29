@@ -21,8 +21,8 @@ use uuid::Uuid;
 use super::{
     ANTIGRAVITY_CLIENT_VERSION, AgentAuthorizationPrompt, AgentConnection, CLAUDE_CLIENT_ID,
     CLAUDE_SCOPES, CODEX_CLIENT_ID, CompleteAuthorizationRequest, ConnectDeepseekRequest,
-    ConnectGroqRequest, ConnectionRow, EXPIRED_AUTHORIZATION_PROMPT_MESSAGE,
-    StartAgentConnectionRequest, database_error,
+    ConnectionRow, EXPIRED_AUTHORIZATION_PROMPT_MESSAGE, StartAgentConnectionRequest,
+    database_error,
     manage::{connection_from_row, fail_connection, load_authorization, owned_connection},
     metadata::{
         connection_metadata, fetch_claude_profile, provider_account_identity,
@@ -190,18 +190,6 @@ pub async fn connect_deepseek(
     Json(payload): Json<ConnectDeepseekRequest>,
 ) -> Result<(StatusCode, Json<AgentConnection>), ApiError> {
     connect_api_key(&state, &jar, AgentProvider::Deepseek, &payload.api_key).await
-}
-
-#[utoipa::path(post, path = "/agent-connections/groq", request_body = ConnectGroqRequest,
-    responses((status = 201, body = AgentConnection), (status = 401, body = crate::core::ErrorResponse),
-        (status = 422, body = crate::core::ErrorResponse), (status = 502, body = crate::core::ErrorResponse)),
-    tag = "agent connections")]
-pub async fn connect_groq(
-    State(state): State<AppState>,
-    jar: CookieJar,
-    Json(payload): Json<ConnectGroqRequest>,
-) -> Result<(StatusCode, Json<AgentConnection>), ApiError> {
-    connect_api_key(&state, &jar, AgentProvider::Groq, &payload.api_key).await
 }
 
 async fn connect_api_key(
@@ -389,7 +377,7 @@ async fn start_provider_authorization(
         AgentProvider::Chatgpt => start_codex_authorization(state),
         AgentProvider::Claude => start_claude_authorization(state),
         AgentProvider::Gemini => start_gemini_authorization(state),
-        AgentProvider::Deepseek | AgentProvider::Groq => Err(ApiError::Validation(
+        AgentProvider::Deepseek => Err(ApiError::Validation(
             "Connect this provider with an API key instead of browser authorization.",
         )),
         AgentProvider::Grok => start_grok_authorization(state).await,
@@ -416,7 +404,6 @@ pub(super) async fn validate_static_key(
 ) -> Result<(), ApiError> {
     let base_url = match provider {
         AgentProvider::Deepseek => &state.config.deepseek_api_url,
-        AgentProvider::Groq => &state.config.groq_api_url,
         _ => return Err(ApiError::Internal),
     };
     let response = state
@@ -430,10 +417,7 @@ pub(super) async fn validate_static_key(
         response.status(),
         reqwest::StatusCode::UNAUTHORIZED | reqwest::StatusCode::FORBIDDEN
     ) {
-        return Err(ApiError::Validation(match provider {
-            AgentProvider::Groq => "Groq rejected this API key.",
-            _ => "DeepSeek rejected this API key.",
-        }));
+        return Err(ApiError::Validation("DeepSeek rejected this API key."));
     }
     if !response.status().is_success() {
         return Err(upstream_status_error(provider, response.status()));

@@ -220,7 +220,7 @@ mod tests {
     }
 
     #[test]
-    fn coding_catalogues_exclude_audio_models_and_keep_preview_chat() {
+    fn coding_catalogues_exclude_audio_models() {
         for id in AgentProvider::ALL {
             let list = default_model_catalogue(id);
             for model in list["data"].as_array().unwrap() {
@@ -232,20 +232,19 @@ mod tests {
             }
         }
         assert!(!provider(AgentProvider::Chatgpt).offers_chat("gpt-live-1-codex"));
-        assert!(provider(AgentProvider::Groq).offers_chat("qwen/qwen3.8-27b"));
     }
 
     #[test]
     fn a_model_the_catalogue_does_not_know_is_offered_unless_it_is_hidden() {
-        let groq = provider(AgentProvider::Groq);
-        assert!(groq.offers_chat("example/new-chat-model"));
+        let grok = provider(AgentProvider::Grok);
+        assert!(grok.offers_chat("grok-example-new"));
         for hidden in [
-            "whisper-large-v3-turbo",
-            "canopylabs/orpheus-v1-english",
-            "meta-llama/llama-prompt-guard-2-22m",
-            "openai/gpt-oss-safeguard-20b",
+            "grok-build",
+            "grok-4.20-reasoning",
+            "grok-imagine-image",
+            "grok-voice-latest",
         ] {
-            assert!(!groq.offers_chat(hidden), "offered {hidden}");
+            assert!(!grok.offers_chat(hidden), "offered {hidden}");
         }
     }
 

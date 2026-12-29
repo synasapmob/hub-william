@@ -466,8 +466,8 @@ export default function AgentsConnectDialog({
           </Center>
           <DialogTitle>Connect an agent account</DialogTitle>
           <DialogDescription>
-            Subscription accounts open their official authorization page.
-            {apiKeyProviders} connect with your API key.
+            Subscription accounts open their official authorization page. For{" "}
+            {apiKeyProviders}, enter your API key.
           </DialogDescription>
         </DialogHeader>
 

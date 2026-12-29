@@ -36,22 +36,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/agent-connections/groq": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: operations["connect_groq"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   "/agent-connections/start": {
     parameters: {
       query?: never;
@@ -1390,8 +1374,7 @@ export interface components {
       value: string;
     };
     /** @enum {string} */
-    AgentProvider:
-      "chatgpt" | "claude" | "gemini" | "grok" | "deepseek" | "groq";
+    AgentProvider: "chatgpt" | "claude" | "gemini" | "grok" | "deepseek";
     Announced: {
       /**
        * Format: int64
@@ -1447,9 +1430,6 @@ export interface components {
       callback_url: string;
     };
     ConnectDeepseekRequest: {
-      api_key: string;
-    };
-    ConnectGroqRequest: {
       api_key: string;
     };
     CreateAgentPoolJoinRequest: {
@@ -2492,53 +2472,6 @@ export interface operations {
         };
       };
       /** @description DeepSeek validation unavailable */
-      502: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorResponse"];
-        };
-      };
-    };
-  };
-  connect_groq: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["ConnectGroqRequest"];
-      };
-    };
-    responses: {
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AgentConnection"];
-        };
-      };
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorResponse"];
-        };
-      };
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorResponse"];
-        };
-      };
       502: {
         headers: {
           [name: string]: unknown;

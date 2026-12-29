@@ -6,6 +6,7 @@ import type {
 } from "@/services/agent/agent-types";
 
 import {
+  AGENT_PROVIDERS,
   agentPoolPrimaryUsage,
   agentPoolRemaining,
   agentPoolTokenDetail,
@@ -17,6 +18,12 @@ function poolWithUsage(usage: AgentPoolUsageMetric[]) {
   const availability: AgentPoolAvailability = { status: "active" };
   return { agent: "ChatGPT" as const, usage, availability };
 }
+
+describe("agent providers", () => {
+  it("lists the supported providers, without the hidden Gemini", () => {
+    expect(AGENT_PROVIDERS).toEqual(["ChatGPT", "Claude", "Grok", "DeepSeek"]);
+  });
+});
 
 describe("agent pool usage summaries", () => {
   it.each(["Weekly limit", "Monthly limit", "Usage limit", "Sonnet weekly"])(

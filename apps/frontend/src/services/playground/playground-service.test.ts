@@ -56,10 +56,10 @@ describe("session-backed Playground requests", () => {
             capabilities: ["chat"],
             call: {
               id: "old",
-              provider: "groq",
+              provider: "deepseek",
               name: "Old pipeline",
               kind: "local_stt_llm_tts",
-              transport: "groq_sse",
+              transport: "old_sse",
               selector_model: "chat-model",
               availability: "all_dependencies",
               models: { chat: "chat-model", tts: "speech-model" },
@@ -69,7 +69,7 @@ describe("session-backed Playground requests", () => {
       ),
     );
     const models = await playgroundService.models(
-      "groq",
+      "deepseek",
       "selected-account",
       new AbortController().signal,
     );

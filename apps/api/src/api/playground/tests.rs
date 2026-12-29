@@ -52,34 +52,19 @@ fn native_bodies_preserve_text_and_roles() {
 }
 
 #[test]
-fn groq_chat_preserves_namespaced_model_ids_and_rejects_other_models() {
-    let mut input = request(AgentProvider::Groq);
-    for model in [
-        "qwen/qwen3.8-27b",
-        "openai/gpt-oss-20b",
-        "openai/gpt-oss-120b",
-        "example/new-chat-model",
-    ] {
-        input.model = model.into();
-        let body = request_body(&input).unwrap();
-        assert_eq!(body["model"], model);
-        assert_eq!(body["input"][2]["content"][0]["text"], "Continue");
-        assert_eq!(body["stream"], true);
-        assert!(body.get("store").is_none());
+fn rejects_model_ids_that_could_change_the_provider_url() {
+    for provider in [AgentProvider::Gemini, AgentProvider::Deepseek] {
+        let mut input = request(provider);
+        for model in [
+            "",
+            " ",
+            "models/example:generateContent",
+            "https://example.com/model",
+        ] {
+            input.model = model.into();
+            assert!(request_body(&input).is_err(), "accepted {model:?}");
+        }
     }
-    for model in [
-        "",
-        "qwen/qwen3.8-27b ",
-        "qwen/qwen3.6-27b",
-        "whisper-large-v3",
-        "https://example.com/model",
-    ] {
-        input.model = model.into();
-        assert!(request_body(&input).is_err(), "accepted {model}");
-    }
-    let mut gemini = request(AgentProvider::Gemini);
-    gemini.model = "models/example:generateContent".into();
-    assert!(request_body(&gemini).is_err());
 }
 
 #[test]

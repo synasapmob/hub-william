@@ -43,7 +43,7 @@ export interface TelegramProduct {
 
 /** The agents the shop sells accounts of, as the API names them. */
 export type AgentProvider =
-  "chatgpt" | "gemini" | "claude" | "deepseek" | "grok" | "groq";
+  "chatgpt" | "gemini" | "claude" | "deepseek" | "grok";
 
 export type OrderStatus = "awaiting_payment" | "paid" | "cancelled";
 

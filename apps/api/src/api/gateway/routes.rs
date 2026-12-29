@@ -18,7 +18,6 @@ use super::{
         deepseek::{deepseek_chat, deepseek_models, deepseek_responses},
         gemini::{gemini_models, gemini_request},
         grok::{grok_chat, grok_models, grok_responses},
-        groq::{groq_chat, groq_models, groq_responses},
         openai::{openai_models, openai_responses},
     },
     usage::report::gateway_usage,
@@ -65,9 +64,6 @@ fn provider_routes(state: &AppState) -> Router<AppState> {
         .route("/gateway/deepseek/chat/completions", post(deepseek_chat))
         .route("/gateway/deepseek/responses", post(deepseek_responses))
         .route("/gateway/deepseek/models", get(deepseek_models))
-        .route("/gateway/groq/v1/models", get(groq_models))
-        .route("/gateway/groq/v1/responses", post(groq_responses))
-        .route("/gateway/groq/v1/chat/completions", post(groq_chat))
         .layer(DefaultBodyLimit::disable())
         .layer(from_fn_with_state(GatewayLimit::new(state), limit_gateway))
 }

@@ -44,14 +44,14 @@ projects, and `pnpm-workspace.yaml` lists `apps/frontend` and `apps/dashboard`.
 
 ## Vocabulary
 
-| Term                | Meaning                                                                                                                       |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| Connection          | A provider account a user linked (ChatGPT, Claude, Gemini, Grok, DeepSeek or Groq). Credentials stay encrypted on the server. |
-| Pool                | A connected account that other users may ask to join. An accepted member can use it through their own Hub key.                |
-| Hub key             | A user-scoped gateway key (`hw_live_…`). It identifies the user, not one provider.                                            |
-| Scope               | Personal (accounts the user owns or joined) or one organization (accounts shared into it).                                    |
-| Organization agent  | A link to a member's connection shared into an organization. It is not a copy.                                                |
-| Call Live / Whisper | Playground call modes: a native provider call, or browser-local speech around the chat API.                                   |
+| Term                | Meaning                                                                                                                 |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Connection          | A provider account a user linked (ChatGPT, Claude, Gemini, Grok or DeepSeek). Credentials stay encrypted on the server. |
+| Pool                | A connected account that other users may ask to join. An accepted member can use it through their own Hub key.          |
+| Hub key             | A user-scoped gateway key (`hw_live_…`). It identifies the user, not one provider.                                      |
+| Scope               | Personal (accounts the user owns or joined) or one organization (accounts shared into it).                              |
+| Organization agent  | A link to a member's connection shared into an organization. It is not a copy.                                          |
+| Call Live / Whisper | Playground call modes: a native provider call, or browser-local speech around the chat API.                             |
 
 ## Documents
 

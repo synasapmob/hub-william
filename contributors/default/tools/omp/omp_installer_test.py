@@ -43,14 +43,13 @@ class OmpInstallerTest(unittest.TestCase):
                 "gemini": [{"id": "gemini-live", "name": "Gemini Live"}],
                 "grok": [{"id": "grok-live"}],
                 "deepseek": [{"id": "deepseek-live"}],
-                "groq": [{"id": "openai/gpt-oss-20b"}],
             },
         )
 
         self.assertIn(existing, document)
-        self.assertEqual(installed, list(omp.PROVIDER_IDS))
-        self.assertIn('baseUrl: "https://api.hub.example/gateway/groq/v1"', document)
-        self.assertIn('id: "openai/gpt-oss-20b"', document)
+        self.assertEqual(installed, [p["hub_id"] for p in omp.PROVIDER_CATALOGUE.values()])
+        self.assertIn('baseUrl: "https://api.hub.example/gateway/deepseek"', document)
+        self.assertIn('id: "deepseek-live"', document)
         self.assertIn('api: "openai-responses"', document)
         self.assertIn('api: "anthropic-messages"', document)
         self.assertIn('api: "google-generative-ai"', document)
@@ -179,8 +178,8 @@ class OmpInstallerTest(unittest.TestCase):
         path = os.path.join(self.home.name, ".omp", "agent", "models.yml")
         with open(path, encoding="utf-8") as handle:
             document = handle.read()
-        for provider_id in omp.PROVIDER_IDS:
-            self.assertIn("  %s:\n" % provider_id, document)
+        for provider in omp.PROVIDER_CATALOGUE.values():
+            self.assertIn("  %s:\n" % provider["hub_id"], document)
         self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
         self.assertIn("/model", terminal.getvalue())
         self.assertIn(
