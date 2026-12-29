@@ -31,11 +31,15 @@ export default function OrganizationInvitedRow({
 
   return (
     <li className="col-span-full grid min-h-12 grid-cols-subgrid items-center px-3 py-2.5 text-zinc-500 sm:px-4">
-      <p className="truncate pl-5" title={`@${member.username}`}>
-        @{member.username}
-      </p>
+      <div className="col-span-2 min-w-0 pl-5 lg:col-span-6">
+        <p className="truncate" title={`@${member.username}`}>
+          @{member.username}
+        </p>
 
-      <p>Invited</p>
+        <p className="mt-0.5 text-[11px] text-zinc-400">
+          Invited · waiting for them to accept
+        </p>
+      </div>
 
       {organization.role === "owner" ? (
         <Button

@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { Popover } from "@/components/ui/popover";
 import { organizationsService } from "@/services/organizations/organizations-service";
 import type { OrganizationInvitation } from "@/services/organizations/organizations-types";
 import createQueryClient from "@/utils/utils.query-client";
@@ -62,7 +63,9 @@ function renderNotifications({
         }}
       >
         <MemoryRouter initialEntries={[initialEntry]}>
-          <WorkspaceShellNotifications onNavigate={onNavigate} />
+          <Popover>
+            <WorkspaceShellNotifications onNavigate={onNavigate} />
+          </Popover>
           <Location />
         </MemoryRouter>
       </WorkspaceShellSessionContext.Provider>
@@ -99,7 +102,7 @@ describe("Invitation notifications", () => {
     ).toHaveTextContent("@someone invited you");
   });
 
-  it("opens My organizations from a notification and closes the popover", async () => {
+  it("opens the Invitations tab from a notification and closes the popover", async () => {
     vi.spyOn(organizationsService, "invitations").mockResolvedValue(
       invitations,
     );
@@ -111,16 +114,35 @@ describe("Invitation notifications", () => {
       await screen.findByRole("button", { name: /^Notifications, 2/ }),
     );
     const link = screen.getByRole("link", { name: /Invitation to Team Gió/ });
-    expect(link).toHaveAttribute("href", "/organization?tab=my-organization");
+    expect(link).toHaveAttribute("href", "/organization?tab=invitations");
     await user.click(link);
 
     expect(screen.getByText(/^Location:/)).toHaveTextContent(
-      "Location: /organization?tab=my-organization",
+      "Location: /organization?tab=invitations",
     );
     expect(onNavigate).toHaveBeenCalledTimes(1);
     expect(
       screen.queryByRole("link", { name: /Invitation to Team Gió/ }),
     ).not.toBeInTheDocument();
+  });
+
+  it("lists every one of a hundred invitations and counts them for screen readers", async () => {
+    vi.spyOn(organizationsService, "invitations").mockResolvedValue(
+      Array.from({ length: 100 }, (_, index) => ({
+        ...invitations[0],
+        id: `invitation-${index}`,
+        organizationName: `Team ${index + 1}`,
+      })),
+    );
+
+    renderNotifications();
+    const bell = await screen.findByRole("button", {
+      name: /Notifications, 100 pending invitations$/,
+    });
+    expect(bell).toHaveTextContent("99+");
+    await userEvent.setup().click(bell);
+
+    expect(screen.getAllByRole("listitem")).toHaveLength(100);
   });
 
   it("says the user is all caught up when nobody has invited them", async () => {

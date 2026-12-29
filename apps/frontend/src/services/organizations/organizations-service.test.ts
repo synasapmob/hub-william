@@ -118,16 +118,10 @@ describe("organizationsService.summaries", () => {
             description: "The platform team",
             id: organizationId,
             is_default: true,
-            known_cached_tokens: 5,
-            known_input_tokens: 1200,
-            known_output_tokens: 300,
             member_count: 4,
             name: "Team Mây",
             owner_username: "minh",
-            period_days: 30,
-            requests: 9,
             role: "owner",
-            token_known_requests: 8,
           },
         ]);
       }),
@@ -140,16 +134,10 @@ describe("organizationsService.summaries", () => {
         description: "The platform team",
         id: organizationId,
         isDefault: true,
-        knownCachedTokens: 5,
-        knownInputTokens: 1200,
-        knownOutputTokens: 300,
         memberCount: 4,
         name: "Team Mây",
         ownerUsername: "minh",
-        periodDays: 30,
-        requests: 9,
         role: "owner",
-        tokenKnownRequests: 8,
       },
     ]);
 
@@ -157,7 +145,6 @@ describe("organizationsService.summaries", () => {
     expect(requests[0].method).toBe("GET");
     const url = new URL(requests[0].url);
     expect(url.pathname).toBe("/organization-summaries");
-    expect(url.searchParams.get("days")).toBe("30");
   });
 
   it("does not read its arguments, so a query can run it as is", async () => {

@@ -21,6 +21,8 @@ import type {
 import {
   MY_ORGANIZATION_TAB,
   ORGANIZATION_TAB_PARAM,
+  organizationManageTab,
+  type OrganizationManageTab,
 } from "@/utils/utils.organization-tabs";
 
 import OrganizationCreateForm from "./components/organization-create-form";
@@ -54,9 +56,9 @@ export default function OrganizationRoute() {
     "summaries",
     userId ?? "guest",
   ];
-  const managing =
-    Boolean(session.user) &&
-    searchParams.get(ORGANIZATION_TAB_PARAM) === MY_ORGANIZATION_TAB;
+  const manageTab = session.user
+    ? organizationManageTab(searchParams.get(ORGANIZATION_TAB_PARAM))
+    : null;
   const organizationsQuery = useQuery({
     enabled: Boolean(userId),
     queryFn: () => organizationsService.list(),
@@ -65,7 +67,7 @@ export default function OrganizationRoute() {
   // The table's owner, counts and usage cost more to compute than the plain
   // list, so they are only fetched while the dialog shows them.
   const summariesQuery = useQuery({
-    enabled: managing && Boolean(userId),
+    enabled: manageTab !== null,
     queryFn: () => organizationsService.summaries(),
     queryKey: summariesKey,
   });
@@ -127,11 +129,12 @@ export default function OrganizationRoute() {
   }
 
   // The open member and the filters belonged to the organization on show, so
-  // they do not carry over.
-  function showChosenOrganization(closeManage = false) {
+  // they do not carry over. My organizations moves to the given tab, or closes.
+  function showChosenOrganization(tab: OrganizationManageTab | null = null) {
     updateSearchParams((params) => {
       for (const name of ["member", "agent", "model"]) params.delete(name);
-      if (closeManage) params.delete(ORGANIZATION_TAB_PARAM);
+      if (tab) params.set(ORGANIZATION_TAB_PARAM, tab);
+      else params.delete(ORGANIZATION_TAB_PARAM);
     });
   }
 
@@ -142,12 +145,12 @@ export default function OrganizationRoute() {
     queryClient.setQueryData<OrganizationSummary[]>(summariesKey, (current) =>
       withDefault(current, chosen.id),
     );
-    showChosenOrganization(true);
+    showChosenOrganization();
   }
 
-  function setManaging(open: boolean) {
+  function setManageTab(tab: OrganizationManageTab | null) {
     updateSearchParams((params) => {
-      if (open) params.set(ORGANIZATION_TAB_PARAM, MY_ORGANIZATION_TAB);
+      if (tab) params.set(ORGANIZATION_TAB_PARAM, tab);
       else params.delete(ORGANIZATION_TAB_PARAM);
     });
   }
@@ -173,7 +176,7 @@ export default function OrganizationRoute() {
         invitationCount={invitations.length}
         loading={loading}
         onCreate={() => setCreating(true)}
-        onManage={() => setManaging(true)}
+        onManage={() => setManageTab(MY_ORGANIZATION_TAB)}
         onSelect={(chosen) => chooseMutation.mutate(chosen)}
         organization={organization}
         organizations={organizations}
@@ -203,15 +206,16 @@ export default function OrganizationRoute() {
             invitationsError={invitationsQuery.error}
             invitationsLoading={invitationsQuery.isPending}
             onChosen={chooseOrganization}
-            onInvitationAccepted={() => showChosenOrganization()}
-            onOpenChange={setManaging}
+            onClose={() => setManageTab(null)}
+            onJoined={() => showChosenOrganization(MY_ORGANIZATION_TAB)}
             onRetryInvitations={() => void invitationsQuery.refetch()}
             onRetryOrganizations={() => void summariesQuery.refetch()}
-            open={managing}
+            onTabChange={setManageTab}
             organizations={summariesQuery.data ?? []}
             organizationsError={summariesQuery.error}
             organizationsLoading={summariesQuery.isPending}
             selectedId={organization?.id ?? null}
+            tab={manageTab}
           />
         </>
       ) : null}

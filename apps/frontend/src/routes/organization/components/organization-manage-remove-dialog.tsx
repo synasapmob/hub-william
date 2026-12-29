@@ -16,14 +16,12 @@ import type { Organization } from "@/services/organizations/organizations-types"
 // leaves it. The confirmation says which of the two is about to happen.
 const removeCopy = {
   member: {
-    action: "Leave organization",
     description:
       "Do you want to leave this organization? You won't be able to use anything related to it anymore, including its shared agents in Playground. Accounts you shared into it are unlinked but stay connected in your Workspace.",
     pending: "Leaving…",
     verb: "Leave",
   },
   owner: {
-    action: "Delete organization",
     description:
       "Are you sure you want to delete this organization? Everyone in it will leave, and its members, shared agents and usage history will be removed. Accounts shared into it stay connected in their owners' Workspace.",
     pending: "Deleting…",
@@ -78,6 +76,7 @@ function OrganizationManageRemovePanel({
 
       <DialogFooter>
         <Button
+          className="h-10 px-4"
           disabled={removeMutation.isPending}
           onClick={onClose}
           type="button"
@@ -87,12 +86,12 @@ function OrganizationManageRemovePanel({
         </Button>
 
         <Button
+          className="h-10 px-4"
           disabled={removeMutation.isPending}
           onClick={() => removeMutation.mutate()}
           type="button"
-          variant="destructive"
         >
-          {removeMutation.isPending ? copy.pending : copy.action}
+          {removeMutation.isPending ? copy.pending : "Confirm"}
         </Button>
       </DialogFooter>
     </FocusReturnDialogContent>

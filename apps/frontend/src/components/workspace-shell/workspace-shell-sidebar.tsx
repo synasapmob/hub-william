@@ -37,15 +37,10 @@ const navigationIconVariants = tv({
   },
 });
 
-interface WorkspaceBrandProps {
-  onNavigate?: () => void;
-}
-
-function WorkspaceBrand({ onNavigate }: WorkspaceBrandProps) {
+function WorkspaceBrand() {
   return (
     <Link
       to="/"
-      onClick={onNavigate}
       className="rounded-lg text-left font-semibold tracking-wider uppercase focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
     >
       <Center className="justify-between">
@@ -199,6 +194,7 @@ function OrganizationNavigation({ onNavigate }: OrganizationNavigationProps) {
 }
 
 interface WorkspaceShellSidebarProps {
+  // Given by the mobile drawer only, which closes on it.
   onNavigate?: () => void;
 }
 
@@ -216,9 +212,12 @@ export default function WorkspaceShellSidebar({
 }: WorkspaceShellSidebarProps) {
   return (
     <div className="flex h-full flex-col p-4">
-      <div className="mb-4 border-b border-zinc-100 pb-6">
-        <WorkspaceBrand onNavigate={onNavigate} />
-      </div>
+      {/* The drawer opens under the mobile header, which has the logo. */}
+      {onNavigate ? null : (
+        <div className="mb-4 border-b border-zinc-100 pb-6">
+          <WorkspaceBrand />
+        </div>
+      )}
 
       <div className="flex-1 space-y-7 overflow-y-auto">
         <NavigationSection

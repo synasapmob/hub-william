@@ -808,8 +808,8 @@ export interface paths {
     };
     /**
      * The My organizations table: every organization the viewer belongs to with its
-     *     owner, agent and member counts and its recorded usage. Aggregating the usage
-     *     costs more than the plain list, so only that table asks for it.
+     *     owner and its agent and member counts. Counting costs more than the plain
+     *     list, so only that table asks for it.
      */
     get: operations["list_organization_summaries"];
     put?: never;
@@ -2007,8 +2007,7 @@ export interface components {
     };
     /**
      * @description An organization the viewer belongs to, with what the My organizations table
-     *     shows: the owner, the agent and member counts, and recorded usage over the
-     *     last `period_days` UTC days (the same figures its Overview reports).
+     *     shows: the owner, and the agent and member counts its Overview reports.
      */
     OrganizationSummary: {
       /** Format: int64 */
@@ -2021,22 +2020,10 @@ export interface components {
       /** @description Whether this is the organization the viewer's Organization pages open with. */
       is_default: boolean;
       /** Format: int64 */
-      known_cached_tokens: number;
-      /** Format: int64 */
-      known_input_tokens: number;
-      /** Format: int64 */
-      known_output_tokens: number;
-      /** Format: int64 */
       member_count: number;
       name: string;
       owner_username: string;
-      /** Format: int64 */
-      period_days: number;
-      /** Format: int64 */
-      requests: number;
       role: string;
-      /** Format: int64 */
-      token_known_requests: number;
     };
     OrganizationUsage: {
       breakdown: components["schemas"]["OrganizationUsageBreakdown"][];
@@ -5269,17 +5256,14 @@ export interface operations {
   };
   list_organization_summaries: {
     parameters: {
-      query?: {
-        /** @description UTC calendar days of usage to summarize, 1 through 365; defaults to 30 */
-        days?: number;
-      };
+      query?: never;
       header?: never;
       path?: never;
       cookie?: never;
     };
     requestBody?: never;
     responses: {
-      /** @description Organizations where the viewer is an accepted member, with their owner, counts and recent usage */
+      /** @description Organizations where the viewer is an accepted member, with their owner and counts */
       200: {
         headers: {
           [name: string]: unknown;

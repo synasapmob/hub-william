@@ -1,9 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
-import { tv } from "tailwind-variants";
+import { Building2, Plus } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import Flex from "@/components/ui/flex";
-import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
   TableBody,
@@ -11,21 +9,13 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import {
-  ORGANIZATION_SUMMARY_DAYS,
-  organizationsService,
-} from "@/services/organizations/organizations-service";
+import { organizationsService } from "@/services/organizations/organizations-service";
 import type { OrganizationSummary } from "@/services/organizations/organizations-types";
 
+import { columnHead, stickyHead } from "./organization-manage-column-head";
+import OrganizationManageEmpty from "./organization-manage-empty";
 import OrganizationManageRow from "./organization-manage-row";
 import OrganizationManageRowSkeleton from "./organization-manage-row-skeleton";
-
-const columnHead = tv({
-  base: "h-9 text-[11px] font-medium tracking-wide text-zinc-500 uppercase",
-  variants: {
-    numeric: { true: "text-right" },
-  },
-});
 
 const skeletonRows = [0, 1];
 
@@ -34,6 +24,7 @@ interface OrganizationManageTableProps {
   loading: boolean;
   // The organization is now the default, or already was: the pages can show it.
   onChosen: (organization: OrganizationSummary) => void;
+  onCreate: () => void;
   onRemove: (organization: OrganizationSummary) => void;
   onRetry: () => void;
   organizations: OrganizationSummary[];
@@ -47,6 +38,7 @@ export default function OrganizationManageTable({
   error,
   loading,
   onChosen,
+  onCreate,
   onRemove,
   onRetry,
   organizations,
@@ -64,26 +56,12 @@ export default function OrganizationManageTable({
   }
 
   return (
-    <section className="min-w-0 space-y-2">
+    <section className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
       {loading ? (
         <p role="status" className="sr-only">
           Loading organizations
         </p>
       ) : null}
-
-      <Flex className="items-center justify-between gap-3">
-        <h3 className="font-heading text-sm font-semibold">
-          Joined organizations
-        </h3>
-
-        {loading ? (
-          <Skeleton className="size-4 bg-zinc-200" />
-        ) : error ? null : (
-          <p className="font-mono text-[11px] text-zinc-500">
-            {organizations.length}
-          </p>
-        )}
-      </Flex>
 
       {error ? (
         <div
@@ -102,10 +80,14 @@ export default function OrganizationManageTable({
             Retry organizations
           </Button>
         </div>
-      ) : loading || organizations.length > 0 ? (
-        <div className="min-w-0 rounded-xl border border-zinc-200">
-          <Table>
-            <TableHeader>
+      ) : (
+        <div className="@container flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-zinc-200">
+          <Table
+            containerProps={{
+              className: "min-h-0 overflow-auto overscroll-contain",
+            }}
+          >
+            <TableHeader className={stickyHead()}>
               <TableRow className="hover:bg-transparent">
                 <TableHead className={columnHead()}>Organization</TableHead>
 
@@ -119,13 +101,6 @@ export default function OrganizationManageTable({
                   Members
                 </TableHead>
 
-                <TableHead className={columnHead({ numeric: true })}>
-                  Tokens{" "}
-                  <span className="text-zinc-400">
-                    {ORGANIZATION_SUMMARY_DAYS}d
-                  </span>
-                </TableHead>
-
                 <TableHead className={columnHead()}>Created</TableHead>
 
                 <TableHead className="h-9">
@@ -135,28 +110,37 @@ export default function OrganizationManageTable({
             </TableHeader>
 
             <TableBody>
-              {loading
-                ? skeletonRows.map((key) => (
-                    <OrganizationManageRowSkeleton key={key} />
-                  ))
-                : organizations.map((organization) => (
-                    <OrganizationManageRow
-                      key={organization.id}
-                      choosing={chooseMutation.isPending}
-                      onRemove={onRemove}
-                      onSelect={select}
-                      organization={organization}
-                      selected={organization.id === selectedId}
-                    />
-                  ))}
+              {loading ? (
+                skeletonRows.map((key) => (
+                  <OrganizationManageRowSkeleton key={key} />
+                ))
+              ) : organizations.length > 0 ? (
+                organizations.map((organization) => (
+                  <OrganizationManageRow
+                    key={organization.id}
+                    choosing={chooseMutation.isPending}
+                    onRemove={onRemove}
+                    onSelect={select}
+                    organization={organization}
+                    selected={organization.id === selectedId}
+                  />
+                ))
+              ) : (
+                <OrganizationManageEmpty
+                  columns={6}
+                  description="Create one, or join one that invited you under Invitations."
+                  icon={Building2}
+                  title="No organizations yet"
+                >
+                  <Button onClick={onCreate} size="lg" type="button">
+                    <Plus aria-hidden="true" />
+                    New organization
+                  </Button>
+                </OrganizationManageEmpty>
+              )}
             </TableBody>
           </Table>
         </div>
-      ) : (
-        <p className="rounded-lg border border-dashed border-zinc-200 bg-zinc-50/50 p-4 text-xs text-zinc-500">
-          You have not joined an organization yet. Create one or accept an
-          invitation below.
-        </p>
       )}
 
       {chooseMutation.error ? (

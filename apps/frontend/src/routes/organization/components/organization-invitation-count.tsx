@@ -1,4 +1,5 @@
 import { Badge } from "@/components/ui/badge";
+import { badgeCount } from "@/utils/utils.badge-count";
 
 interface OrganizationInvitationCountProps {
   count: number;
@@ -12,7 +13,7 @@ export default function OrganizationInvitationCount({
 
   return (
     <Badge className="h-4 min-w-4 bg-indigo-600 px-1 text-[10px] text-white">
-      {count}
+      {badgeCount(count)}
       <span className="sr-only">
         {count === 1 ? " pending invitation" : " pending invitations"}
       </span>
