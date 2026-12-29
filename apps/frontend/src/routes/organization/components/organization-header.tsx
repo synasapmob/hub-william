@@ -1,11 +1,16 @@
-import { Building2, Plus } from "lucide-react";
+import { Building2 } from "lucide-react";
+import { tv } from "tailwind-variants";
 
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import Flex from "@/components/ui/flex";
-import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Organization } from "@/services/organizations/organizations-types";
+
+import OrganizationInvitationCount from "./organization-invitation-count";
+import OrganizationSwitcher from "./organization-switcher";
+
+const header = tv({
+  base: "flex min-h-13 flex-wrap items-center justify-between gap-3 border-b border-zinc-200/80 pb-4",
+});
 
 interface OrganizationHeaderProps {
   invitationCount: number;
@@ -13,7 +18,9 @@ interface OrganizationHeaderProps {
   loading: boolean;
   onCreate: () => void;
   onManage: () => void;
+  onSelect: (organization: Organization) => void;
   organization: Organization | null;
+  organizations: Organization[];
   signedIn: boolean;
 }
 
@@ -22,74 +29,46 @@ export default function OrganizationHeader({
   loading,
   onCreate,
   onManage,
+  onSelect,
   organization,
+  organizations,
   signedIn,
 }: OrganizationHeaderProps) {
+  if (loading) {
+    return (
+      <header className={header()}>
+        <Skeleton className="h-5 w-40 bg-zinc-200" />
+      </header>
+    );
+  }
+
+  if (organization) {
+    return (
+      <header className={header()}>
+        <OrganizationSwitcher
+          invitationCount={invitationCount}
+          onCreate={onCreate}
+          onManage={onManage}
+          onSelect={onSelect}
+          organization={organization}
+          organizations={organizations}
+        />
+      </header>
+    );
+  }
+
   return (
-    <header className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200/80 pb-4">
-      <Flex className="min-w-0 flex-wrap items-center gap-3">
-        <p className="font-mono text-xs tracking-widest text-zinc-400 uppercase">
-          Organization
-        </p>
+    <header className={header()}>
+      <p className="font-mono text-xs tracking-widest text-zinc-500 uppercase">
+        Organization
+      </p>
 
-        {loading || organization ? (
-          <Separator
-            className="h-4 data-vertical:self-center"
-            orientation="vertical"
-          />
-        ) : null}
-
-        {loading ? (
-          <Skeleton className="h-8 w-36 rounded-4xl bg-zinc-200" />
-        ) : organization ? (
-          <Badge className="h-8 max-w-full px-4 text-sm font-semibold">
-            <span className="truncate">{organization.name}</span>
-          </Badge>
-        ) : null}
-      </Flex>
-
-      {loading || signedIn ? (
-        <Flex className="flex-wrap items-center gap-2">
-          {loading ? (
-            <>
-              <Skeleton className="h-9 w-44 rounded-lg bg-zinc-200" />
-
-              <Skeleton className="h-9 w-44 rounded-lg bg-zinc-200" />
-            </>
-          ) : (
-            <>
-              <Button
-                className="px-4"
-                onClick={onManage}
-                size="lg"
-                type="button"
-                variant="outline"
-              >
-                <Building2 aria-hidden="true" />
-                My organizations
-                {invitationCount > 0 ? (
-                  <Badge className="h-4 min-w-4 bg-indigo-600 px-1 text-[10px] text-white">
-                    {invitationCount}
-                    <span className="sr-only"> pending invitations</span>
-                  </Badge>
-                ) : null}
-              </Button>
-
-              {organization ? (
-                <Button
-                  className="px-4"
-                  onClick={onCreate}
-                  size="lg"
-                  type="button"
-                  variant="outline"
-                >
-                  <Plus aria-hidden="true" />
-                  New organization
-                </Button>
-              ) : null}
-            </>
-          )}
-        </Flex>
+      {signedIn ? (
+        <Button className="px-4" onClick={onManage} size="lg" variant="outline">
+          <Building2 aria-hidden="true" />
+          My organizations
+          <OrganizationInvitationCount count={invitationCount} />
+        </Button>
       ) : null}
     </header>
   );

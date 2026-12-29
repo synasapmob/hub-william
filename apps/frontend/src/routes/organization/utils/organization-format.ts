@@ -1,3 +1,12 @@
+import {
+  AGENT_PROVIDERS,
+  agentAvailabilityStatusLabel,
+} from "@/utils/utils.agent-pools";
+import {
+  organizationTokensKnown,
+  type OrganizationUsageTotals,
+} from "@/utils/utils.organization-usage";
+
 export function formatCount(value: number) {
   return new Intl.NumberFormat("en-US").format(value);
 }
@@ -7,6 +16,19 @@ export function formatTokenCount(value: number) {
     maximumFractionDigits: 1,
     notation: "compact",
   }).format(value);
+}
+
+export function formatRequests(value: number) {
+  return `${formatCount(value)} ${value === 1 ? "request" : "requests"}`;
+}
+
+export function formatUsageTokens(usage: OrganizationUsageTotals) {
+  return organizationTokensKnown(usage) ? formatTokenCount(usage.tokens) : "—";
+}
+
+// A small share is not no share.
+export function formatShare(share: number) {
+  return share > 0 && share < 1 ? "<1%" : `${Math.round(share)}%`;
 }
 
 export function providerLabel(value: string) {
@@ -28,15 +50,21 @@ export function isListedProvider(value: string) {
 export function availabilityLabel(value: string) {
   return agentAvailabilityStatusLabel(value);
 }
-import {
-  AGENT_PROVIDERS,
-  agentAvailabilityStatusLabel,
-} from "@/utils/utils.agent-pools";
 
 export function formatDate(value: string) {
   return new Intl.DateTimeFormat("en-US", {
     day: "numeric",
     month: "short",
     year: "numeric",
+  }).format(new Date(value));
+}
+
+// Usage days are UTC calendar days, so they are read in UTC too: the viewer's
+// own time zone could name the day before.
+export function formatUsageDay(value: string) {
+  return new Intl.DateTimeFormat("en-US", {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
   }).format(new Date(value));
 }

@@ -63,7 +63,7 @@ export default function OrganizationManageDialog({
           <DialogTitle>My organizations</DialogTitle>
           <DialogDescription>
             Organizations you own or have joined. Select one to make it the
-            default for Overview, Agents, Members and Usage.
+            default for Overview, Agents and Members.
           </DialogDescription>
         </DialogHeader>
 

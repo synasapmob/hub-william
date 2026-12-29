@@ -1,7 +1,6 @@
 import type { ComponentType } from "react";
 import {
   Bot,
-  ChartNoAxesCombined,
   FlaskConical,
   House,
   LayoutDashboard,
@@ -67,5 +66,4 @@ export const organizationNavigationItems: NavigationItem[] = [
   { href: "/organization", icon: LayoutDashboard, label: "Overview" },
   { href: "/organization/agents", icon: Bot, label: "Agents" },
   { href: "/organization/members", icon: Users, label: "Members" },
-  { href: "/organization/usage", icon: ChartNoAxesCombined, label: "Usage" },
 ];

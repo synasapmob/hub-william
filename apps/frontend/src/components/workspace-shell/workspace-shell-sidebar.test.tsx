@@ -93,7 +93,7 @@ describe("Organization navigation", () => {
         ]),
       ).toEqual([]),
     );
-    for (const name of ["Agents", "Members", "Usage"]) {
+    for (const name of ["Agents", "Members"]) {
       expect(within(navigation).getByRole("button", { name })).toBeDisabled();
       expect(within(navigation).queryByRole("link", { name })).toBeNull();
     }
@@ -120,9 +120,6 @@ describe("Organization navigation", () => {
     );
     expect(
       within(navigation).getByRole("link", { name: "Members" }),
-    ).toBeVisible();
-    expect(
-      within(navigation).getByRole("link", { name: "Usage" }),
     ).toBeVisible();
   });
 });
