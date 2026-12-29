@@ -141,7 +141,9 @@ def validate(catalogue):
     providers = {p["id"]: p for p in catalogue["providers"]}
     fields(catalogue["surfaces"], ("agents", "connect", "playground", "installers"))
     for surface, order in catalogue["surfaces"].items():
-        require(isinstance(order, list) and set(order) == set(providers), "surface must list each provider: " + surface)
+        # A provider left off a web surface is hidden there; the installers serve every provider.
+        require(isinstance(order, list) and order and set(order) <= set(providers), "surface lists an unknown provider: " + surface)
+        require(surface != "installers" or set(order) == set(providers), "surface must list each provider: " + surface)
         unique(order, "surface provider")
     require(set(catalogue["opencode_default_providers"]) <= set(providers), "unknown default provider")
     for pid in catalogue["opencode_default_providers"]:

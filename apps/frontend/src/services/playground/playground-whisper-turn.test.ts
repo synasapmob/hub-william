@@ -29,7 +29,7 @@ function options(
 afterEach(() => vi.restoreAllMocks());
 
 describe("Call Whisper text and local speech transport", () => {
-  it.each(["chatgpt", "gemini", "claude", "deepseek", "grok", "groq"] as const)(
+  it.each(["chatgpt", "gemini", "claude", "deepseek", "grok"] as const)(
     "sends %s chat with the selected account and speaks it locally",
     async (provider) => {
       const input = options(provider);

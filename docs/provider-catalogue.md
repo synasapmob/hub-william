@@ -65,7 +65,10 @@ status is not `deprecated` and whose capabilities include `chat`
 coding-client lists.
 
 **`surfaces`** orders the providers on four surfaces: `agents`, `connect`,
-`playground` and `installers`. Each list must name every provider exactly once.
+`playground` and `installers`. `installers` must name every provider exactly once. A
+provider left off one of the other three is hidden from that part of the website and
+keeps working everywhere else. Gemini is hidden from all three for now; to show it
+again, add `gemini` back to them.
 
 **`opencode_default_providers`** (`chatgpt`, `claude`) is the order in which the
 OpenCode installer picks its default `model` when the user has none: the first
@@ -109,10 +112,10 @@ and `models` (its dependencies by role). There is one:
 account discovery always decides availability; the catalogue supplies names, effort
 metadata and the lineup, and never adds a model the account does not list.
 
-| Strategy        | Providers                    | Lineup source                                                                    |
-| --------------- | ---------------------------- | -------------------------------------------------------------------------------- |
-| `official_docs` | ChatGPT, Claude              | The provider's docs page is parsed at runtime and intersected with the live list |
-| `live_account`  | Gemini, Grok, DeepSeek, Groq | The live list, without the models that are not current chat models               |
+| Strategy        | Providers              | Lineup source                                                                    |
+| --------------- | ---------------------- | -------------------------------------------------------------------------------- |
+| `official_docs` | ChatGPT, Claude        | The provider's docs page is parsed at runtime and intersected with the live list |
+| `live_account`  | Gemini, Grok, DeepSeek | The live list, without the models that are not current chat models               |
 
 A new model is offered without a code change under both strategies. For
 `official_docs` it must appear in the docs and the live list; the catalogue snapshot

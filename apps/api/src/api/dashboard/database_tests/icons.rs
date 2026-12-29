@@ -166,7 +166,7 @@ async fn the_library_is_what_the_bucket_holds_under_icons(pool: PgPool) {
     let owner = account(&pool, Some(("owner", true))).await;
     let state = state_with_icons(pool, Some(storage));
     let (_, claude) = upload(&state, &owner.cookie, "Claude", PNG.to_vec()).await;
-    let (_, groq) = upload(&state, &owner.cookie, "Groq", [PNG, &[1]].concat()).await;
+    let (_, grok) = upload(&state, &owner.cookie, "Grok", [PNG, &[1]].concat()).await;
     // Something put in by hand that is not under `icons/`, and a name no icon has.
     crate::utils::object_storage::put_object(
         &reqwest::Client::new(),
@@ -200,7 +200,7 @@ async fn the_library_is_what_the_bucket_holds_under_icons(pool: PgPool) {
         keys,
         [
             claude["key"].as_str().unwrap(),
-            groq["key"].as_str().unwrap()
+            grok["key"].as_str().unwrap()
         ]
     );
     assert_eq!(body["icons"][0]["size"], PNG.len());
@@ -420,7 +420,7 @@ async fn the_library_says_which_providers_show_each_icon(pool: PgPool) {
         .unwrap();
     let state = state_with_icons(pool, Some(storage));
     let (_, shared) = upload(&state, &owner.cookie, "ChatGPT", PNG.to_vec()).await;
-    let (_, unused) = upload(&state, &owner.cookie, "Groq", [PNG, &[1]].concat()).await;
+    let (_, unused) = upload(&state, &owner.cookie, "Grok", [PNG, &[1]].concat()).await;
     for provider in ["chatgpt", "claude"] {
         call(
             &state,
@@ -463,8 +463,8 @@ async fn deleting_an_icon_takes_it_from_the_bucket_and_from_every_provider_that_
     let owner = account(&pool, Some(("stock-keeper", true))).await;
     let state = state_with_icons(pool, Some(storage));
     let (_, gone) = upload(&state, &owner.cookie, "ChatGPT", PNG.to_vec()).await;
-    let (_, kept) = upload(&state, &owner.cookie, "Groq", [PNG, &[1]].concat()).await;
-    for (provider, icon) in [("chatgpt", &gone), ("claude", &gone), ("groq", &kept)] {
+    let (_, kept) = upload(&state, &owner.cookie, "Grok", [PNG, &[1]].concat()).await;
+    for (provider, icon) in [("chatgpt", &gone), ("claude", &gone), ("grok", &kept)] {
         call(
             &state,
             "PUT",
@@ -490,7 +490,7 @@ async fn deleting_an_icon_takes_it_from_the_bucket_and_from_every_provider_that_
         .iter()
         .map(|assignment| assignment["provider"].as_str().unwrap())
         .collect();
-    assert_eq!(providers, ["groq"]);
+    assert_eq!(providers, ["grok"]);
 }
 
 #[sqlx::test]
@@ -582,7 +582,7 @@ async fn without_a_bucket_nothing_can_be_deleted(pool: PgPool) {
 }
 
 #[sqlx::test]
-async fn the_six_agents_start_with_the_icons_that_were_uploaded_for_them(pool: PgPool) {
+async fn the_agents_start_with_the_icons_that_were_uploaded_for_them(pool: PgPool) {
     let (_bucket, storage) = FakeBucket::start().await;
     let cashier = account(&pool, Some(("cashier", true))).await;
     let state = state_with_icons(pool, Some(storage));
@@ -616,7 +616,6 @@ async fn the_six_agents_start_with_the_icons_that_were_uploaded_for_them(pool: P
             ("deepseek", "icons/deepseek-f5e23767.png"),
             ("gemini", "icons/gemini-7a6ae22a.png"),
             ("grok", "icons/grok-6d2ebb55.png"),
-            ("groq", "icons/groq-5524bc44.png"),
         ]
     );
     // Addressed where the bucket is public, as any other icon is.

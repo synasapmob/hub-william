@@ -101,7 +101,6 @@ pub(super) async fn response_for_selection(
         ),
         AgentProvider::Grok => (GROK_RESPONSES_URL.to_owned(), body),
         AgentProvider::Deepseek => (format!("{}/responses", state.config.deepseek_api_url), body),
-        AgentProvider::Groq => (format!("{}/responses", state.config.groq_api_url), body),
         AgentProvider::Gemini => unreachable!("Gemini uses its native gateway path"),
     };
     let mut headers = HeaderMap::new();
@@ -324,8 +323,7 @@ pub(super) async fn proxy_request_for_user(
                         .header("x-app", "cli")
                         .header("anthropic-dangerous-direct-browser-access", "true")
                 }
-                AgentProvider::Gemini => request,
-                AgentProvider::Deepseek | AgentProvider::Groq => request,
+                AgentProvider::Gemini | AgentProvider::Deepseek => request,
                 AgentProvider::Grok => {
                     let grok_headers = grok_proxy_headers(
                         &state.config.grok_client_version,

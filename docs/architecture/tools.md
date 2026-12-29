@@ -108,7 +108,7 @@ Shared behaviour:
 | AGY         | `~/.gemini/antigravity-cli/settings.json` | `modelProvider = "gemini"`, plus a marked block in `~/.zshrc`, `~/.bashrc` or `~/.profile` (chosen from `$SHELL`) exporting `GOOGLE_GEMINI_BASE_URL` = `<url>/gateway/gemini` and `GEMINI_API_KEY`                                                                                                                                                    |
 | Grok        | `~/.grok/config.toml`                     | `[endpoints] models_base_url` and `cli_chat_proxy_base_url` = `<url>/gateway/grok/v1`, and `[auth]` with a command that prints the key. Grok then uses the key as its login and lists the Hub's models; the second URL keeps the key from reaching xAI. Removal runs `grok logout` first. The `[model.grok-build]` table of older installs is dropped |
 
-DeepSeek and Groq have no native CLI here; they are reachable through OpenCode and OMP.
+DeepSeek has no native CLI here; it is reachable through OpenCode and OMP.
 
 `opencode.py` and `omp.py` discover models before writing:
 
@@ -116,7 +116,7 @@ DeepSeek and Groq have no native CLI here; they are reachable through OpenCode a
 - A `401` with code `invalid_gateway_key` aborts with an invalid-or-revoked message. Any other failure counts as an empty list for that provider.
 - If every provider is empty the installer aborts with "no provider models could be discovered" and writes nothing.
 
-OpenCode specifics: the managed provider ids are `hub-codex`, `hub-claude`, `hub-gemini`, `hub-grok`, `hub-deepseek` and `hub-groq`. They are deleted and rebuilt on each run, and a provider with no models is left out. `opencode` is added to `disabled_providers`. `model`, `small_model` and per-agent models that point at a missing managed model are dropped. When no `model` is set, the first provider of `opencode_default_providers` (ChatGPT, then Claude) that was installed supplies one, preferring its `preferred_models`. Reasoning-effort metadata for ChatGPT models comes from the local `codex app-server` when `codex` is on `PATH`, with the catalogue as fallback. The `remember-model.mjs` plugin rewrites `opencode.json` when the user switches model.
+OpenCode specifics: the managed provider ids are `hub-codex`, `hub-claude`, `hub-gemini`, `hub-grok` and `hub-deepseek`. They are deleted and rebuilt on each run, the retired `hub-groq` is deleted, and a provider with no models is left out. `opencode` is added to `disabled_providers`. `model`, `small_model` and per-agent models that point at a missing managed model are dropped. When no `model` is set, the first provider of `opencode_default_providers` (ChatGPT, then Claude) that was installed supplies one, preferring its `preferred_models`. Reasoning-effort metadata for ChatGPT models comes from the local `codex app-server` when `codex` is on `PATH`, with the catalogue as fallback. The `remember-model.mjs` plugin rewrites `opencode.json` when the user switches model.
 
 OMP specifics: providers are rendered between the lines `  # hub-william: providers begin` and `  # hub-william: providers end` inside the root `providers:` mapping. The installer refuses a malformed or ambiguous marker pair, markers outside `providers:`, more than one root `providers:`, a same-name provider defined outside the markers, and a `models.json` that OMP has not migrated.
 

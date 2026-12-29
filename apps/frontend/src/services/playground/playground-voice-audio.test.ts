@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PlaygroundVoiceActivity } from "./playground-voice-audio";
 
-describe("Groq microphone turns", () => {
+describe("Call Whisper microphone turns", () => {
   it("does not send silence or isolated noise, retains speech onset and waits for a pause", () => {
     const activity = new PlaygroundVoiceActivity();
     const quiet = new Float32Array(1600);

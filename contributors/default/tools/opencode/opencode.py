@@ -195,19 +195,6 @@ PROVIDER_CATALOGUE = json.loads(r'''
     "effort_option": null,
     "metadata_adapter": null,
     "preferred_models": []
-  },
-  "groq": {
-    "id": "groq",
-    "hub_id": "hub-groq",
-    "name": "Hub William · Groq",
-    "base_path": "/gateway/groq/v1",
-    "models_path": "/gateway/groq/v1/models",
-    "owned_by": "groq",
-    "npm": "@ai-sdk/openai",
-    "auth": "api_key",
-    "effort_option": null,
-    "metadata_adapter": null,
-    "preferred_models": []
   }
 }
 ''')

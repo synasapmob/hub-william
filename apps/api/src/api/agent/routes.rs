@@ -12,7 +12,7 @@ use crate::{
 
 use super::{
     connections::{
-        authorize::{complete_authorization, connect_deepseek, connect_groq, start},
+        authorize::{complete_authorization, connect_deepseek, start},
         manage::{
             disconnect, get_connection, list_connections, refresh_connection,
             reset_connection_credits,
@@ -58,11 +58,7 @@ pub(crate) fn routes(state: &AppState) -> Router<AppState> {
         .route("/agent-connections", get(list_connections))
         .route(
             "/agent-connections/deepseek",
-            post(connect_deepseek).layer(from_fn_with_state(key_connect.clone(), limit_by_user)),
-        )
-        .route(
-            "/agent-connections/groq",
-            post(connect_groq).layer(from_fn_with_state(key_connect, limit_by_user)),
+            post(connect_deepseek).layer(from_fn_with_state(key_connect, limit_by_user)),
         )
         .route(
             "/agent-connections/start",
@@ -97,7 +93,6 @@ pub(crate) fn routes(state: &AppState) -> Router<AppState> {
         super::connections::manage::list_connections,
         super::connections::authorize::start,
         super::connections::authorize::connect_deepseek,
-        super::connections::authorize::connect_groq,
         super::connections::manage::get_connection,
         super::connections::manage::refresh_connection,
         super::connections::manage::reset_connection_credits,
@@ -110,7 +105,6 @@ pub(crate) fn routes(state: &AppState) -> Router<AppState> {
         super::connections::AgentConnectionStatus,
         super::connections::CompleteAuthorizationRequest,
         super::connections::ConnectDeepseekRequest,
-        super::connections::ConnectGroqRequest,
         super::connections::StartAgentConnectionRequest,
         super::pools::AgentPool,
         super::pools::AgentPoolAvailability,

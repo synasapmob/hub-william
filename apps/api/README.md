@@ -235,7 +235,7 @@ gateway marked for reconnect, and accounts whose old reconnect prompt expired,
 restoring them when a refresh succeeds. Per-account failures are isolated so one
 stale pool cannot stop the remaining sweep. Around 00:00 Vietnam time, it checks
 every connected credential not already checked that local day: OAuth credentials
-are rotated, while static DeepSeek and Groq keys are validated. A restart catches
+are rotated, while static DeepSeek keys are validated. A restart catches
 up missed nightly checks. Request traffic reads credentials without a row lock
 unless they are about to expire, every refresh runs in its own task so a dropped
 request cannot lose a rotated token, and SIGTERM stops the sweep from starting
@@ -278,15 +278,3 @@ email when a subject is absent), never by the shared ChatGPT workspace ID alone.
 Legacy cached workspace identities are recomputed when matching connections.
 Distinct logins in the same workspace keep separate pools; reconnecting the same
 login refreshes its existing pool and transfers ownership to the connecting user.
-
-### Groq Chat
-
-Connect with `POST /agent-connections/groq` and a user-supplied `api_key`.
-`GROQ_API_URL` defaults to `https://api.groq.com/openai/v1`. Credentials follow
-DeepSeek's encryption, sharing and static-key refresh rules. Groq is separate
-from Grok. Gateway Chat endpoints are `/gateway/groq/v1/models`,
-`/gateway/groq/v1/responses`, and `/gateway/groq/v1/chat/completions`.
-
-Groq is a chat provider in the Playground like the others. Call Whisper sends its
-turns through `POST /playground/chat` and speaks them with browser-local Piper
-(see [Playground](../../docs/architecture/playground.md)).

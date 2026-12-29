@@ -23,7 +23,7 @@ or invalid Hub key stops the installer without changing your config.
 ## Models
 
 Run `omp` and use `/model` to switch provider or model. Re-run the install
-command whenever a connected pool's catalogue changes. Claude, Grok, DeepSeek, and Groq model IDs come from their authenticated live Hub catalogues. Codex IDs
+command whenever a connected pool's catalogue changes. Claude, Grok, and DeepSeek model IDs come from their authenticated live Hub catalogues. Codex IDs
 come from the Hub Codex catalogue. Gemini/AGY IDs come from the authenticated
 Hub catalogue, restricted to the connected pool's live intersection with the
 current [Antigravity model set](https://antigravity.google/docs/models/#models)
@@ -32,7 +32,7 @@ Installing OMP does not require a local `agy` executable.
 
 The provider mappings use OMP's native custom-provider APIs:
 
-- Codex, Grok, DeepSeek, and Groq use `openai-responses`.
+- Codex, Grok, and DeepSeek use `openai-responses`.
 - Claude uses `anthropic-messages`.
 - Gemini/AGY uses `google-generative-ai`.
 
@@ -68,7 +68,6 @@ if the machine is lost or compromised.
 | Gemini   | `gemini-4-argon-high`, `gemini-4-argon-medium`, `gemini-4-argon-low`, `gemini-3.8-flash-high`, `gemini-3.8-flash-medium`, `gemini-3.8-flash-low`, `gemini-3.7-flash-high`, `gemini-3.7-flash-medium`, `gemini-3.7-flash-low`, `gemini-3.6-flash-high`, `gemini-3.6-flash-medium`, `gemini-3.6-flash-low`, `gemini-3.1-pro-high`, `gemini-3.1-pro-low`, `claude-sonnet-4-6`, `claude-opus-4-6-thinking`, `gpt-oss-120b-medium` | —                           | `google-generative-ai` |
 | Grok     | `grok-4.7`                                                                                                                                                                                                                                                                                                                                                                                                                    | —                           | `openai-responses`     |
 | DeepSeek | `deepseek-flash`, `deepseek-v4-pro`                                                                                                                                                                                                                                                                                                                                                                                           | —                           | `openai-responses`     |
-| Groq     | `qwen/qwen3.8-27b` (preview), `openai/gpt-oss-20b`, `openai/gpt-oss-120b`                                                                                                                                                                                                                                                                                                                                                     | —                           | `openai-responses`     |
 
 Generated from `apps/api/src/utils/provider_catalogue/catalogue.json`. Model availability is checked live through Hub; this reviewed snapshot is not proof of account access. Call profiles are Playground-only; coding-client lists contain only chat-capable model IDs.
 <!-- provider-catalogue: end -->

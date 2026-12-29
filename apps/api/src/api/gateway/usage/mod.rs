@@ -238,10 +238,7 @@ impl UsageObserver {
                     }
                 }
             }
-            AgentProvider::Chatgpt
-            | AgentProvider::Grok
-            | AgentProvider::Deepseek
-            | AgentProvider::Groq => {
+            AgentProvider::Chatgpt | AgentProvider::Grok | AgentProvider::Deepseek => {
                 if matches!(
                     value.get("status").and_then(Value::as_str),
                     Some("failed" | "incomplete")

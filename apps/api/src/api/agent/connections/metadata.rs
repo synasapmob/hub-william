@@ -82,7 +82,7 @@ pub(super) fn provider_account_identity(
         return Some(format!("id:{provider_id}"));
     }
 
-    if matches!(provider, AgentProvider::Deepseek | AgentProvider::Groq) {
+    if provider == AgentProvider::Deepseek {
         let access_token = token.get("access_token").and_then(Value::as_str)?;
         let digest = Sha256::digest(access_token.as_bytes());
         return Some(format!("key:{digest:x}"));
@@ -164,9 +164,7 @@ pub(super) fn connection_metadata(
         AgentProvider::Claude => provider_profile
             .and_then(claude_plan_from_profile)
             .or_else(|| token_plan().map(normalize_plan_label)),
-        AgentProvider::Gemini | AgentProvider::Deepseek | AgentProvider::Groq => {
-            token_plan().map(normalize_plan_label)
-        }
+        AgentProvider::Gemini | AgentProvider::Deepseek => token_plan().map(normalize_plan_label),
         AgentProvider::Grok => token_plan().and_then(grok_plan_label).or_else(|| {
             token_claim(token, "tier")
                 .as_ref()

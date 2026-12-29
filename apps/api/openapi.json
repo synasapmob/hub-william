@@ -98,64 +98,6 @@
         }
       }
     },
-    "/agent-connections/groq": {
-      "post": {
-        "tags": ["agent connections"],
-        "operationId": "connect_groq",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ConnectGroqRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AgentConnection"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "502": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/agent-connections/start": {
       "post": {
         "tags": ["agent connections"],
@@ -5169,7 +5111,7 @@
       },
       "AgentProvider": {
         "type": "string",
-        "enum": ["chatgpt", "claude", "gemini", "grok", "deepseek", "groq"]
+        "enum": ["chatgpt", "claude", "gemini", "grok", "deepseek"]
       },
       "Announced": {
         "type": "object",
@@ -5298,15 +5240,6 @@
         }
       },
       "ConnectDeepseekRequest": {
-        "type": "object",
-        "required": ["api_key"],
-        "properties": {
-          "api_key": {
-            "type": "string"
-          }
-        }
-      },
-      "ConnectGroqRequest": {
         "type": "object",
         "required": ["api_key"],
         "properties": {

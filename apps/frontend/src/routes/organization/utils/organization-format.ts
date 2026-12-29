@@ -16,15 +16,22 @@ export function providerLabel(value: string) {
     deepseek: "DeepSeek",
     gemini: "Gemini",
     grok: "Grok",
-    groq: "Groq",
   };
   return labels[value.toLowerCase()] ?? value;
+}
+
+/** Whether the website lists the accounts of a provider, named as the API names it. */
+export function isListedProvider(value: string) {
+  return AGENT_PROVIDERS.some((label) => label === providerLabel(value));
 }
 
 export function availabilityLabel(value: string) {
   return agentAvailabilityStatusLabel(value);
 }
-import { agentAvailabilityStatusLabel } from "@/utils/utils.agent-pools";
+import {
+  AGENT_PROVIDERS,
+  agentAvailabilityStatusLabel,
+} from "@/utils/utils.agent-pools";
 
 export function formatDate(value: string) {
   return new Intl.DateTimeFormat("en-US", {

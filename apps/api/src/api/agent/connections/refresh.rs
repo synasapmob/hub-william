@@ -373,7 +373,7 @@ pub(super) async fn refresh_connected_connection(
         }
     };
     let provider = AgentProvider::from_str(&row.provider)?;
-    if matches!(provider, AgentProvider::Deepseek | AgentProvider::Groq) {
+    if provider == AgentProvider::Deepseek {
         let Some(api_key) = stored_token.get("access_token").and_then(Value::as_str) else {
             return finish_refresh_reauthorization(transaction, row, mode).await;
         };
@@ -696,7 +696,7 @@ pub(super) async fn refresh_provider_token(
                 .send()
                 .await
         }
-        AgentProvider::Deepseek | AgentProvider::Groq => {
+        AgentProvider::Deepseek => {
             return Err(ProviderRefreshError::ReauthorizationRequired);
         }
         AgentProvider::Grok => {

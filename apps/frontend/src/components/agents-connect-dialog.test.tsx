@@ -113,14 +113,9 @@ describe("AgentsConnectDialog", () => {
       ).toBeEnabled(),
     );
     await user.click(screen.getByRole("button", { name: "Connect Agent" }));
-    const gemini = screen.getByRole("button", { name: /gemini/i });
-    expect(gemini).toBeDisabled();
-    await user.hover(gemini.parentElement!);
     expect(
-      await screen.findByRole("tooltip", {
-        name: /don't support connecting gemini/i,
-      }),
-    ).toBeInTheDocument();
+      screen.queryByRole("button", { name: /gemini/i }),
+    ).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /claude/i }));
 
     expect(window.open).toHaveBeenCalledWith(
@@ -138,10 +133,7 @@ describe("AgentsConnectDialog", () => {
     expect(screen.getByLabelText("Callback URL or code")).toBeVisible();
   });
 
-  it.each([
-    ["deepseek", "DeepSeek", "sk-deepseek-secret-1234"],
-    ["groq", "Groq", "gsk_groq_test_secret_1234"],
-  ])(
+  it.each([["deepseek", "DeepSeek", "sk-deepseek-secret-1234"]])(
     "connects a %s key without opening an OAuth popup",
     async (provider, label, key) => {
       const open = vi.spyOn(window, "open");

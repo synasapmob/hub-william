@@ -31,7 +31,7 @@ class OpenCodeInstallerTest(unittest.TestCase):
             "agent": {"worker": {"model": "hub-retired/old-model", "variant": "high", "prompt": "keep me"}},
         }
         with mock.patch.object(opencode, "MANAGED_PROVIDER_IDS", (*opencode.MANAGED_PROVIDER_IDS, "hub-retired")):
-            result = opencode.build_config(existing, "https://api.hub.example", "fixture", {"groq": [{"id": "openai/gpt-oss-20b"}]})
+            result = opencode.build_config(existing, "https://api.hub.example", "fixture", {"deepseek": [{"id": "deepseek-flash"}]})
         self.assertNotIn("hub-retired", result["provider"])
         self.assertNotIn("model", result)
         self.assertEqual(result["provider"]["personal"], existing["provider"]["personal"])
@@ -79,7 +79,6 @@ class OpenCodeInstallerTest(unittest.TestCase):
                     }
                 ],
                 "deepseek": [{"id": "deepseek-v4-pro"}],
-                "groq": [{"id": "openai/gpt-oss-20b"}],
                 "gemini": [
                     {
                         "id": "gemini-3.8-flash-medium",
@@ -90,8 +89,8 @@ class OpenCodeInstallerTest(unittest.TestCase):
             },
         )
 
-        self.assertEqual(document["provider"]["hub-groq"]["options"], {"apiKey": "hw_gateway_secret", "baseURL": "https://api.hub.example/gateway/groq/v1"})
-        self.assertIn("openai/gpt-oss-20b", document["provider"]["hub-groq"]["models"])
+        self.assertEqual(document["provider"]["hub-deepseek"]["options"], {"apiKey": "hw_gateway_secret", "baseURL": "https://api.hub.example/gateway/deepseek"})
+        self.assertIn("deepseek-v4-pro", document["provider"]["hub-deepseek"]["models"])
         self.assertEqual(document["theme"], "system")
         self.assertEqual(document["provider"]["personal"], {"npm": "custom"})
         self.assertEqual(document["model"], "hub-codex/gpt-live")

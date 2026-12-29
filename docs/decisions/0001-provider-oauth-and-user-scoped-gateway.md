@@ -5,8 +5,8 @@
 
 ## Context
 
-A signed-in user connects their own ChatGPT, Claude, Gemini, Grok, DeepSeek or
-Groq account from the web and points local agents at one gateway. The provider
+A signed-in user connects their own ChatGPT, Claude, Gemini, Grok or
+DeepSeek account from the web and points local agents at one gateway. The provider
 password stays on the provider's page, and the bearer credentials that come
 back from an authorization-code or device grant must not reach the browser after
 the exchange.
