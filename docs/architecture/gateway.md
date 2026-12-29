@@ -270,7 +270,8 @@ ChatGPT discovery URLs and the Codex, Claude and Grok client versions come from
 `max_output_tokens`, which the subscription endpoint rejects. Headers:
 `originator: codex_cli_rs`, `user-agent: codex_cli_rs/<version>` and
 `chatgpt-account-id`, taken from the stored token's `account_id` or the ID-token
-claim.
+claim. A Codex client (`is_codex_client`) already sends the first two with its own
+version, so they are forwarded as they are and nothing is added.
 
 **Claude.** `ensure_claude_billing_header` adds the line
 `x-anthropic-billing-header: cc_version=<version>.bd6; cc_entrypoint=sdk-cli;` to
@@ -346,6 +347,16 @@ metadata and the current lineup. Key clients and the Playground share
 | DeepSeek | `<DEEPSEEK_API_URL>/models`                                            | Live list filtered to reviewed, non-deprecated chat models                       |
 | Groq     | `<GROQ_API_URL>/models`                                                | Key route: filtered like DeepSeek. Playground path: unfiltered here (see below)  |
 
+- The Codex CLI fills its `/model` picker from `GET /gateway/openai/v1/models`. It
+  adds `?client_version=<its version>` and reads only its own format,
+  `{"models": [{slug, supported_reasoning_levels, …}]}`; for any other body it shows
+  the list built into its binary and reports nothing. A request with
+  `client_version` therefore gets the answer of `CHATGPT_CODEX_MODELS_URL` as it came,
+  `ETag` and hidden models included (`codex_models`), asked as that version. Every
+  other client gets OpenAI's public format, `{"object": "list", "data": [{id, name}]}`.
+- `client_version` matters because each Codex model has a `minimal_client_version`.
+  Requests with no Codex behind them (the Playground, OpenCode, OMP) use
+  `CODEX_CLIENT_VERSION`; raise it when a new model needs a newer Codex.
 - ChatGPT tries the first URL and then the second, with `client_version`,
   `openai-beta: responses=experimental` and `version`. It returns the first answer
   that succeeds or is `401`/`403`; otherwise `provider_unavailable`.

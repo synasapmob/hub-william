@@ -398,7 +398,7 @@ impl AppConfig {
                 .transpose()?,
             trust_proxy_headers,
             codex_client_version: env::var("CODEX_CLIENT_VERSION")
-                .unwrap_or_else(|_| "0.156.0".to_owned()),
+                .unwrap_or_else(|_| "0.180.0".to_owned()),
             codex_issuer: env::var("CODEX_AUTH_ISSUER")
                 .unwrap_or_else(|_| "https://auth.openai.com".to_owned()),
             claude_authorize_url: env::var("CLAUDE_AUTHORIZE_URL")
@@ -468,7 +468,7 @@ impl Default for AppConfig {
             icon_storage: None,
             telegram_adapter_url: None,
             trust_proxy_headers: false,
-            codex_client_version: "0.156.0".to_owned(),
+            codex_client_version: "0.180.0".to_owned(),
             codex_issuer: "https://auth.openai.com".to_owned(),
             claude_authorize_url: "https://claude.com/cai/oauth/authorize".to_owned(),
             claude_client_version: "2.1.223".to_owned(),

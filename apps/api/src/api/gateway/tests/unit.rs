@@ -105,6 +105,7 @@ use crate::api::gateway::catalogue::{
     intersect_live_catalogue, parse_claude_models_markdown, parse_openai_models_markdown,
 };
 use crate::api::gateway::keys::hash_gateway_key;
+use crate::api::gateway::models::is_release_version;
 use crate::api::gateway::providers::gemini::{
     GeminiOperation, GeminiSseTransformer, antigravity_model_id, gemini_code_assist_request,
     gemini_model_catalogue, gemini_upstream_disposition, parse_gemini_operation,
@@ -112,9 +113,9 @@ use crate::api::gateway::providers::gemini::{
 };
 use crate::api::gateway::proxy::may_send_again;
 use crate::api::gateway::proxy::{
-    UpstreamDisposition, chatgpt_account_id, ensure_claude_billing_header, grok_proxy_headers,
-    merged_anthropic_beta, retry_delay, should_retry_same_candidate,
-    strip_unsupported_codex_fields, upstream_disposition,
+    UpstreamDisposition, chatgpt_account_id, codex_client_headers, ensure_claude_billing_header,
+    grok_proxy_headers, is_codex_client, merged_anthropic_beta, retry_delay,
+    should_retry_same_candidate, strip_unsupported_codex_fields, upstream_disposition,
 };
 use crate::api::gateway::rate_limit::{
     body_preview, cooldown_for, rate_limit_retry, requested_delay,
@@ -122,6 +123,63 @@ use crate::api::gateway::rate_limit::{
 use crate::api::gateway::usage::{
     MAX_USAGE_PAYLOAD_BYTES, TokenUsage, UsageObserver, quota_snapshot,
 };
+
+#[test]
+fn codex_clients_are_told_apart_by_name_and_version() {
+    let headers = |originator: Option<&str>, user_agent: &str| {
+        let mut headers = HeaderMap::new();
+        if let Some(originator) = originator {
+            headers.insert("originator", HeaderValue::from_str(originator).unwrap());
+        }
+        headers.insert("user-agent", HeaderValue::from_str(user_agent).unwrap());
+        headers
+    };
+    for (originator, user_agent) in [
+        (
+            "codex_cli_rs",
+            "codex_cli_rs/0.180.0 (Mac OS 26.4.0; arm64)",
+        ),
+        ("codex-tui", "codex-tui/0.180.0 (Mac OS 26.4.0; arm64)"),
+        ("codex_exec", "codex_exec/0.181.0 (Linux; x86_64)"),
+        (
+            "Codex Desktop",
+            "Codex Desktop/0.180.0 (Mac OS 26.4.0; arm64)",
+        ),
+    ] {
+        assert!(
+            is_codex_client(&headers(Some(originator), user_agent)),
+            "{user_agent}"
+        );
+    }
+    assert!(is_codex_client(&codex_client_headers("0.180.0").unwrap()));
+
+    assert!(!is_codex_client(&HeaderMap::new()));
+    assert!(!is_codex_client(&headers(None, "codex-tui/0.180.0")));
+    assert!(!is_codex_client(&headers(Some("codex-tui"), "curl/8.7.1")));
+    assert!(!is_codex_client(&headers(
+        Some("opencode"),
+        "opencode/1.19.0"
+    )));
+}
+
+#[test]
+fn only_plain_release_versions_are_passed_upstream() {
+    for version in ["0.180.0", "1.0.0", "0.0.0"] {
+        assert!(is_release_version(version), "{version}");
+    }
+    for version in [
+        "",
+        "0.180",
+        "0.180.0-alpha.1",
+        "0.180.0.1",
+        "a.b.c",
+        "+1.2.3",
+        "1..3",
+    ] {
+        assert!(!is_release_version(version), "{version}");
+    }
+    assert!(!is_release_version(&format!("1.2.{}", "3".repeat(40))));
+}
 
 #[test]
 fn usage_observer_reads_split_responses_event_without_counting_partial_streams() {

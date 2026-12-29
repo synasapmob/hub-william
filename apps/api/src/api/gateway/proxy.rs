@@ -291,10 +291,16 @@ pub(super) async fn proxy_request_for_user(
             }
             request = match expected_provider {
                 AgentProvider::Chatgpt => {
-                    let mut request = request.header("originator", "codex_cli_rs").header(
-                        "user-agent",
-                        format!("codex_cli_rs/{}", state.config.codex_client_version),
-                    );
+                    // `header` adds to what was forwarded above, so a Codex client
+                    // would otherwise reach ChatGPT with two versions.
+                    let mut request = if is_codex_client(request_headers) {
+                        request
+                    } else {
+                        request.header("originator", CODEX_ORIGINATOR).header(
+                            "user-agent",
+                            codex_user_agent(&state.config.codex_client_version),
+                        )
+                    };
                     if let Some(account_id) = chatgpt_account_id(&token) {
                         request = request.header("chatgpt-account-id", account_id);
                     }
@@ -734,6 +740,37 @@ pub(super) fn strip_unsupported_codex_fields(body: Bytes) -> Bytes {
         return body;
     }
     Bytes::from(serde_json::to_vec(&payload).unwrap_or_else(|_| body.to_vec()))
+}
+
+const CODEX_ORIGINATOR: &str = "codex_cli_rs";
+
+fn codex_user_agent(version: &str) -> String {
+    format!("{CODEX_ORIGINATOR}/{version}")
+}
+
+/// The headers that introduce a request as the given Codex release.
+pub(super) fn codex_client_headers(version: &str) -> Result<HeaderMap, ApiError> {
+    let mut headers = HeaderMap::new();
+    headers.insert("originator", HeaderValue::from_static(CODEX_ORIGINATOR));
+    headers.insert(
+        header::USER_AGENT,
+        HeaderValue::from_str(&codex_user_agent(version)).map_err(|_| ApiError::Internal)?,
+    );
+    Ok(headers)
+}
+
+/// Whether the caller already says which Codex it is. Every Codex client (the
+/// CLI, `codex exec`, the editor extension, the desktop app) names itself in
+/// `originator` and starts its `user-agent` with that name and its version.
+pub(super) fn is_codex_client(headers: &HeaderMap) -> bool {
+    let text = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
+    let (Some(originator), Some(user_agent)) = (text("originator"), text("user-agent")) else {
+        return false;
+    };
+    originator.to_ascii_lowercase().starts_with("codex")
+        && user_agent
+            .strip_prefix(originator)
+            .is_some_and(|rest| rest.starts_with('/'))
 }
 
 pub(super) fn grok_proxy_headers(

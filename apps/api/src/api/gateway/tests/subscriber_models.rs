@@ -1,7 +1,8 @@
 //! The key-authenticated ChatGPT and Claude model lists against a real
 //! database. The upstream is a local fake that answers only for the connected
 //! account's own token and lists fewer models than the current catalogue, so a
-//! model the subscription lacks must not reach key clients.
+//! model the subscription lacks must not reach key clients. The Codex CLI is the
+//! exception to the format: it gets ChatGPT's own answer, asked as its version.
 
 use std::{
     sync::{Arc, Mutex},
@@ -14,11 +15,11 @@ use aes_gcm::{
 };
 use axum::{
     Json, Router,
-    body::to_bytes,
-    extract::State,
-    http::{HeaderMap, HeaderValue, StatusCode, header},
+    body::{Bytes, to_bytes},
+    extract::{Query, State},
+    http::{HeaderMap, HeaderValue, Method, StatusCode, header},
     response::Response,
-    routing::get,
+    routing::{get, post},
 };
 use rand::RngCore;
 use serde_json::{Value, json};
@@ -30,9 +31,15 @@ use crate::{
     api::gateway::{
         catalogue::{CLAUDE_DOCS_CACHE, default_claude_model_catalogue},
         keys::hash_gateway_key,
-        providers::{claude::claude_models, openai::openai_models},
+        providers::{
+            claude::claude_models,
+            openai::{ModelsQuery, openai_models},
+        },
+        proxy::{GatewayUpstream, proxy_request_for_user},
+        selection::GatewaySelection,
     },
     core::{AppConfig, AppState},
+    utils::provider_catalogue::AgentProvider,
 };
 
 const GATEWAY_KEY: &str = "hw_live_subscriber_models_test_key_0123456789";
@@ -42,6 +49,21 @@ struct FakeUpstream {
     /// Bearer tokens that reached a model list, in arrival order.
     tokens: Arc<Mutex<Vec<String>>>,
     claude_status: Arc<Mutex<StatusCode>>,
+    /// The `client_version` of each ChatGPT model list.
+    codex_versions: Arc<Mutex<Vec<String>>>,
+    /// Every `originator` and `user-agent` value ChatGPT was sent, per request.
+    introductions: Arc<Mutex<Vec<Vec<String>>>>,
+}
+
+impl FakeUpstream {
+    fn record_introduction(&self, headers: &HeaderMap) {
+        let values = ["originator", "user-agent"]
+            .iter()
+            .flat_map(|name| headers.get_all(*name))
+            .map(|value| value.to_str().unwrap().to_owned())
+            .collect();
+        self.introductions.lock().unwrap().push(values);
+    }
 }
 
 fn bearer(headers: &HeaderMap) -> String {
@@ -54,15 +76,23 @@ fn bearer(headers: &HeaderMap) -> String {
 
 async fn chatgpt_models(
     State(fake): State<FakeUpstream>,
+    Query(query): Query<ModelsQuery>,
     headers: HeaderMap,
-) -> (StatusCode, Json<Value>) {
+) -> (StatusCode, [(&'static str, &'static str); 1], Json<Value>) {
+    let etag = [("etag", "W/\"catalogue-1\"")];
     let token = bearer(&headers);
     fake.tokens.lock().unwrap().push(token.clone());
+    fake.record_introduction(&headers);
+    fake.codex_versions
+        .lock()
+        .unwrap()
+        .push(query.client_version.unwrap_or_default());
     if token != "Bearer chatgpt-token" {
-        return (StatusCode::UNAUTHORIZED, Json(json!({})));
+        return (StatusCode::UNAUTHORIZED, etag, Json(json!({})));
     }
     (
         StatusCode::OK,
+        etag,
         Json(json!({ "models": [
             { "slug": "gpt-6.3-astra", "visibility": "list" },
             { "slug": "gpt-6-sol", "visibility": "list" },
@@ -71,6 +101,11 @@ async fn chatgpt_models(
             { "slug": "retired-model", "visibility": "list" }
         ] })),
     )
+}
+
+async fn chatgpt_responses(State(fake): State<FakeUpstream>, headers: HeaderMap) -> Json<Value> {
+    fake.record_introduction(&headers);
+    Json(json!({}))
 }
 
 async fn openai_model_docs() -> &'static str {
@@ -159,9 +194,12 @@ async fn start(pool: PgPool) -> Harness {
     let fake = FakeUpstream {
         tokens: Arc::new(Mutex::new(Vec::new())),
         claude_status: Arc::new(Mutex::new(StatusCode::OK)),
+        codex_versions: Arc::default(),
+        introductions: Arc::default(),
     };
     let router = Router::new()
         .route("/codex/models", get(chatgpt_models))
+        .route("/codex/responses", post(chatgpt_responses))
         .route("/openai-models.md", get(openai_model_docs))
         .route("/v1/models", get(claude_models_upstream))
         .with_state(fake.clone());
@@ -215,11 +253,20 @@ fn key_headers() -> HeaderMap {
     headers
 }
 
-async fn ids(response: Response) -> Vec<String> {
+fn asked_by_codex(version: Option<&str>) -> Query<ModelsQuery> {
+    Query(ModelsQuery {
+        client_version: version.map(str::to_owned),
+    })
+}
+
+async fn payload(response: Response) -> Value {
     assert_eq!(response.status(), StatusCode::OK);
     let body = to_bytes(response.into_body(), 1_000_000).await.unwrap();
-    let payload: Value = serde_json::from_slice(&body).unwrap();
-    payload["data"]
+    serde_json::from_slice(&body).unwrap()
+}
+
+async fn ids(response: Response) -> Vec<String> {
+    payload(response).await["data"]
         .as_array()
         .unwrap()
         .iter()
@@ -230,15 +277,133 @@ async fn ids(response: Response) -> Vec<String> {
 #[sqlx::test]
 async fn chatgpt_key_lists_only_models_the_subscription_has(pool: PgPool) {
     let harness = start(pool).await;
-    let response = openai_models(State(harness.state.clone()), key_headers())
-        .await
-        .unwrap();
+    let response = openai_models(
+        State(harness.state.clone()),
+        asked_by_codex(None),
+        key_headers(),
+    )
+    .await
+    .unwrap();
     assert_eq!(ids(response).await, ["gpt-6.3-astra", "gpt-5.6-luna"]);
+    assert_eq!(
+        *harness.fake.codex_versions.lock().unwrap(),
+        [harness.state.config.codex_client_version.clone()],
+        "a client that is not Codex is asked for as the configured version"
+    );
     assert_eq!(
         *harness.fake.tokens.lock().unwrap(),
         ["Bearer chatgpt-token"],
         "the list came from the subscriber's own account"
     );
+}
+
+#[sqlx::test]
+async fn codex_gets_chatgpts_own_catalogue_for_its_version(pool: PgPool) {
+    let harness = start(pool).await;
+    let response = openai_models(
+        State(harness.state.clone()),
+        asked_by_codex(Some("9.8.7")),
+        key_headers(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        response.headers()[header::ETAG],
+        "W/\"catalogue-1\"",
+        "Codex compares it with x-models-etag"
+    );
+    let payload = payload(response).await;
+    assert!(payload.get("data").is_none());
+    assert_eq!(
+        payload["models"],
+        json!([
+            { "slug": "gpt-6.3-astra", "visibility": "list" },
+            { "slug": "gpt-6-sol", "visibility": "list" },
+            { "slug": "gpt-5.6-luna", "visibility": "list" },
+            { "slug": "gpt-6-luna", "visibility": "hide" },
+            { "slug": "retired-model", "visibility": "list" }
+        ]),
+        "every entry as ChatGPT sent it"
+    );
+    assert_eq!(*harness.fake.codex_versions.lock().unwrap(), ["9.8.7"]);
+    assert_eq!(
+        *harness.fake.introductions.lock().unwrap(),
+        [["codex_cli_rs", "codex_cli_rs/9.8.7"]]
+    );
+}
+
+#[sqlx::test]
+async fn unreadable_codex_version_falls_back_to_the_configured_one(pool: PgPool) {
+    let harness = start(pool).await;
+    let response = openai_models(
+        State(harness.state.clone()),
+        asked_by_codex(Some("1.2.3\r\nx: y")),
+        key_headers(),
+    )
+    .await
+    .unwrap();
+    assert!(payload(response).await["models"].is_array());
+    assert_eq!(
+        *harness.fake.codex_versions.lock().unwrap(),
+        [harness.state.config.codex_client_version.clone()]
+    );
+}
+
+#[sqlx::test]
+async fn codex_reaches_chatgpt_under_its_own_version_only(pool: PgPool) {
+    let harness = start(pool).await;
+    let user_id = sqlx::query_scalar("SELECT id FROM users")
+        .fetch_one(&harness.state.pool)
+        .await
+        .unwrap();
+    let url = harness
+        .state
+        .config
+        .chatgpt_codex_models_url
+        .replace("/models", "/responses");
+    let configured = format!("codex_cli_rs/{}", harness.state.config.codex_client_version);
+    for (originator, user_agent, expected) in [
+        (
+            Some("codex-tui"),
+            "codex-tui/9.8.7 (Mac OS 26.4.0; arm64)",
+            vec!["codex-tui", "codex-tui/9.8.7 (Mac OS 26.4.0; arm64)"],
+        ),
+        (
+            None,
+            "opencode/1.19.0",
+            vec!["codex_cli_rs", "opencode/1.19.0", &configured],
+        ),
+    ] {
+        let mut headers = key_headers();
+        headers.insert(header::USER_AGENT, HeaderValue::from_static(user_agent));
+        if let Some(originator) = originator {
+            headers.insert("originator", HeaderValue::from_static(originator));
+        }
+        let response = proxy_request_for_user(
+            &harness.state,
+            GatewaySelection {
+                key_id: None,
+                user_id,
+                connection_id: None,
+                organization_id: None,
+            },
+            GatewayUpstream {
+                provider: AgentProvider::Chatgpt,
+                url: &url,
+            },
+            Method::POST,
+            &axum::http::Uri::from_static("/"),
+            &headers,
+            Bytes::from_static(b"{}"),
+        )
+        .await
+        .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            harness.fake.introductions.lock().unwrap().pop().unwrap(),
+            expected
+        );
+    }
 }
 
 #[sqlx::test]
