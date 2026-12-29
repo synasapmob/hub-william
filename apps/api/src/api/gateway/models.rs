@@ -15,7 +15,7 @@ use super::{
         fetch_openai_catalogue, fetch_or_cached_claude_catalogue,
         filter_current_live_model_response, intersect_live_catalogue,
     },
-    proxy::{GatewayUpstream, proxy_request_for_user},
+    proxy::{GatewayUpstream, codex_client_headers, proxy_request_for_user},
     selection::GatewaySelection,
 };
 use crate::{
@@ -68,47 +68,13 @@ async fn models_for_selection(
 ) -> Result<Response, ApiError> {
     match provider {
         AgentProvider::Chatgpt => {
-            let mut headers = HeaderMap::new();
-            headers.insert(header::ACCEPT, HeaderValue::from_static("application/json"));
-            headers.insert(
-                "openai-beta",
-                HeaderValue::from_static("responses=experimental"),
-            );
-            headers.insert(
-                "version",
-                HeaderValue::from_str(&state.config.codex_client_version)
-                    .map_err(|_| ApiError::Internal)?,
-            );
-            for base_url in [
-                state.config.chatgpt_codex_models_url.as_str(),
-                OPENAI_MODELS_URL,
-            ] {
-                let mut url = reqwest::Url::parse(base_url).map_err(|_| ApiError::Internal)?;
-                url.query_pairs_mut()
-                    .append_pair("client_version", &state.config.codex_client_version);
-                let response = proxy_request_for_user(
-                    state,
-                    selection,
-                    GatewayUpstream {
-                        provider,
-                        url: url.as_str(),
-                    },
-                    Method::GET,
-                    &axum::http::Uri::from_static("/"),
-                    &headers,
-                    Bytes::new(),
-                )
-                .await?;
-                if response.status().is_success()
-                    || response.status().as_u16() == 401
-                    || response.status().as_u16() == 403
-                {
-                    return Ok(response);
-                }
-            }
-            Err(ApiError::Provider(
-                "ChatGPT model discovery is temporarily unavailable.".to_owned(),
-            ))
+            chatgpt_models(
+                state,
+                selection,
+                &state.config.codex_client_version,
+                &[&state.config.chatgpt_codex_models_url, OPENAI_MODELS_URL],
+            )
+            .await
         }
         AgentProvider::Claude => {
             let mut headers = HeaderMap::new();
@@ -154,6 +120,88 @@ async fn models_for_selection(
             filter_current_live_model_response(response, provider).await
         }
     }
+}
+
+/// Asks ChatGPT for the account's models as the given Codex release. Each model
+/// names the oldest release that can use it (`minimal_client_version`), so an
+/// outdated version here may hide new models.
+async fn chatgpt_models(
+    state: &AppState,
+    selection: GatewaySelection,
+    codex_version: &str,
+    urls: &[&str],
+) -> Result<Response, ApiError> {
+    let mut headers = codex_client_headers(codex_version)?;
+    headers.insert(header::ACCEPT, HeaderValue::from_static("application/json"));
+    headers.insert(
+        "openai-beta",
+        HeaderValue::from_static("responses=experimental"),
+    );
+    headers.insert(
+        "version",
+        HeaderValue::from_str(codex_version).map_err(|_| ApiError::Internal)?,
+    );
+    for base_url in urls {
+        let mut url = reqwest::Url::parse(base_url).map_err(|_| ApiError::Internal)?;
+        url.query_pairs_mut()
+            .append_pair("client_version", codex_version);
+        let response = proxy_request_for_user(
+            state,
+            selection,
+            GatewayUpstream {
+                provider: AgentProvider::Chatgpt,
+                url: url.as_str(),
+            },
+            Method::GET,
+            &axum::http::Uri::from_static("/"),
+            &headers,
+            Bytes::new(),
+        )
+        .await?;
+        if response.status().is_success()
+            || response.status().as_u16() == 401
+            || response.status().as_u16() == 403
+        {
+            return Ok(response);
+        }
+    }
+    Err(ApiError::Provider(
+        "ChatGPT model discovery is temporarily unavailable.".to_owned(),
+    ))
+}
+
+/// The model list for the Codex CLI, which reads its own catalogue format
+/// (`{"models": [...]}`) and silently falls back to the list built into its
+/// binary for anything else. ChatGPT's answer already has that format, so it is
+/// passed on as it came: Codex needs every field, the hidden models, and the
+/// `ETag` it compares with `x-models-etag` on later responses. Only the Codex
+/// endpoint answers in this format, so there is no second URL to try.
+pub(super) async fn codex_models(
+    state: &AppState,
+    selection: GatewaySelection,
+    client_version: &str,
+) -> Result<Response, ApiError> {
+    let codex_version = if is_release_version(client_version) {
+        client_version
+    } else {
+        &state.config.codex_client_version
+    };
+    chatgpt_models(
+        state,
+        selection,
+        codex_version,
+        &[&state.config.chatgpt_codex_models_url],
+    )
+    .await
+}
+
+/// Codex sends `major.minor.patch` without a pre-release suffix.
+pub(super) fn is_release_version(version: &str) -> bool {
+    version.len() <= 32
+        && version.split('.').count() == 3
+        && version
+            .split('.')
+            .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()))
 }
 
 /// Lists what the key owner's connected account can actually use. The live
