@@ -23,7 +23,7 @@ For an unknown URL nginx serves `/__spa-fallback.html`, and the `$.tsx` splat ro
 
 `_app/route.tsx` renders `WorkspaceShell` (`src/components/workspace-shell/`), which wraps every page in `WorkspaceShellSession`.
 
-- **Layout.** From the `md` breakpoint up, `WorkspaceShellDesktop` pins a 256px sidebar. Below `md`, `WorkspaceShellMobile` shows a sticky header with a menu button that opens the same sidebar in a `Sheet` drawer. Both consume `workspace-shell-navigation-items.ts`, so every page is reachable on either layout.
+- **Layout.** From the `md` breakpoint up, `WorkspaceShellDesktop` pins a 256px sidebar. Below `md`, `WorkspaceShellMobile` shows a sticky header with the logo and a menu button on the right, which opens and closes the same sidebar, account included, in a `Sheet` drawer under the header. Both consume `workspace-shell-navigation-items.ts`, so every page is reachable on either layout.
 - **Contained pages.** `useMatch("/agents")` switches the shell to `h-svh overflow-hidden`. The Agents explorer owns its scroll container, so the page header and mobile header stay visible. Every other page scrolls inside `main`.
 - **Navigation groups.** Workspace lists Home, Tools, Agents and Playground. Organization lists Overview, Agents and Members. Only Overview is a link until the organizations query returns at least one organization; the other two render as disabled buttons.
 - **Notifications.** For a signed-in user a bell sits beside Log out in the sidebar and lists pending organization invitations. Each entry links to `/organization?tab=my-organization`, where the user accepts or declines it. Invitations are the only notification type.

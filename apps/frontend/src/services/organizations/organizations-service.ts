@@ -26,9 +26,6 @@ type ApiOverview = components["schemas"]["OrganizationOverview"];
 type ApiUsage = components["schemas"]["OrganizationUsage"];
 type ErrorResponse = components["schemas"]["ErrorResponse"];
 
-// Usage window of the My organizations table, in UTC days.
-export const ORGANIZATION_SUMMARY_DAYS = 30;
-
 export class OrganizationServiceError extends Error {}
 
 function organizationError(error?: ErrorResponse) {
@@ -52,14 +49,8 @@ function summaryFromApi(value: ApiOrganizationSummary): OrganizationSummary {
   return {
     ...organizationFromApi(value),
     agentCount: value.agent_count,
-    knownCachedTokens: value.known_cached_tokens,
-    knownInputTokens: value.known_input_tokens,
-    knownOutputTokens: value.known_output_tokens,
     memberCount: value.member_count,
     ownerUsername: value.owner_username,
-    periodDays: value.period_days,
-    requests: value.requests,
-    tokenKnownRequests: value.token_known_requests,
   };
 }
 
@@ -213,14 +204,11 @@ class OrganizationsService {
   }
 
   /**
-   * List the organizations with their usage over the last
-   * `ORGANIZATION_SUMMARY_DAYS` days
+   * List the organizations with their owner, agent count and member count
    */
   async summaries(): Promise<OrganizationSummary[]> {
     const result = await this.request(() =>
-      this.client.GET("/organization-summaries", {
-        params: { query: { days: ORGANIZATION_SUMMARY_DAYS } },
-      }),
+      this.client.GET("/organization-summaries"),
     );
 
     if (!result.data) throw organizationError(result.error);

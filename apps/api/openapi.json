@@ -3464,23 +3464,11 @@
     "/organization-summaries": {
       "get": {
         "tags": ["organizations"],
-        "summary": "The My organizations table: every organization the viewer belongs to with its\nowner, agent and member counts and its recorded usage. Aggregating the usage\ncosts more than the plain list, so only that table asks for it.",
+        "summary": "The My organizations table: every organization the viewer belongs to with its\nowner and its agent and member counts. Counting costs more than the plain\nlist, so only that table asks for it.",
         "operationId": "list_organization_summaries",
-        "parameters": [
-          {
-            "name": "days",
-            "in": "query",
-            "description": "UTC calendar days of usage to summarize, 1 through 365; defaults to 30",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "format": "int64"
-            }
-          }
-        ],
         "responses": {
           "200": {
-            "description": "Organizations where the viewer is an accepted member, with their owner, counts and recent usage",
+            "description": "Organizations where the viewer is an accepted member, with their owner and counts",
             "content": {
               "application/json": {
                 "schema": {
@@ -6551,7 +6539,7 @@
       },
       "OrganizationSummary": {
         "type": "object",
-        "description": "An organization the viewer belongs to, with what the My organizations table\nshows: the owner, the agent and member counts, and recorded usage over the\nlast `period_days` UTC days (the same figures its Overview reports).",
+        "description": "An organization the viewer belongs to, with what the My organizations table\nshows: the owner, and the agent and member counts its Overview reports.",
         "required": [
           "id",
           "name",
@@ -6560,13 +6548,7 @@
           "is_default",
           "owner_username",
           "agent_count",
-          "member_count",
-          "period_days",
-          "requests",
-          "known_input_tokens",
-          "known_output_tokens",
-          "known_cached_tokens",
-          "token_known_requests"
+          "member_count"
         ],
         "properties": {
           "agent_count": {
@@ -6588,18 +6570,6 @@
             "type": "boolean",
             "description": "Whether this is the organization the viewer's Organization pages open with."
           },
-          "known_cached_tokens": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "known_input_tokens": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "known_output_tokens": {
-            "type": "integer",
-            "format": "int64"
-          },
           "member_count": {
             "type": "integer",
             "format": "int64"
@@ -6610,20 +6580,8 @@
           "owner_username": {
             "type": "string"
           },
-          "period_days": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "requests": {
-            "type": "integer",
-            "format": "int64"
-          },
           "role": {
             "type": "string"
-          },
-          "token_known_requests": {
-            "type": "integer",
-            "format": "int64"
           }
         }
       },

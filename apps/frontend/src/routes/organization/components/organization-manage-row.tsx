@@ -4,11 +4,7 @@ import Flex from "@/components/ui/flex";
 import { TableCell, TableRow } from "@/components/ui/table";
 import type { OrganizationSummary } from "@/services/organizations/organizations-types";
 
-import {
-  formatCount,
-  formatDate,
-  formatTokenCount,
-} from "../utils/organization-format";
+import { formatCount, formatDate } from "../utils/organization-format";
 
 interface OrganizationManageRowProps {
   // A choice is on its way to the server, so another one has to wait.
@@ -73,14 +69,6 @@ export default function OrganizationManageRow({
         {formatCount(organization.memberCount)}
       </TableCell>
 
-      <TableCell className="text-right font-mono text-xs tabular-nums">
-        {organization.tokenKnownRequests > 0
-          ? formatTokenCount(
-              organization.knownInputTokens + organization.knownOutputTokens,
-            )
-          : "—"}
-      </TableCell>
-
       <TableCell className="text-xs text-zinc-600">
         <time dateTime={organization.createdAt}>
           {formatDate(organization.createdAt)}
@@ -89,13 +77,13 @@ export default function OrganizationManageRow({
 
       <TableCell className="text-right">
         <Button
-          className="relative z-10 text-destructive hover:text-destructive"
+          className="relative z-10 min-w-18 border-destructive/30"
           onClick={() => onRemove(organization)}
-          size="sm"
           type="button"
-          variant="ghost"
+          variant="destructive"
         >
-          Remove
+          {organization.role === "owner" ? "Delete" : "Leave"}
+          <span className="sr-only"> {organization.name}</span>
         </Button>
       </TableCell>
     </TableRow>

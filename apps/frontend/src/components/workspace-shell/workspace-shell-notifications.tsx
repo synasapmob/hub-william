@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Bell, Mail } from "lucide-react";
 import { Link, useMatch } from "react-router";
@@ -8,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import Center from "@/components/ui/center";
 import Flex from "@/components/ui/flex";
 import {
-  Popover,
+  PopoverClose,
   PopoverContent,
   PopoverHeader,
   PopoverTitle,
@@ -16,7 +15,8 @@ import {
 } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import { organizationsService } from "@/services/organizations/organizations-service";
-import { MY_ORGANIZATION_PATH } from "@/utils/utils.organization-tabs";
+import { badgeCount } from "@/utils/utils.badge-count";
+import { ORGANIZATION_INVITATIONS_PATH } from "@/utils/utils.organization-tabs";
 
 import { useWorkspaceSession } from "./workspace-shell-session-context";
 
@@ -27,14 +27,14 @@ interface WorkspaceShellNotificationsProps {
 }
 
 // Organization invitations are the only notification today. Each one opens
-// My organizations, where the user accepts or declines it.
+// the Invitations tab of My organizations, where the user joins or declines.
+// It renders inside the Popover of the account card, which sets its width.
 export default function WorkspaceShellNotifications({
   onNavigate,
 }: WorkspaceShellNotificationsProps) {
   const session = useWorkspaceSession();
   const userId = session.user?.id;
   const inPlayground = Boolean(useMatch("/playground"));
-  const [open, setOpen] = useState(false);
   // Same query as the Organization page, so the two never disagree.
   const invitationsQuery = useQuery({
     enabled: Boolean(userId),
@@ -51,7 +51,7 @@ export default function WorkspaceShellNotifications({
   const invitations = invitationsQuery.data ?? [];
 
   return (
-    <Popover onOpenChange={setOpen} open={open}>
+    <>
       <PopoverTrigger asChild>
         <Button
           className="relative"
@@ -65,7 +65,7 @@ export default function WorkspaceShellNotifications({
               aria-hidden="true"
               className="absolute -top-1 -right-1 h-4 min-w-4 bg-indigo-600 px-1 text-[10px] text-white"
             >
-              {invitations.length > 9 ? "9+" : invitations.length}
+              {badgeCount(invitations.length)}
             </Badge>
           ) : null}
           <span className="sr-only">
@@ -77,20 +77,19 @@ export default function WorkspaceShellNotifications({
       </PopoverTrigger>
 
       <PopoverContent
-        align="end"
-        className="w-72"
+        className="gap-0 overflow-hidden p-0 max-h-[min(24rem,var(--radix-popover-content-available-height))] w-(--radix-popover-trigger-width)"
         collisionPadding={16}
         side="top"
         sideOffset={8}
       >
-        <PopoverHeader>
+        <PopoverHeader className="shrink-0 border-b border-zinc-200 px-3 py-2.5">
           <PopoverTitle>Notifications</PopoverTitle>
         </PopoverHeader>
 
         {invitationsQuery.isPending ? (
-          <ul aria-hidden="true" className="space-y-1">
+          <ul aria-hidden="true" className="divide-y divide-zinc-200">
             {skeletonNotifications.map((key) => (
-              <li key={key} className="flex items-start gap-2.5 p-2">
+              <li key={key} className="flex items-start gap-2.5 p-3">
                 <Skeleton className="size-8 shrink-0 rounded-lg bg-zinc-200" />
 
                 <div className="min-w-0 flex-1 space-y-1.5 pt-0.5">
@@ -102,7 +101,7 @@ export default function WorkspaceShellNotifications({
             ))}
           </ul>
         ) : invitationsQuery.error ? (
-          <Flex className="flex-col items-start gap-2 p-1">
+          <Flex className="flex-col items-start gap-2 p-3">
             <p role="alert" className="text-xs text-destructive">
               Notifications could not be loaded.
             </p>
@@ -117,41 +116,40 @@ export default function WorkspaceShellNotifications({
             </Button>
           </Flex>
         ) : invitations.length > 0 ? (
-          <ul className="space-y-1">
+          <ul className="min-h-0 divide-y divide-zinc-200 overflow-y-auto overscroll-contain">
             {invitations.map((invitation) => (
               <li key={invitation.id}>
-                <Link
-                  className="flex items-start gap-2.5 rounded-lg p-2 hover:bg-zinc-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
-                  onClick={() => {
-                    setOpen(false);
-                    onNavigate?.();
-                  }}
-                  to={MY_ORGANIZATION_PATH}
-                >
-                  <Center className="size-8 shrink-0 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-600">
-                    <Mail aria-hidden="true" className="size-4" />
-                  </Center>
+                <PopoverClose asChild>
+                  <Link
+                    className="flex items-start gap-2.5 p-3 hover:bg-zinc-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-hidden"
+                    onClick={onNavigate}
+                    to={ORGANIZATION_INVITATIONS_PATH}
+                  >
+                    <Center className="size-8 shrink-0 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-600">
+                      <Mail aria-hidden="true" className="size-4" />
+                    </Center>
 
-                  <div className="min-w-0">
-                    <p className="text-xs font-semibold wrap-anywhere text-zinc-900">
-                      Invitation to {invitation.organizationName}
-                    </p>
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold wrap-anywhere text-zinc-900">
+                        Invitation to {invitation.organizationName}
+                      </p>
 
-                    <p className="mt-0.5 text-[11px] text-zinc-500">
-                      @{invitation.invitedByUsername ?? "someone"} invited you.
-                      Review and accept.
-                    </p>
-                  </div>
-                </Link>
+                      <p className="mt-0.5 text-[11px] text-zinc-500">
+                        @{invitation.invitedByUsername ?? "someone"} invited
+                        you. Review and accept.
+                      </p>
+                    </div>
+                  </Link>
+                </PopoverClose>
               </li>
             ))}
           </ul>
         ) : (
-          <p className="rounded-lg border border-dashed border-zinc-200 bg-zinc-50/50 p-4 text-center text-xs text-zinc-500">
+          <p className="px-4 py-6 text-center text-xs text-zinc-500">
             You're all caught up. Organization invitations show up here.
           </p>
         )}
       </PopoverContent>
-    </Popover>
+    </>
   );
 }

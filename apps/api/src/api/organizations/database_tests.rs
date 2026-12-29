@@ -452,6 +452,34 @@ async fn members_share_own_agents_and_owner_can_remove_them(pool: PgPool) {
     .await
     .unwrap();
     assert_eq!(org.description.as_deref(), Some("Shared agents"));
+
+    // The limit counts characters, so accented letters cost no more than others.
+    let (_, Json(longest)) = create_organization(
+        State(state.clone()),
+        peer.jar.clone(),
+        Json(CreateOrganization {
+            name: format!(" {} ", "ế".repeat(20)),
+            description: None,
+        }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(longest.name, "ế".repeat(20));
+    for name in ["ế".repeat(21), "a".repeat(21), "   ".to_owned()] {
+        assert!(matches!(
+            create_organization(
+                State(state.clone()),
+                peer.jar.clone(),
+                Json(CreateOrganization {
+                    name,
+                    description: None,
+                }),
+            )
+            .await,
+            Err(ApiError::Validation(_))
+        ));
+    }
+
     assert!(matches!(
         create_organization(
             State(state.clone()),
@@ -1363,15 +1391,10 @@ async fn invite(state: &AppState, owner: &TestUser, org_id: Uuid, invitee: &Test
 async fn organization_summaries(
     state: &AppState,
     viewer: &TestUser,
-    days: Option<i64>,
 ) -> Vec<super::OrganizationSummary> {
-    let Json(organizations) = list_organization_summaries(
-        State(state.clone()),
-        viewer.jar.clone(),
-        Query(OrganizationPeriodQuery { days }),
-    )
-    .await
-    .unwrap();
+    let Json(organizations) = list_organization_summaries(State(state.clone()), viewer.jar.clone())
+        .await
+        .unwrap();
     organizations
 }
 
@@ -1978,75 +2001,29 @@ async fn the_organization_list_summarizes_each_organization_like_its_overview(po
         .await
         .unwrap();
 
-    record_usage(&state.pool, org, &member, member_connection).await;
-    record_usage(&state.pool, org, &owner, owner_connection).await;
-    // A request whose provider reported no tokens still counts as a request.
-    sqlx::query(
-        "INSERT INTO organization_usage_events (id, org_id, user_id, connection_id, provider, model)
-         VALUES ($1, $2, $3, $4, 'deepseek', 'deepseek-chat')",
-    )
-    .bind(Uuid::new_v4())
-    .bind(org)
-    .bind(member.id)
-    .bind(member_connection)
-    .execute(&state.pool)
-    .await
-    .unwrap();
-    // A request from 45 days ago is outside the default 30 days only.
-    sqlx::query(
-        "INSERT INTO organization_usage_events
-            (id, org_id, user_id, connection_id, provider, model, input_tokens, output_tokens, created_at)
-         VALUES ($1, $2, $3, $4, 'deepseek', 'deepseek-chat', 700, 300, NOW() - INTERVAL '45 days')",
-    )
-    .bind(Uuid::new_v4())
-    .bind(org)
-    .bind(owner.id)
-    .bind(owner_connection)
-    .execute(&state.pool)
-    .await
-    .unwrap();
-
     for (viewer, role) in [(&owner, "owner"), (&member, "member")] {
-        for days in [None, Some(1), Some(30), Some(90)] {
-            let summaries = organization_summaries(&state, viewer, days).await;
-            let summary = summaries.iter().find(|item| item.id == org).unwrap();
-            let Json(page) = overview(
-                State(state.clone()),
-                viewer.jar.clone(),
-                Path(org),
-                Query(OrganizationPeriodQuery { days }),
-            )
-            .await
-            .unwrap();
-            let who = format!("{role} with days {days:?}");
-            assert_eq!(summary.period_days, page.period_days, "{who}");
-            assert_eq!(summary.agent_count, page.agent_count, "{who}");
-            assert_eq!(summary.member_count, page.member_count, "{who}");
-            assert_eq!(summary.requests, page.requests, "{who}");
-            assert_eq!(summary.known_input_tokens, page.known_input_tokens, "{who}");
-            assert_eq!(
-                summary.known_output_tokens, page.known_output_tokens,
-                "{who}"
-            );
-            assert_eq!(
-                summary.known_cached_tokens, page.known_cached_tokens,
-                "{who}"
-            );
-            assert_eq!(
-                summary.token_known_requests, page.token_known_requests,
-                "{who}"
-            );
-            assert_eq!(summary.role, role);
-            assert_eq!(summary.is_default, page.organization.is_default, "{who}");
-            assert_eq!(summary.name, "Summarized");
-            assert_eq!(summary.owner_username, owner.username);
-            // The owner created this organization, so it is their default;
-            // the member created another one afterwards, so theirs is that one.
-            assert_eq!(summary.is_default, role == "owner", "{who}");
-        }
+        let summaries = organization_summaries(&state, viewer).await;
+        let summary = summaries.iter().find(|item| item.id == org).unwrap();
+        let Json(page) = overview(
+            State(state.clone()),
+            viewer.jar.clone(),
+            Path(org),
+            Query(OrganizationPeriodQuery { days: None }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(summary.agent_count, page.agent_count, "{role}");
+        assert_eq!(summary.member_count, page.member_count, "{role}");
+        assert_eq!(summary.role, role);
+        assert_eq!(summary.is_default, page.organization.is_default, "{role}");
+        assert_eq!(summary.name, "Summarized");
+        assert_eq!(summary.owner_username, owner.username);
+        // The owner created this organization, so it is their default; the
+        // member created another one afterwards, so theirs is that one.
+        assert_eq!(summary.is_default, role == "owner", "{role}");
     }
 
-    let summary = organization_summaries(&state, &member, None).await;
+    let summary = organization_summaries(&state, &member).await;
     let summarized = summary.iter().find(|item| item.id == org).unwrap();
     assert_eq!(
         summarized.member_count, 2,
@@ -2056,20 +2033,6 @@ async fn the_organization_list_summarizes_each_organization_like_its_overview(po
         summarized.agent_count, 2,
         "a disconnected account is not an agent"
     );
-    assert_eq!(summarized.period_days, 30);
-    assert_eq!(summarized.requests, 3);
-    assert_eq!(summarized.token_known_requests, 2);
-    assert_eq!(summarized.known_input_tokens, 20);
-    assert_eq!(summarized.known_output_tokens, 10);
-    let ninety_days = organization_summaries(&state, &member, Some(90)).await;
-    assert_eq!(
-        ninety_days
-            .iter()
-            .find(|item| item.id == org)
-            .unwrap()
-            .requests,
-        4
-    );
 
     let own = summary
         .iter()
@@ -2077,7 +2040,7 @@ async fn the_organization_list_summarizes_each_organization_like_its_overview(po
         .unwrap();
     assert_eq!(own.role, "owner");
     assert_eq!(own.owner_username, member.username);
-    assert_eq!((own.member_count, own.agent_count, own.requests), (1, 0, 0));
+    assert_eq!((own.member_count, own.agent_count), (1, 0));
     assert_eq!(
         summary.iter().map(|item| item.id).collect::<Vec<_>>(),
         vec![org, owned_by_member],
@@ -2100,7 +2063,7 @@ async fn the_organization_list_summarizes_each_organization_like_its_overview(po
     assert_eq!(flags(&summary), vec![(org, false), (owned_by_member, true)]);
     choose_default(&state, &member, org).await.unwrap();
     assert_eq!(
-        flags(&organization_summaries(&state, &member, None).await),
+        flags(&organization_summaries(&state, &member).await),
         vec![(org, true), (owned_by_member, false)]
     );
     let Json(plain_list) = list_organizations(State(state.clone()), member.jar.clone())
@@ -2112,32 +2075,14 @@ async fn the_organization_list_summarizes_each_organization_like_its_overview(po
         "the plain list carries the same flags"
     );
     assert_eq!(
-        flags(&organization_summaries(&state, &owner, None).await),
+        flags(&organization_summaries(&state, &owner).await),
         vec![(org, true)],
         "the owner's own default is not the member's"
     );
 
-    assert!(
-        organization_summaries(&state, &outsider, None)
-            .await
-            .is_empty()
-    );
+    assert!(organization_summaries(&state, &outsider).await.is_empty());
     assert!(matches!(
-        list_organization_summaries(
-            State(state.clone()),
-            member.jar.clone(),
-            Query(OrganizationPeriodQuery { days: Some(0) }),
-        )
-        .await,
-        Err(ApiError::Validation(_))
-    ));
-    assert!(matches!(
-        list_organization_summaries(
-            State(state.clone()),
-            CookieJar::new(),
-            Query(OrganizationPeriodQuery { days: None }),
-        )
-        .await,
+        list_organization_summaries(State(state.clone()), CookieJar::new()).await,
         Err(ApiError::Unauthorized)
     ));
 }

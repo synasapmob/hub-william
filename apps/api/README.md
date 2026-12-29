@@ -133,8 +133,8 @@ src/
   cannot. `PUT /organizations/{id}/default` makes an organization the caller's
   default (`is_default` on every organization they read); creating or joining
   one does the same, and leaving or deleting it clears it.
-  `GET /organization-summaries?days=` adds each organization's owner, agent and
-  member counts and recorded usage for the My organizations table.
+  `GET /organization-summaries` adds each organization's owner and its agent and
+  member counts for the My organizations table.
   Organization descriptions are optional
   and limited to 350 characters. The agent list accepts
   `include_usage=true` to fetch live provider quota metrics for supported

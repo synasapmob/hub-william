@@ -68,3 +68,14 @@ export function formatUsageDay(value: string) {
     timeZone: "UTC",
   }).format(new Date(value));
 }
+
+/** The first letters of a name's first and last words: "Team Demo" is "TD". */
+export function organizationInitials(name: string) {
+  const words = name.normalize("NFC").trim().split(/\s+/);
+  const ends = words.length > 1 ? [words[0], words[words.length - 1]] : words;
+
+  return ends
+    .map((word) => Array.from(word)[0] ?? "")
+    .join("")
+    .toUpperCase();
+}
