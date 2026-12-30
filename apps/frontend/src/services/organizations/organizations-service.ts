@@ -107,6 +107,12 @@ function dayFromApi(
   return {
     date: value.date,
     knownTotalTokens: value.known_total_tokens,
+    providers: value.providers.map((item) => ({
+      knownTotalTokens: item.known_total_tokens,
+      provider: item.provider,
+      requests: item.requests,
+      tokenKnownRequests: item.token_known_requests,
+    })),
     requests: value.requests,
     tokenKnownRequests: value.token_known_requests,
   };

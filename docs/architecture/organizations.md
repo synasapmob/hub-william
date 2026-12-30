@@ -83,10 +83,10 @@ An organization agent is `organization_agents (org_id, connection_id, owner_user
 
 Usage events are written by the gateway (`UsageEvent::record` in `apps/api/src/api/gateway/usage/mod.rs`, which also writes the unscoped `gateway_usage_events` row described in [gateway](./gateway.md#usage-recording)) for requests whose selection carries an organization: Playground requests made in organization mode and requests sent with an organization key.
 
-- **When an event is written.** After a 2xx upstream response whose stream is read to its end and carries the provider's completion marker (for Claude only `end_turn`, `stop_sequence` and `refusal` count). Claude and Gemini count-tokens calls and model discovery are never recorded. A Call Live session (`/playground/voice`) records one event when the session is set up, with unknown tokens. Events come from Playground requests made in organization mode and from organization keys; Workspace keys never carry an organization.
+- **When an event is written.** After a 2xx upstream response whose stream is read to its end and carries the provider's completion marker (for Claude only `end_turn`, `stop_sequence`, `tool_use` and `refusal` count). Claude and Gemini count-tokens calls and model discovery are never recorded. A Call Live session (`/playground/voice`) records one event when the session is set up, with unknown tokens. Events come from Playground requests made in organization mode and from organization keys; Workspace keys never carry an organization.
 - **Unknown versus zero.** Token columns are nullable. A provider that does not report a count stores NULL. Sums skip NULL (`known_input_tokens`, `known_output_tokens`, `known_cached_tokens`). `token_known_requests` counts events that reported both input and output tokens. The UI shows "—" when it is 0. Overview and Members show 0 instead when there were no requests at all, because nothing is unknown then. Pointing at the Tokens tile of the Overview reads "Reported by N of M requests".
 - **Claude token accounting.** The input total is `input_tokens` plus cache-read and cache-creation tokens; `cached_tokens` holds the cache-read part.
-- **Periods.** `days` is 1 to 365 (default 30, otherwise 422), counted in UTC calendar days including today. The window starts at 00:00 UTC of the first day and ends at the next midnight. `daily_usage` has exactly one row per day, zero-filled. The UI offers 7, 30 and 90.
+- **Periods.** `days` is 1 to 365 (default 30, otherwise 422), counted in UTC calendar days including today. The window starts at 00:00 UTC of the first day and ends at the next midnight. `daily_usage` has exactly one row per day, zero-filled, and each row splits its day by provider (`providers`, most requests first, empty on a day without usage). The UI offers 7, 30 and 90.
 
 ## Frontend
 
@@ -106,18 +106,20 @@ The routes live in `apps/frontend/src/routes/organization/`; the service is `src
 
 ### Pages
 
-| Route                   | Content                                                                                                                                                                              |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `/organization`         | Overview of a 7, 30 (default) or 90 day range: requests and tokens against the period before, Actives, the three most used models and a daily chart                                  |
-| `/organization/agents`  | Provider and account explorer of shared agents, fetched with `include_usage=true`. All / Mine filter and search over label, owner and plan. Opening an agent shows its detail dialog |
-| `/organization/members` | A table of each member's traffic, requests and tokens, over a 7, 30 or 90 day range; View usage on a member shows their days and their usage by model and agent. Pending invitations |
-| `/organization/usage`   | Redirects to `/organization/members`, for links from when usage had a page of its own                                                                                                |
+| Route                   | Content                                                                                                                                                                                             |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/organization`         | Overview of a 7, 30 (default) or 90 day range: requests and tokens against the period before, Actives, the three most used providers and a daily chart by provider                                  |
+| `/organization/agents`  | Provider and account explorer of shared agents, fetched with `include_usage=true`. All / Mine filter and search over label, owner and plan. Opening an agent shows its detail dialog                |
+| `/organization/members` | A table of each member's traffic, requests and tokens, over a 7, 30 or 90 day range; View usage on a member shows their days by provider and their usage by provider and model. Pending invitations |
+| `/organization/usage`   | Redirects to `/organization/members`, for links from when usage had a page of its own                                                                                                               |
 
 - **Agent detail dialog.** Usage metrics show for providers with `usage_metrics`. A 30-day organization usage section appears when the agent has requests. The sharer sees credential refresh, Reset credits and, for a `reauth_required` account with a `validationUrl`, Verify with Google. The sharer and the organization owner see Remove, which only unlinks. Connected is the day the account was linked to the organization, not the day it was connected in Workspace.
 - **Connect Agent** offers "share a connected agent" for the viewer's unshared, connected accounts, or connects a new account and shares it automatically.
 - **Actives** is the percentage of accepted members with at least one request in the range. Pending invitations and people who left do not count.
 - **Period before.** The Overview asks for twice the selected days and adds up the first half of `daily_usage`.
 - **Traffic.** A member's percentage of the organization's requests in the range. It is not a quota: organizations put no limit on what a member uses in total.
+- **Daily chart.** Each day is one bar, stacked by provider in the provider's brand color (`--color-agent-*` in `public/css/index.css`). ChatGPT's and Grok's logos are both black, so ChatGPT takes OpenAI's green. A bar starts at 10% of the height, so a quiet day stays visible, and the half mark of the axis sits at 55% to match. A day without usage is a gray bar of full height. Pointing at a day, or moving to it with the arrow keys, shows its requests and tokens by provider.
+- **Usage by model.** The table next to a member's chart lists each provider with its total, then its models. One model used through several connections is one row. It is as tall as the chart and scrolls past that.
 - **Former members.** Usage outlives a membership, so the requests of people who left are added up in one row. Without it the shares would not reach the organization's total.
 - **Open member.** Which row shows its usage is not in the URL: a refresh or leaving the page closes it. The table reads one unfiltered `usage` response; only the chart of the open member makes a filtered request.
 

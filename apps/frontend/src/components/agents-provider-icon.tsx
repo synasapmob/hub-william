@@ -1,21 +1,28 @@
 import { Bot } from "lucide-react";
+import { tv } from "tailwind-variants";
+
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import type { AgentProvider } from "@/services/agent/agent-types";
 import { providerCatalogueService } from "@/services/provider-catalogue/provider-catalogue-service";
-import type { ProviderId } from "@/services/provider-catalogue/provider-catalogue.generated";
 import assetPath from "@/utils/utils.asset-path";
 
+const avatar = tv({ base: "rounded-md after:rounded-md after:border-0" });
+
 interface AgentsProviderIconProps {
-  provider: AgentProvider | ProviderId;
+  className?: string;
+  // An id or a label. One that left the catalogue shows a generic icon.
+  provider: string;
 }
 
 export default function AgentsProviderIcon({
+  className,
   provider,
 }: AgentsProviderIconProps) {
+  const icon = providerCatalogueService.find(provider)?.icon;
+
   return (
-    <Avatar size="sm" className="rounded-md after:rounded-md after:border-0">
+    <Avatar size="sm" className={avatar({ className })}>
       <AvatarImage
-        src={assetPath(providerCatalogueService.byIdOrLabel(provider).icon)}
+        src={icon ? assetPath(icon) : undefined}
         alt=""
         className="rounded-md object-contain"
       />

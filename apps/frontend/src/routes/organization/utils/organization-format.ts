@@ -39,6 +39,21 @@ export function providerLabel(value: string) {
   return labels[value.toLowerCase()] ?? value;
 }
 
+/**
+ * A model's name next to its provider's icon: "claude-opus-5-6" is "opus-5.6".
+ *
+ * Only Claude's own models lose the prefix. Another provider can serve a Claude
+ * model too, and its icon would not say so.
+ */
+export function modelLabel(provider: string, model: string | null) {
+  if (model === null) return "Unknown model";
+  if (provider.toLowerCase() !== "claude") return model;
+
+  return model
+    .replace(/^claude-/, "")
+    .replace(/-(\d+)-(\d{1,2})(?=-|$)/, "-$1.$2");
+}
+
 export function availabilityLabel(value: string) {
   return agentAvailabilityStatusLabel(value);
 }

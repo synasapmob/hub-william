@@ -130,12 +130,23 @@ pub struct InviteOrganizationMember {
     pub username: String,
 }
 
+/// All the models of one provider, within a day.
+#[derive(Debug, PartialEq, Serialize, ToSchema)]
+pub struct OrganizationUsageDayProvider {
+    pub provider: String,
+    pub requests: i64,
+    pub known_total_tokens: i64,
+    pub token_known_requests: i64,
+}
+
 #[derive(Debug, Serialize, ToSchema)]
 pub struct OrganizationUsageDay {
     pub date: String,
     pub requests: i64,
     pub known_total_tokens: i64,
     pub token_known_requests: i64,
+    /// The day split by provider, most requests first. Empty on a day without usage.
+    pub providers: Vec<OrganizationUsageDayProvider>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -260,6 +271,7 @@ struct UsageTotals {
 #[derive(FromRow)]
 struct UsageDayRow {
     date: NaiveDate,
+    provider: String,
     requests: i64,
     known_total_tokens: i64,
     token_known_requests: i64,
@@ -1210,7 +1222,7 @@ async fn usage_days(
     model: Option<&str>,
 ) -> Result<Vec<OrganizationUsageDay>, ApiError> {
     let rows = sqlx::query_as::<_, UsageDayRow>(
-        "SELECT (created_at AT TIME ZONE 'UTC')::date AS date, COUNT(*) AS requests,
+        "SELECT (created_at AT TIME ZONE 'UTC')::date AS date, provider, COUNT(*) AS requests,
                 (COALESCE(SUM(input_tokens), 0) + COALESCE(SUM(output_tokens), 0))::bigint
                     AS known_total_tokens,
                 COUNT(*) FILTER (WHERE input_tokens IS NOT NULL
@@ -1220,8 +1232,8 @@ async fn usage_days(
            AND ($4::uuid IS NULL OR user_id = $4)
            AND ($5::uuid IS NULL OR connection_id = $5)
            AND ($6::text IS NULL OR model = $6)
-         GROUP BY (created_at AT TIME ZONE 'UTC')::date
-         ORDER BY date",
+         GROUP BY (created_at AT TIME ZONE 'UTC')::date, provider
+         ORDER BY date, requests DESC, provider",
     )
     .bind(org_id)
     .bind(period.start)
@@ -1236,23 +1248,25 @@ async fn usage_days(
     let mut days = Vec::with_capacity(period.days as usize);
     for offset in 0..period.days {
         let date = period.first_day + Duration::days(offset);
-        let (requests, known_total_tokens, token_known_requests) =
-            if rows.peek().is_some_and(|row| row.date == date) {
-                let row = rows.next().ok_or(ApiError::Internal)?;
-                (
-                    row.requests,
-                    row.known_total_tokens,
-                    row.token_known_requests,
-                )
-            } else {
-                (0, 0, 0)
-            };
-        days.push(OrganizationUsageDay {
+        let mut day = OrganizationUsageDay {
             date: date.to_string(),
-            requests,
-            known_total_tokens,
-            token_known_requests,
-        });
+            requests: 0,
+            known_total_tokens: 0,
+            token_known_requests: 0,
+            providers: Vec::new(),
+        };
+        while let Some(row) = rows.next_if(|row| row.date == date) {
+            day.requests += row.requests;
+            day.known_total_tokens += row.known_total_tokens;
+            day.token_known_requests += row.token_known_requests;
+            day.providers.push(OrganizationUsageDayProvider {
+                provider: row.provider,
+                requests: row.requests,
+                known_total_tokens: row.known_total_tokens,
+                token_known_requests: row.token_known_requests,
+            });
+        }
+        days.push(day);
     }
     Ok(days)
 }

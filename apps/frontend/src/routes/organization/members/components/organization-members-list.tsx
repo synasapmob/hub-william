@@ -3,12 +3,10 @@ import { UserX } from "lucide-react";
 
 import { useOrganizationContext } from "@/hooks/use-organization-context";
 import {
-  useOrganizationAgentsQuery,
   useOrganizationMembersQuery,
   useOrganizationUsageQuery,
 } from "@/hooks/use-organization-queries";
 import OrganizationError from "@/routes/organization/components/organization-error";
-import { formatDate } from "@/routes/organization/utils/organization-format";
 import type { OrganizationMember } from "@/services/organizations/organizations-types";
 import {
   organizationMembersUsage,
@@ -32,10 +30,9 @@ export default function OrganizationMembersList() {
   // The row that shows its usage. Leaving the page closes it.
   const [openId, setOpenId] = useState<string | null>(null);
   const [removing, setRemoving] = useState<OrganizationMember | null>(null);
-  const agentsQuery = useOrganizationAgentsQuery();
   const membersQuery = useOrganizationMembersQuery();
   const usageQuery = useOrganizationUsageQuery();
-  const failedQueries = [agentsQuery, membersQuery, usageQuery].filter(
+  const failedQueries = [membersQuery, usageQuery].filter(
     (query) => query.isLoadingError,
   );
   const rows = usageQuery.data?.breakdown ?? [];
@@ -56,12 +53,7 @@ export default function OrganizationMembersList() {
     );
   }
 
-  if (
-    !organization ||
-    !agentsQuery.data ||
-    !membersQuery.data ||
-    !usageQuery.data
-  ) {
+  if (!organization || !membersQuery.data || !usageQuery.data) {
     return <OrganizationMembersSkeleton />;
   }
 
@@ -83,6 +75,7 @@ export default function OrganizationMembersList() {
               ) : null
             }
             badge={member.role === "owner" ? "Owner" : undefined}
+            joinedAt={member.joinedAt}
             name={`@${member.username}`}
             onOpenChange={(open) => setOpenId(open ? member.id : null)}
             open={openId === member.id}
@@ -93,16 +86,9 @@ export default function OrganizationMembersList() {
               <OrganizationMemberChart memberId={member.id} />
 
               <OrganizationUsageSplit
-                agents={agentsQuery.data}
                 rows={rows.filter((row) => row.memberId === member.id)}
               />
             </div>
-
-            {member.joinedAt ? (
-              <p className="mt-4 text-[11px] text-zinc-500">
-                Joined {formatDate(member.joinedAt)}
-              </p>
-            ) : null}
           </OrganizationUsageRow>
         ))}
 
@@ -124,11 +110,7 @@ export default function OrganizationMembersList() {
             total={total}
             usage={organizationRowTotals(formerRows)}
           >
-            <OrganizationUsageSplit
-              agents={agentsQuery.data}
-              named
-              rows={formerRows}
-            />
+            <OrganizationUsageSplit named rows={formerRows} />
           </OrganizationUsageRow>
         ) : null}
       </OrganizationMembersTable>

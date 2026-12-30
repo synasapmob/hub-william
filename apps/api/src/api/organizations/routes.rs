@@ -119,6 +119,7 @@ pub(crate) fn routes(state: &AppState) -> Router<AppState> {
         super::OrganizationUsage,
         super::OrganizationUsageBreakdown,
         super::OrganizationUsageDay,
+        super::OrganizationUsageDayProvider,
         super::OrganizationUsageQuery,
         super::ShareOrganizationAgent
     )),
