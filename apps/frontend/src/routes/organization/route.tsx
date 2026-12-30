@@ -89,7 +89,7 @@ export default function OrganizationRoute() {
       await queryClient.invalidateQueries({
         queryKey: organizationsService.queryKey,
       });
-      showChosenOrganization();
+      setManageTab(null);
       setCreating(false);
     },
   });
@@ -119,25 +119,6 @@ export default function OrganizationRoute() {
     session.status === "loading" ||
     (Boolean(session.user) && organizationsQuery.isPending);
 
-  // One update per user action: successive setSearchParams calls in the same
-  // tick each start from the params of the last render and undo one another.
-  function updateSearchParams(update: (params: URLSearchParams) => void) {
-    const next = new URLSearchParams(searchParams);
-    update(next);
-    if (next.toString() !== searchParams.toString())
-      setSearchParams(next, { replace: true });
-  }
-
-  // The open member and the filters belonged to the organization on show, so
-  // they do not carry over. My organizations moves to the given tab, or closes.
-  function showChosenOrganization(tab: OrganizationManageTab | null = null) {
-    updateSearchParams((params) => {
-      for (const name of ["member", "agent", "model"]) params.delete(name);
-      if (tab) params.set(ORGANIZATION_TAB_PARAM, tab);
-      else params.delete(ORGANIZATION_TAB_PARAM);
-    });
-  }
-
   function chooseOrganization(chosen: Organization) {
     queryClient.setQueryData<Organization[]>(organizationsKey, (current) =>
       withDefault(current, chosen.id),
@@ -145,14 +126,17 @@ export default function OrganizationRoute() {
     queryClient.setQueryData<OrganizationSummary[]>(summariesKey, (current) =>
       withDefault(current, chosen.id),
     );
-    showChosenOrganization();
+    setManageTab(null);
   }
 
+  // Moves My organizations to the given tab, or closes it.
   function setManageTab(tab: OrganizationManageTab | null) {
-    updateSearchParams((params) => {
-      if (tab) params.set(ORGANIZATION_TAB_PARAM, tab);
-      else params.delete(ORGANIZATION_TAB_PARAM);
-    });
+    const next = new URLSearchParams(searchParams);
+    if (tab) next.set(ORGANIZATION_TAB_PARAM, tab);
+    else next.delete(ORGANIZATION_TAB_PARAM);
+
+    if (next.toString() !== searchParams.toString())
+      setSearchParams(next, { replace: true });
   }
 
   async function createOrganization(values: OrganizationCreateValues) {
@@ -207,7 +191,7 @@ export default function OrganizationRoute() {
             invitationsLoading={invitationsQuery.isPending}
             onChosen={chooseOrganization}
             onClose={() => setManageTab(null)}
-            onJoined={() => showChosenOrganization(MY_ORGANIZATION_TAB)}
+            onJoined={() => setManageTab(MY_ORGANIZATION_TAB)}
             onRetryInvitations={() => void invitationsQuery.refetch()}
             onRetryOrganizations={() => void summariesQuery.refetch()}
             onTabChange={setManageTab}

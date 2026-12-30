@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { tv } from "tailwind-variants";
+import { UserX } from "lucide-react";
 
 import { useOrganizationContext } from "@/hooks/use-organization-context";
 import {
@@ -16,39 +16,21 @@ import {
 } from "@/utils/utils.organization-usage";
 
 import OrganizationInvitedRow from "./organization-invited-row";
+import OrganizationMemberAction from "./organization-member-action";
 import OrganizationMemberChart from "./organization-member-chart";
-import OrganizationMemberMenu from "./organization-member-menu";
 import OrganizationMemberRemoveDialog from "./organization-member-remove-dialog";
 import OrganizationMembersSkeleton from "./organization-members-skeleton";
+import OrganizationMembersTable from "./organization-members-table";
 import OrganizationUsageRow from "./organization-usage-row";
 import OrganizationUsageSplit from "./organization-usage-split";
 
-// Member ids are UUIDs, so this can stand in the URL next to them.
+// Member ids are UUIDs, so this cannot be one of them.
 const FORMER_ID = "former";
 
-// The list owns the columns and every row takes them over, so they line up at
-// the width their longest value needs.
-const list = tv({
-  base: "grid grid-cols-[minmax(0,1fr)_auto_auto] gap-x-4 divide-y divide-zinc-100 overflow-hidden rounded-xl border border-zinc-200 bg-white text-xs shadow-xs transition-opacity lg:grid-cols-[fit-content(16rem)_auto_minmax(5rem,1fr)_auto_auto_auto_auto]",
-  // The numbers of the last range stay, dimmed, until the new ones arrive.
-  variants: { stale: { true: "opacity-60" } },
-});
-
-interface OrganizationMembersListProps {
-  connectionId?: string;
-  model?: string;
-  onOpen: (id: string | null) => void;
-  // The row that is open.
-  openId: string | null;
-}
-
-export default function OrganizationMembersList({
-  connectionId,
-  model,
-  onOpen,
-  openId,
-}: OrganizationMembersListProps) {
+export default function OrganizationMembersList() {
   const { organization } = useOrganizationContext();
+  // The row that shows its usage. Leaving the page closes it.
+  const [openId, setOpenId] = useState<string | null>(null);
   const [removing, setRemoving] = useState<OrganizationMember | null>(null);
   const agentsQuery = useOrganizationAgentsQuery();
   const membersQuery = useOrganizationMembersQuery();
@@ -56,11 +38,7 @@ export default function OrganizationMembersList({
   const failedQueries = [agentsQuery, membersQuery, usageQuery].filter(
     (query) => query.isLoadingError,
   );
-  const rows = (usageQuery.data?.breakdown ?? []).filter(
-    (row) =>
-      (!connectionId || row.connectionId === connectionId) &&
-      (!model || row.model === model),
-  );
+  const rows = usageQuery.data?.breakdown ?? [];
   const total = organizationRowTotals(rows).requests;
   const { formerRows, members } = organizationMembersUsage(
     membersQuery.data ?? [],
@@ -89,34 +67,30 @@ export default function OrganizationMembersList({
 
   return (
     <>
-      <ul
-        aria-busy={usageQuery.isPlaceholderData}
-        className={list({ stale: usageQuery.isPlaceholderData })}
-      >
+      <OrganizationMembersTable stale={usageQuery.isPlaceholderData}>
         {members.map(({ member, ...usage }) => (
           <OrganizationUsageRow
             key={member.id}
             action={
               organization.role === "owner" && member.role !== "owner" ? (
-                <OrganizationMemberMenu
-                  member={member}
-                  onRemove={() => setRemoving(member)}
+                <OrganizationMemberAction
+                  className="text-destructive hover:text-destructive"
+                  icon={UserX}
+                  label="Remove"
+                  onClick={() => setRemoving(member)}
+                  target={`@${member.username}`}
                 />
               ) : null
             }
+            badge={member.role === "owner" ? "Owner" : undefined}
             name={`@${member.username}`}
-            onOpenChange={(open) => onOpen(open ? member.id : null)}
+            onOpenChange={(open) => setOpenId(open ? member.id : null)}
             open={openId === member.id}
-            role={member.role}
             total={total}
             usage={usage}
           >
             <div className="grid gap-6 xl:grid-cols-2">
-              <OrganizationMemberChart
-                connectionId={connectionId}
-                memberId={member.id}
-                model={model}
-              />
+              <OrganizationMemberChart memberId={member.id} />
 
               <OrganizationUsageSplit
                 agents={agentsQuery.data}
@@ -145,7 +119,7 @@ export default function OrganizationMembersList({
         {formerRows.length > 0 ? (
           <OrganizationUsageRow
             name="Former members"
-            onOpenChange={(open) => onOpen(open ? FORMER_ID : null)}
+            onOpenChange={(open) => setOpenId(open ? FORMER_ID : null)}
             open={openId === FORMER_ID}
             total={total}
             usage={organizationRowTotals(formerRows)}
@@ -157,7 +131,7 @@ export default function OrganizationMembersList({
             />
           </OrganizationUsageRow>
         ) : null}
-      </ul>
+      </OrganizationMembersTable>
 
       <OrganizationMemberRemoveDialog
         member={removing}
