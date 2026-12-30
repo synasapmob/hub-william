@@ -439,8 +439,12 @@ only when all hold:
 | Provider family         | Counts as complete                                                                                                                                                                          |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | ChatGPT, Grok, DeepSeek | `response.completed` and no failure; or a Chat Completions `finish_reason` of `stop`, `tool_calls` or `function_call` followed by `[DONE]`. A `failed` or `incomplete` status never counts. |
-| Claude                  | `message_stop` after a stop reason of `end_turn`, `stop_sequence` or `refusal` (`tool_use` and `max_tokens` turns are not recorded)                                                         |
+| Claude                  | `message_stop` after a stop reason of `end_turn`, `stop_sequence`, `tool_use` or `refusal` (`max_tokens` turns are not recorded)                                                            |
 | Gemini                  | candidate index 0 with `finishReason: STOP`                                                                                                                                                 |
+
+A body counts as a stream when its content type is `text/event-stream` or it does
+not open like JSON: ChatGPT streams to the Codex CLI with that header missing or
+set to `text/plain`.
 
 A non-streaming JSON body is recorded unless its status is `failed` or
 `incomplete`; Claude and Gemini JSON bodies also need their stop marker. A JSON
