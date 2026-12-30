@@ -49,7 +49,8 @@ A tool folder is bundled into the website and published under its kind and its o
 | Tool                         | Extra section                                                |
 | ---------------------------- | ------------------------------------------------------------ |
 | `gateway`, `opencode`, `omp` | Install commands (and, for `gateway`, the config they write) |
-| `link-skills`, `memory`      | Install or run command                                       |
+| `link-skills`                | Install commands and the uninstall command                   |
+| `memory`                     | Run commands                                                 |
 | `download-reel`              | Usage command and the fetch-and-preview form                 |
 | `edge-tts`                   | Usage command and the live generator                         |
 | `vosk`                       | The in-browser recorder                                      |
