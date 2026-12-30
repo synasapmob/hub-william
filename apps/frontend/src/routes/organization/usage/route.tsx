@@ -1,10 +1,6 @@
-import { Navigate, useLocation } from "react-router";
+import { Navigate } from "react-router";
 
-// Usage lives on Members. An old link keeps the member it pointed at.
+// Usage lives on Members. Old links still lead there.
 export default function OrganizationUsageRoute() {
-  const { search } = useLocation();
-
-  return (
-    <Navigate replace to={{ pathname: "/organization/members", search }} />
-  );
+  return <Navigate replace to="/organization/members" />;
 }

@@ -4,16 +4,14 @@ import OrganizationUsageChart from "@/routes/organization/components/organizatio
 import OrganizationUsageChartSkeleton from "@/routes/organization/components/organization-usage-chart-skeleton";
 
 interface OrganizationMemberChartProps {
-  connectionId?: string;
   memberId: string;
-  model?: string;
 }
 
-/** A member's requests by day, within the filters of the page. */
-export default function OrganizationMemberChart(
-  filters: OrganizationMemberChartProps,
-) {
-  const usageQuery = useOrganizationUsageQuery(filters);
+/** A member's requests by day, within the range of the page. */
+export default function OrganizationMemberChart({
+  memberId,
+}: OrganizationMemberChartProps) {
+  const usageQuery = useOrganizationUsageQuery({ memberId });
 
   if (usageQuery.isLoadingError) {
     return (
