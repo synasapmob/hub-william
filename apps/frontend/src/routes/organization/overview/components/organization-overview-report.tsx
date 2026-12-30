@@ -27,7 +27,7 @@ import {
 
 import OrganizationMetric from "./organization-metric";
 import OrganizationOverviewSkeleton from "./organization-overview-skeleton";
-import OrganizationTopModels from "./organization-top-models";
+import OrganizationTopProviders from "./organization-top-providers";
 import OrganizationTrend from "./organization-trend";
 
 const report = tv({
@@ -123,7 +123,7 @@ export default function OrganizationOverviewReport() {
           {members.length === 1 ? "member" : "members"}
         </OrganizationMetric>
 
-        <OrganizationTopModels rows={rows} />
+        <OrganizationTopProviders rows={rows} />
       </div>
 
       <Tabs

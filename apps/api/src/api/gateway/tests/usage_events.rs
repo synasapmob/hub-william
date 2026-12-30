@@ -292,6 +292,51 @@ async fn a_finished_request_is_recorded_even_if_the_client_leaves_as_the_stream_
     );
 }
 
+/// What ChatGPT answers the Codex CLI: a stream whose content type is missing or
+/// says `text/plain`.
+#[sqlx::test]
+async fn a_stream_without_an_event_stream_content_type_is_still_counted(pool: PgPool) {
+    let fixture = fixture(&pool).await;
+    let base = serve(
+        Router::new()
+            .route(
+                "/missing",
+                get(|| async { Response::new(Body::from(FINISHED)) }),
+            )
+            .route(
+                "/plain",
+                get(|| async {
+                    (
+                        [(header::CONTENT_TYPE, "text/plain; charset=utf-8")],
+                        FINISHED,
+                    )
+                }),
+            ),
+    )
+    .await;
+
+    for path in ["missing", "plain"] {
+        let upstream = reqwest::get(format!("{base}/{path}")).await.unwrap();
+        let response = upstream_response_with_usage(upstream, Some(event(&pool, &fixture, true)))
+            .await
+            .unwrap();
+        to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+    }
+
+    let rows: Vec<(String, Option<i64>, Option<i64>)> = sqlx::query_as(
+        "SELECT provider, input_tokens, output_tokens FROM organization_usage_events
+         WHERE org_id = $1",
+    )
+    .bind(fixture.org_id)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        rows,
+        vec![("chatgpt".to_owned(), Some(1_000_000), Some(100_000)); 2]
+    );
+}
+
 #[sqlx::test]
 async fn organization_requests_that_finish_are_recorded_in_both_tables(pool: PgPool) {
     let fixture = fixture(&pool).await;

@@ -220,6 +220,25 @@ fn usage_observer_includes_claude_cached_input_and_final_output() {
 }
 
 #[test]
+fn usage_observer_counts_claude_turns_that_call_a_tool() {
+    let usage = Some(TokenUsage {
+        input_tokens: Some(5),
+        output_tokens: Some(8),
+        cached_tokens: None,
+    });
+
+    let mut streamed = UsageObserver::new(AgentProvider::Claude, true);
+    streamed.push(b"data: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":5,\"output_tokens\":1}}}\n\n");
+    streamed.push(b"data: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"tool_use\"},\"usage\":{\"output_tokens\":8}}\n\n");
+    streamed.push(b"data: {\"type\":\"message_stop\"}\n\n");
+    assert_eq!(streamed.finish_with_completion(), (true, usage));
+
+    let mut json = UsageObserver::new(AgentProvider::Claude, false);
+    json.push(br#"{"type":"message","stop_reason":"tool_use","usage":{"input_tokens":5,"output_tokens":8}}"#);
+    assert_eq!(json.finish_with_completion(), (true, usage));
+}
+
+#[test]
 fn usage_observer_reads_gemini_metadata_and_bounded_json() {
     let mut observer = UsageObserver::new(AgentProvider::Gemini, true);
     observer.push(b"data: {\"response\":{\"candidates\":[{\"finishReason\":\"STOP\"}],\"usageMetadata\":{\"promptTokenCount\":10,\"totalTokenCount\":18,\"candidatesTokenCount\":5,\"cachedContentTokenCount\":4}}}\n\n");
@@ -233,7 +252,8 @@ fn usage_observer_reads_gemini_metadata_and_bounded_json() {
     );
 
     let mut oversized = UsageObserver::new(AgentProvider::Grok, false);
-    oversized.push(&vec![b'x'; MAX_USAGE_PAYLOAD_BYTES + 1]);
+    oversized.push(b"{");
+    oversized.push(&vec![b'x'; MAX_USAGE_PAYLOAD_BYTES]);
     assert!(oversized.pending.is_empty());
     assert_eq!(oversized.finish_with_completion().1, None);
 }

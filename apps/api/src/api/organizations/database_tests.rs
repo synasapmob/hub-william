@@ -26,9 +26,9 @@ use uuid::Uuid;
 
 use super::{
     CreateOrganization, InviteOrganizationMember, OrganizationAgentDetails,
-    OrganizationAgentListQuery, OrganizationPeriodQuery, OrganizationUsageQuery,
-    ShareOrganizationAgent, accept_invitation, create_organization, delete_organization,
-    invite_member,
+    OrganizationAgentListQuery, OrganizationPeriodQuery, OrganizationUsageDayProvider,
+    OrganizationUsageQuery, ShareOrganizationAgent, accept_invitation, create_organization,
+    delete_organization, invite_member,
     keys::{create_organization_key, list_organization_keys, revoke_organization_key},
     leave_organization, list_agents, list_invitations, list_members, list_organization_summaries,
     list_organizations, overview, remove_member, set_default_organization, share_agent,
@@ -359,6 +359,56 @@ async fn invitation_sharing_and_usage_obey_organization_boundary(pool: PgPool) {
     assert_eq!(summary.known_output_tokens, 5);
     assert_eq!(summary.token_known_requests, 1);
     assert_eq!(summary.daily_usage[0].known_total_tokens, 15);
+    assert_eq!(
+        summary.daily_usage[0].providers,
+        [OrganizationUsageDayProvider {
+            provider: "deepseek".to_owned(),
+            requests: 2,
+            known_total_tokens: 15,
+            token_known_requests: 1,
+        }]
+    );
+
+    // Two models of one provider add up, days stay apart, and an empty day has
+    // no providers.
+    sqlx::query(
+        "INSERT INTO organization_usage_events
+            (id, org_id, user_id, provider, model, input_tokens, output_tokens, created_at)
+         SELECT gen_random_uuid(), $1, $2, provider, model, 100, 20, NOW() - INTERVAL '2 days'
+         FROM (VALUES ('claude', 'claude-opus'), ('claude', 'claude-sonnet'),
+                      ('chatgpt', 'gpt')) AS events (provider, model)",
+    )
+    .bind(org.id)
+    .bind(member.id)
+    .execute(&state.pool)
+    .await
+    .unwrap();
+    let Json(split) = overview(
+        State(state.clone()),
+        member.jar.clone(),
+        Path(org.id),
+        Query(OrganizationPeriodQuery { days: Some(3) }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(split.daily_usage.len(), 3);
+    assert_eq!(split.daily_usage[0].requests, 3);
+    assert_eq!(split.daily_usage[0].known_total_tokens, 360);
+    assert_eq!(
+        split.daily_usage[0]
+            .providers
+            .iter()
+            .map(|usage| (
+                usage.provider.as_str(),
+                usage.requests,
+                usage.known_total_tokens
+            ))
+            .collect::<Vec<_>>(),
+        [("claude", 2, 240), ("chatgpt", 1, 120)]
+    );
+    assert_eq!(split.daily_usage[1].requests, 0);
+    assert!(split.daily_usage[1].providers.is_empty());
+    assert_eq!(split.daily_usage[2].requests, 2);
 
     let Json(filtered) = usage(
         State(state.clone()),

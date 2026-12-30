@@ -45,6 +45,8 @@ export default function OrganizationInvitedRow({
 
       <TableCell>—</TableCell>
 
+      <TableCell>—</TableCell>
+
       <TableCell className="pr-4 text-right">
         {organization.role === "owner" ? (
           <OrganizationMemberAction

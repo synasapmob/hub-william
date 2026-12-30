@@ -23,12 +23,12 @@ export default function OrganizationOverviewSkeleton() {
           </OrganizationTile>
         ))}
 
-        <OrganizationTile label="Top models">
-          <div aria-hidden="true" className="mt-2">
+        <OrganizationTile label="Top providers">
+          <div aria-hidden="true" className="mt-1.5">
             {skeletonLines.map((key) => (
               <div
                 key={key}
-                className="flex h-4 items-center justify-between gap-2 pointer-coarse:h-6"
+                className="flex h-5 items-center justify-between gap-2"
               >
                 <Skeleton className="h-2.5 w-20 bg-zinc-200" />
 

@@ -36,6 +36,10 @@ export default function OrganizationMembersSkeleton() {
               <Skeleton className="h-3 w-10 bg-zinc-200" />
             </TableCell>
 
+            <TableCell>
+              <Skeleton className="h-3 w-16 bg-zinc-200" />
+            </TableCell>
+
             <TableCell className="pr-4">
               <Skeleton className="ml-auto h-7 w-20 rounded-lg bg-zinc-100" />
             </TableCell>

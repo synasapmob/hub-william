@@ -52,6 +52,16 @@ class ProviderCatalogueService {
   }
 
   /**
+   * Find the provider that usage was recorded under, which may have since left
+   * the catalogue
+   */
+  find(value: string): CatalogueProvider | undefined {
+    return catalogue.providers.find(
+      (provider) => provider.id === value.toLowerCase(),
+    );
+  }
+
+  /**
    * Whether a provider authenticates with an API key
    */
   isApiKeyProvider(id: ProviderId): id is ApiKeyProviderId {

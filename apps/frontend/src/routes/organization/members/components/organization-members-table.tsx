@@ -43,7 +43,7 @@ export default function OrganizationMembersTable({
         <TableRow className="hover:bg-transparent">
           <TableHead
             className={columnHead({
-              className: "w-[32%] pl-4",
+              className: "w-[26%] pl-4",
             })}
           >
             Member
@@ -67,6 +67,10 @@ export default function OrganizationMembersTable({
 
           <TableHead className={columnHead({ className: "w-[12%]" })}>
             Tokens
+          </TableHead>
+
+          <TableHead className={columnHead({ className: "w-[12%]" })}>
+            Joined
           </TableHead>
 
           <TableHead
