@@ -113,7 +113,7 @@ The routes live in `apps/frontend/src/routes/organization/`; the service is `src
 | `/organization/members` | A table of each member's traffic, requests and tokens, over a 7, 30 or 90 day range; View usage on a member shows their days and their usage by model and agent. Pending invitations |
 | `/organization/usage`   | Redirects to `/organization/members`, for links from when usage had a page of its own                                                                                                |
 
-- **Agent detail dialog.** Usage metrics show for providers with `usage_metrics`. A 30-day organization usage section appears when the agent has requests. The sharer sees credential refresh, Reset credits and, for a `reauth_required` account with a `validationUrl`, Verify with Google. The sharer and the organization owner see Remove from organization, which only unlinks.
+- **Agent detail dialog.** Usage metrics show for providers with `usage_metrics`. A 30-day organization usage section appears when the agent has requests. The sharer sees credential refresh, Reset credits and, for a `reauth_required` account with a `validationUrl`, Verify with Google. The sharer and the organization owner see Remove, which only unlinks. Connected is the day the account was linked to the organization, not the day it was connected in Workspace.
 - **Connect Agent** offers "share a connected agent" for the viewer's unshared, connected accounts, or connects a new account and shares it automatically.
 - **Actives** is the percentage of accepted members with at least one request in the range. Pending invitations and people who left do not count.
 - **Period before.** The Overview asks for twice the selected days and adds up the first half of `daily_usage`.

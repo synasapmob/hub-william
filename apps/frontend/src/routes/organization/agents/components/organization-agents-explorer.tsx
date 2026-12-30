@@ -33,6 +33,7 @@ import type { OrganizationAgentDetails } from "@/services/organizations/organiza
 import {
   availabilityLabel,
   formatCount,
+  formatDate,
   formatTokenCount,
   providerLabel,
 } from "@/routes/organization/utils/organization-format";
@@ -135,6 +136,20 @@ export default function OrganizationAgentsExplorer({
       30,
     ],
   });
+
+  // An account's owner gets it beside Refresh, the organization owner alone.
+  const removeButton = selectedAgent ? (
+    <Button
+      disabled={removing || refreshing}
+      onClick={() => onRemove(selectedAgent.id)}
+      size="sm"
+      type="button"
+      variant="destructive"
+    >
+      <Trash2 aria-hidden="true" />
+      Remove
+    </Button>
+  ) : null;
 
   return (
     <>
@@ -268,7 +283,7 @@ export default function OrganizationAgentsExplorer({
                         </p>
 
                         <p className="mt-1 truncate text-[11px] text-zinc-400">
-                          Linked from @{agent.ownerUsername}'s Workspace
+                          Linked by @{agent.ownerUsername}
                         </p>
 
                         {primaryUsage ? (
@@ -419,8 +434,19 @@ export default function OrganizationAgentsExplorer({
                   <dl className="space-y-2 text-[11px]">
                     <Flex className="items-center justify-between gap-3">
                       <dt className="text-zinc-400">Source</dt>
+                      <dd className="truncate">
+                        Linked by @{selectedAgent.ownerUsername}
+                      </dd>
+                    </Flex>
+
+                    <Flex className="items-center justify-between gap-3">
+                      <dt className="text-zinc-400">Connected</dt>
                       <dd>
-                        Linked from @{selectedAgent.ownerUsername}'s Workspace
+                        {/* When the account was linked to this organization,
+                            not when it was connected in Workspace. */}
+                        <time dateTime={selectedAgent.createdAt}>
+                          {formatDate(selectedAgent.createdAt)}
+                        </time>
                       </dd>
                     </Flex>
 
@@ -431,12 +457,6 @@ export default function OrganizationAgentsExplorer({
                       </dd>
                     </Flex>
                   </dl>
-
-                  <p className="text-[11px]/relaxed text-zinc-500">
-                    This is the same account, not a copy. Refreshing or
-                    reconnecting it in Workspace updates it here, and deleting
-                    it in Workspace removes it from this organization.
-                  </p>
 
                   {selectedAgent.availabilityStatus === "reauth_required" &&
                   !ownsSelectedAgent ? (
@@ -455,46 +475,32 @@ export default function OrganizationAgentsExplorer({
                       disabled={refreshing || removing}
                       onRefresh={() => onRefresh(selectedAgent.id)}
                       onRefreshComplete={onRefreshComplete}
-                    />
-                  ) : null}
+                    >
+                      {selectedAgent.availabilityStatus === "reauth_required" &&
+                      selectedAgent.validationUrl ? (
+                        <Button asChild size="sm" variant="outline">
+                          <a
+                            href={selectedAgent.validationUrl}
+                            rel="noreferrer"
+                            target="_blank"
+                          >
+                            Verify with Google
+                            <ExternalLink aria-hidden="true" />
+                          </a>
+                        </Button>
+                      ) : null}
 
-                  {ownsSelectedAgent &&
-                  selectedAgent.availabilityStatus === "reauth_required" &&
-                  selectedAgent.validationUrl ? (
-                    <Button asChild size="sm" variant="outline">
-                      <a
-                        href={selectedAgent.validationUrl}
-                        rel="noreferrer"
-                        target="_blank"
-                      >
-                        Verify with Google
-                        <ExternalLink aria-hidden="true" />
-                      </a>
-                    </Button>
-                  ) : null}
+                      {removeButton}
+                    </AgentsCredentialRefresh>
+                  ) : (
+                    removeButton
+                  )}
 
                   {removeError && removeErrorId === selectedAgent.id ? (
                     <p role="alert" className="text-xs text-destructive">
                       {removeError}
                     </p>
                   ) : null}
-
-                  <p className="text-[11px]/relaxed text-zinc-500">
-                    Removing it only unlinks it from this organization. The
-                    Workspace account stays connected.
-                  </p>
-
-                  <Button
-                    className="ml-auto"
-                    disabled={removing || refreshing}
-                    onClick={() => onRemove(selectedAgent.id)}
-                    size="sm"
-                    type="button"
-                    variant="destructive"
-                  >
-                    <Trash2 aria-hidden="true" />
-                    Remove from organization
-                  </Button>
                 </footer>
               ) : null}
             </article>
