@@ -3,6 +3,7 @@ import { Download, GitPullRequest } from "lucide-react";
 
 import CatalogueFiles from "@/components/catalogue-files";
 import CatalogueSection from "@/components/catalogue-section";
+import CopyCommand from "@/components/copy-command";
 import Flex from "@/components/ui/flex";
 import {
   Sheet,
@@ -11,6 +12,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import useSiteOrigin from "@/hooks/use-site-origin";
 import {
   catalogService,
   GITHUB_REPOSITORY_URL,
@@ -24,7 +26,7 @@ import ToolsCatalogToolUsage from "./tools-catalog-tool-usage";
 import ToolsCatalogVosk from "./tools-catalog-vosk";
 
 /** Collections whose sheet shows how to install them. */
-const INSTALL_USAGE_IDS = ["gateway", "link-skills", "memory"];
+const INSTALL_USAGE_IDS = ["gateway", "memory"];
 
 interface ToolsCatalogCollectionDetailProps {
   collection: CatalogCollection | null;
@@ -44,6 +46,7 @@ export default function ToolsCatalogCollectionDetail({
   collection,
   onOpenChange,
 }: ToolsCatalogCollectionDetailProps) {
+  const siteOrigin = useSiteOrigin();
   const [shown, setShown] = useState(collection);
 
   if (collection && collection !== shown) setShown(collection);
@@ -120,6 +123,20 @@ export default function ToolsCatalogCollectionDetail({
             <CatalogueSection label="Build your command">
               <ToolsCatalogJobCrawler />
             </CatalogueSection>
+          ) : shown.id === "link-skills" ? (
+            <>
+              <CatalogueSection label={usageSectionLabel(shown)}>
+                <ToolsCatalogToolUsage collection={shown} />
+              </CatalogueSection>
+
+              <CatalogueSection label="How to uninstall">
+                <div className="ml-2">
+                  <CopyCommand
+                    command={`curl -fsSL ${catalogService.linkSkillsScriptUrl("unlink.sh", siteOrigin)} | bash -s -- frontend-convention`}
+                  />
+                </div>
+              </CatalogueSection>
+            </>
           ) : INSTALL_USAGE_IDS.includes(shown.id) ? (
             <CatalogueSection label={usageSectionLabel(shown)}>
               <ToolsCatalogToolUsage collection={shown} />

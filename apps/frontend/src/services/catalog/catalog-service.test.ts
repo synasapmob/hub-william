@@ -206,10 +206,10 @@ describe("contributed tools", () => {
       .find((file) => file.name === "link.sh");
 
     expect(script?.title).toBe(
-      "link-skills: install skills into ~/.agents, from Hub William or from your computer",
+      "link-skills: install skills for all the agents you use",
     );
     expect(script?.description).toMatch(
-      /^Installs the skills of any contributor of Hub William/,
+      /^Installs skills from Hub William or from your computer/,
     );
     expect(script?.description).not.toContain("#");
   });

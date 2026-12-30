@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# link-skills: install skills into ~/.agents, from Hub William or from your computer
+# link-skills: install skills for all the agents you use
 #
-# Installs the skills of any contributor of Hub William, or a SKILL.md, a folder or a zip on your own computer, into ~/.agents/skills, and links the agents that do not read that folder.
+# Installs skills from Hub William or from your computer into ~/.agents/skills, and links the agents that do not read that folder.
 #
 # From Hub William. Everything is asked for with its @, the way the Skills page calls
 # it: a skill is @owner/skill, and a contributor is @owner.
