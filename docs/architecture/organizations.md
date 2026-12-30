@@ -65,7 +65,7 @@ The default is the organization the Organization pages open with. It lives on th
 
 - An owner invites by Hub username. The invitee sees the invitation in the sidebar bell and in the My organizations dialog (below) and accepts or declines it.
 - Accepting makes the organization the invitee's default.
-- `GET /organizations/{id}/members` is visible to every accepted member. The Members page lists the accepted members with their usage, busiest first, then the pending invitations. Everyone sees the Invite button; for anyone but the owner it is greyed out and says so on hover. The owner additionally gets Cancel on each pending invitation and a menu on each accepted member, where Remove asks for confirmation first.
+- `GET /organizations/{id}/members` is visible to every accepted member. The Members page lists the accepted members with their usage, busiest first, then the pending invitations. Everyone sees the Invite button; for anyone but the owner it is greyed out and says so on hover. The owner additionally gets Cancel on each pending invitation and Remove on each accepted member, which asks for confirmation first.
 - The owner's membership cannot be deleted, cannot be left and cannot be reassigned. Owners delete the organization.
 
 ## Linked agents
@@ -98,7 +98,7 @@ The routes live in `apps/frontend/src/routes/organization/`; the service is `src
 
 - It loads `GET /organizations` and `GET /organization-invitations` for a signed-in user. The displayed organization is the one with `isDefault`, else the first in the list.
 - `loading` is true while the session check or the first organization list is pending. In that state it renders a header skeleton and an `<Outlet>` with `organization = null`; each page renders its own skeleton.
-- The `<Outlet>` is keyed by organization id (`"loading"` while unknown), so choosing another organization remounts the page. The layout also drops the `member`, `agent` and `model` parameters, which belonged to the organization on show.
+- The `<Outlet>` is keyed by organization id (`"loading"` while unknown), so choosing another organization remounts the page.
 - Sub-pages redirect to `/organization` when the session has loaded and the viewer is signed out, or the list loaded without error and is empty.
 - A signed-out viewer sees a sign-in call to action; a signed-in viewer with no organization sees an inline create form and a My organizations button, so invitations stay within reach.
 - Once the viewer belongs to an organization, the header is its name. The name opens a menu that lists the available organizations and switches between them. The My organizations and New organization buttons sit at the other end of the header.
@@ -110,21 +110,22 @@ The routes live in `apps/frontend/src/routes/organization/`; the service is `src
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `/organization`         | Overview of a 7, 30 (default) or 90 day range: requests and tokens against the period before, Actives, the three most used models and a daily chart                                  |
 | `/organization/agents`  | Provider and account explorer of shared agents, fetched with `include_usage=true`. All / Mine filter and search over label, owner and plan. Opening an agent shows its detail dialog |
-| `/organization/members` | Each member's share, requests and tokens, with range, agent and model filters; opening a member shows their days and their usage by model and agent. Pending invitations             |
-| `/organization/usage`   | Redirects to `/organization/members` with the same parameters, for links from when usage had a page of its own                                                                       |
+| `/organization/members` | A table of each member's traffic, requests and tokens, over a 7, 30 or 90 day range; View usage on a member shows their days and their usage by model and agent. Pending invitations |
+| `/organization/usage`   | Redirects to `/organization/members`, for links from when usage had a page of its own                                                                                                |
 
 - **Agent detail dialog.** Usage metrics show for providers with `usage_metrics`. A 30-day organization usage section appears when the agent has requests. The sharer sees credential refresh, Reset credits and, for a `reauth_required` account with a `validationUrl`, Verify with Google. The sharer and the organization owner see Remove from organization, which only unlinks.
 - **Connect Agent** offers "share a connected agent" for the viewer's unshared, connected accounts, or connects a new account and shares it automatically.
 - **Actives** is the percentage of accepted members with at least one request in the range. Pending invitations and people who left do not count.
 - **Period before.** The Overview asks for twice the selected days and adds up the first half of `daily_usage`.
+- **Traffic.** A member's percentage of the organization's requests in the range. It is not a quota: organizations put no limit on what a member uses in total.
 - **Former members.** Usage outlives a membership, so the requests of people who left are added up in one row. Without it the shares would not reach the organization's total.
-- **Members parameters.** `agent` (a connection id), `model` and `member` (the open row) live in the URL. The Overview links its top models through `model`. The page filters one unfiltered `usage` response in the browser; only the chart of an open member makes a filtered request. The agent filter leaves out the providers the website hides (`isListedProvider`); what they served stays in the numbers. An unknown agent or member is ignored, and a model without usage in the range stays chosen and shows zeros.
+- **Open member.** Which row shows its usage is not in the URL: a refresh or leaving the page closes it. The table reads one unfiltered `usage` response; only the chart of the open member makes a filtered request.
 
 ### My organizations dialog
 
 The dialog has two tabs, and the `tab` parameter in the URL says which one is open: `?tab=my-organization` is Joined and `?tab=invitations` is Invitations (constants in `src/utils/utils.organization-tabs.ts`). The header button opens Joined, the sidebar bell links to Invitations, and closing the dialog deletes the parameter.
 
 - The Joined table comes from one `GET /organization-summaries` request, enabled only while the dialog is open. It lists every joined organization with its owner, agents, members and creation date.
-- Selecting a row calls `PUT /organizations/{id}/default` (skipped when the row is already the default), then updates the cached lists and drops the parameters of the Members page. The header menu makes the same call but switches at once, and switches back if the call fails.
+- Selecting a row calls `PUT /organizations/{id}/default` (skipped when the row is already the default), then updates the cached lists. The header menu makes the same call but switches at once, and switches back if the call fails.
 - An owner gets Delete (`DELETE /organizations/{id}`) and a member gets Leave (`DELETE /organizations/{id}/membership`). Afterwards cached queries for that organization are not refetched, because they would only return 403.
 - The Invitations tab lists the organizations that invited the viewer, with who invited them and when. Join (`POST .../accept`) makes the organization the default and returns to Joined; Decline is `DELETE`. Their count shows on the tab and next to My organizations in the header.

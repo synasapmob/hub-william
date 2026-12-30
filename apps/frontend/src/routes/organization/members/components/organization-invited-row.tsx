@@ -1,12 +1,16 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { X } from "lucide-react";
 import { toast } from "sonner";
 
-import { Button } from "@/components/ui/button";
+import { TableCell, TableRow } from "@/components/ui/table";
 import { organizationsService } from "@/services/organizations/organizations-service";
 import type {
   Organization,
   OrganizationMember,
 } from "@/services/organizations/organizations-types";
+
+import OrganizationMemberAction from "./organization-member-action";
+import OrganizationMemberName from "./organization-member-name";
 
 interface OrganizationInvitedRowProps {
   member: OrganizationMember;
@@ -30,29 +34,28 @@ export default function OrganizationInvitedRow({
   });
 
   return (
-    <li className="col-span-full grid min-h-12 grid-cols-subgrid items-center px-3 py-2.5 text-zinc-500 sm:px-4">
-      <div className="col-span-2 min-w-0 pl-5 lg:col-span-6">
-        <p className="truncate" title={`@${member.username}`}>
-          @{member.username}
-        </p>
+    <TableRow className="text-zinc-500 hover:bg-transparent">
+      <TableCell className="h-12 pl-4">
+        <OrganizationMemberName badge="Invited" name={`@${member.username}`} />
+      </TableCell>
 
-        <p className="mt-0.5 text-[11px] text-zinc-400">
-          Invited · waiting for them to accept
-        </p>
-      </div>
+      <TableCell>—</TableCell>
 
-      {organization.role === "owner" ? (
-        <Button
-          className="justify-self-end text-xs lg:col-start-7"
-          disabled={cancelMutation.isPending}
-          onClick={() => cancelMutation.mutate()}
-          size="sm"
-          variant="outline"
-        >
-          {cancelMutation.isPending ? "Canceling…" : "Cancel"}
-          <span className="sr-only"> invitation of @{member.username}</span>
-        </Button>
-      ) : null}
-    </li>
+      <TableCell>—</TableCell>
+
+      <TableCell>—</TableCell>
+
+      <TableCell className="pr-4 text-right">
+        {organization.role === "owner" ? (
+          <OrganizationMemberAction
+            disabled={cancelMutation.isPending}
+            icon={X}
+            label={cancelMutation.isPending ? "Canceling…" : "Cancel"}
+            onClick={() => cancelMutation.mutate()}
+            target={`invitation of @${member.username}`}
+          />
+        ) : null}
+      </TableCell>
+    </TableRow>
   );
 }
