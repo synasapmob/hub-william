@@ -2064,6 +2064,18 @@ export interface components {
       date: string;
       /** Format: int64 */
       known_total_tokens: number;
+      /** @description The day split by provider, most requests first. Empty on a day without usage. */
+      providers: components["schemas"]["OrganizationUsageDayProvider"][];
+      /** Format: int64 */
+      requests: number;
+      /** Format: int64 */
+      token_known_requests: number;
+    };
+    /** @description All the models of one provider, within a day. */
+    OrganizationUsageDayProvider: {
+      /** Format: int64 */
+      known_total_tokens: number;
+      provider: string;
       /** Format: int64 */
       requests: number;
       /** Format: int64 */

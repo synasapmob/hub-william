@@ -27,7 +27,7 @@ export default function OrganizationUsageChartSkeleton() {
             className="h-full min-w-0 flex-1 items-end justify-center px-px"
           >
             <Skeleton
-              className="w-full max-w-5 rounded-t rounded-b-none bg-zinc-200"
+              className="w-full rounded-t rounded-b-none bg-zinc-200"
               style={{ height: `${height}%` }}
             />
           </Flex>

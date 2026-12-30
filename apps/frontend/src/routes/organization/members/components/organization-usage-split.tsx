@@ -1,3 +1,5 @@
+import { Fragment } from "react";
+
 import {
   Table,
   TableBody,
@@ -6,42 +8,45 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import {
-  formatCount,
-  formatTokenCount,
-  providerLabel,
-} from "@/routes/organization/utils/organization-format";
-import type {
-  OrganizationAgent,
-  OrganizationUsageBreakdown,
-} from "@/services/organizations/organizations-types";
+import { stickyHead } from "@/routes/organization/components/organization-manage-column-head";
+import OrganizationProviderName from "@/routes/organization/components/organization-provider-name";
+import { modelLabel } from "@/routes/organization/utils/organization-format";
+import type { OrganizationUsageBreakdown } from "@/services/organizations/organizations-types";
+import { organizationProvidersUsage } from "@/utils/utils.organization-usage";
+
+import OrganizationUsageSplitCounts from "./organization-usage-split-counts";
 
 interface OrganizationUsageSplitProps {
-  agents: OrganizationAgent[];
-  // Names the member of each row, for a table that covers several people.
+  // Names the member of each model, for a table that covers several people.
   named?: boolean;
   rows: OrganizationUsageBreakdown[];
 }
 
-/** Usage split by model and agent. */
+/** Usage split by provider, each with its total and then its models. */
 export default function OrganizationUsageSplit({
-  agents,
   named = false,
   rows,
 }: OrganizationUsageSplitProps) {
-  const ownerById = new Map(
-    agents.map((agent) => [agent.id, agent.ownerUsername]),
-  );
-
   return (
-    <Table className="text-xs">
-      <TableHeader>
+    <Table
+      className="text-xs"
+      // As tall as the chart next to it, legend and dates included. Models past
+      // that scroll under the column heads.
+      containerProps={{
+        "aria-label": "Usage by model",
+        className:
+          "scroll-shadow-b max-h-53 overflow-y-auto rounded-sm outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
+        role: "region",
+        tabIndex: 0,
+      }}
+    >
+      <TableHeader className={stickyHead()}>
         <TableRow className="hover:bg-transparent">
+          <TableHead className="h-8 text-[11px]">Models</TableHead>
+
           {named ? (
             <TableHead className="h-8 text-[11px]">Member</TableHead>
           ) : null}
-
-          <TableHead className="h-8 text-[11px]">Model and agent</TableHead>
 
           <TableHead className="h-8 text-right text-[11px]">Requests</TableHead>
 
@@ -53,47 +58,48 @@ export default function OrganizationUsageSplit({
 
       <TableBody className="tabular-nums">
         {rows.length > 0 ? (
-          rows.map((row) => (
-            <TableRow
-              key={`${row.memberId}:${row.connectionId}:${row.provider}:${row.model}`}
-            >
-              {named ? (
-                <TableCell className="wrap-anywhere whitespace-normal">
-                  @{row.username}
+          organizationProvidersUsage(rows).map((group) => (
+            <Fragment key={group.provider}>
+              <TableRow className="border-t border-b-0 font-medium text-zinc-900 first:border-t-0">
+                <TableCell>
+                  <OrganizationProviderName provider={group.provider} />
                 </TableCell>
-              ) : null}
 
-              <TableCell className="wrap-anywhere whitespace-normal">
-                <p className="font-mono">{row.model ?? "Unknown model"}</p>
+                {named ? <TableCell /> : null}
 
-                <p className="mt-0.5 text-[11px] text-zinc-500">
-                  {providerLabel(row.provider)}
-                  {row.connectionId && ownerById.has(row.connectionId)
-                    ? ` · @${ownerById.get(row.connectionId)}`
-                    : null}
-                </p>
-              </TableCell>
+                <OrganizationUsageSplitCounts usage={group} />
+              </TableRow>
 
-              <TableCell className="text-right">
-                {formatCount(row.requests)}
-              </TableCell>
+              {group.models.map((row) => (
+                <TableRow
+                  key={`${row.memberId}:${row.model}`}
+                  className="border-0 text-zinc-500 *:pt-0"
+                >
+                  <TableCell className="pl-8">
+                    <p
+                      className="max-w-52 truncate font-mono"
+                      title={row.model ?? undefined}
+                    >
+                      {modelLabel(row.provider, row.model)}
+                    </p>
+                  </TableCell>
 
-              <TableCell className="text-right">
-                {row.tokenKnownRequests > 0
-                  ? formatTokenCount(row.knownInputTokens)
-                  : "—"}
-              </TableCell>
+                  {named ? (
+                    <TableCell className="wrap-anywhere whitespace-normal">
+                      @{row.username}
+                    </TableCell>
+                  ) : null}
 
-              <TableCell className="text-right">
-                {row.tokenKnownRequests > 0
-                  ? formatTokenCount(row.knownOutputTokens)
-                  : "—"}
-              </TableCell>
-            </TableRow>
+                  <OrganizationUsageSplitCounts usage={row} />
+                </TableRow>
+              ))}
+            </Fragment>
           ))
         ) : (
           <TableRow>
             <TableCell>—</TableCell>
+
+            {named ? <TableCell /> : null}
 
             <TableCell className="text-right">0</TableCell>
 

@@ -9,7 +9,7 @@ import {
   organizationAxisTop,
   organizationDayTotals,
   organizationMembersUsage,
-  organizationModelsUsage,
+  organizationProvidersUsage,
   organizationRowTotals,
   organizationShare,
   organizationTokensKnown,
@@ -95,21 +95,6 @@ describe("organizationMembersUsage", () => {
   });
 });
 
-describe("organizationModelsUsage", () => {
-  it("adds up each model across members and keeps an unnamed model", () => {
-    expect(
-      organizationModelsUsage([
-        row("lan", "a", 1),
-        row("minh", "a", 2),
-        row("lan", null, 5),
-      ]).map(({ model, requests }) => [model, requests]),
-    ).toEqual([
-      [null, 5],
-      ["a", 3],
-    ]);
-  });
-});
-
 describe("usage totals", () => {
   it("counts the requests that reported tokens apart from all requests", () => {
     expect(
@@ -123,12 +108,14 @@ describe("usage totals", () => {
         {
           date: "2026-12-28",
           knownTotalTokens: 30,
+          providers: [],
           requests: 3,
           tokenKnownRequests: 2,
         },
         {
           date: "2026-12-29",
           knownTotalTokens: 0,
+          providers: [],
           requests: 1,
           tokenKnownRequests: 0,
         },
@@ -184,5 +171,65 @@ describe("organizationAxisTop", () => {
   ])("rounds %i up to %i", (maximum, top) => {
     expect(organizationAxisTop(maximum)).toBe(top);
     expect(Number.isInteger(top / 2)).toBe(true);
+  });
+});
+
+describe("organizationProvidersUsage", () => {
+  it("groups models under their provider, most used first", () => {
+    const usage = organizationProvidersUsage([
+      { ...row("minh", "gpt-6-sol", 5), provider: "chatgpt" },
+      { ...row("minh", "claude-sonnet-5-6", 2), provider: "claude" },
+      { ...row("minh", "claude-opus-5-6", 4), provider: "claude" },
+    ]);
+
+    expect(
+      usage.map(({ models, provider, requests }) => [
+        provider,
+        requests,
+        models.map((item) => item.model),
+      ]),
+    ).toEqual([
+      ["claude", 6, ["claude-opus-5-6", "claude-sonnet-5-6"]],
+      ["chatgpt", 5, ["gpt-6-sol"]],
+    ]);
+    expect(usage[0]).toMatchObject({
+      knownInputTokens: 600,
+      knownOutputTokens: 60,
+    });
+  });
+
+  it("adds up one model used through several connections", () => {
+    const [usage] = organizationProvidersUsage([
+      { ...row("minh", "claude-opus-5-6", 4), connectionId: "a" },
+      { ...row("minh", "claude-opus-5-6", 3, 0), connectionId: "b" },
+    ]);
+
+    expect(usage?.models).toHaveLength(1);
+    expect(usage?.models[0]).toMatchObject({
+      knownInputTokens: 400,
+      requests: 7,
+      tokenKnownRequests: 4,
+    });
+  });
+
+  it("adds up a provider across members and unnamed models", () => {
+    const [usage] = organizationProvidersUsage([
+      row("lan", "a", 1),
+      row("minh", "a", 2),
+      row("lan", null, 5),
+    ]);
+
+    expect(usage?.requests).toBe(8);
+    expect(usage?.models[0]?.model).toBeNull();
+  });
+
+  it("keeps the same model of two people apart", () => {
+    const [usage] = organizationProvidersUsage([
+      row("minh", "claude-opus-5-6", 4),
+      row("lan", "claude-opus-5-6", 3),
+    ]);
+
+    expect(usage?.requests).toBe(7);
+    expect(usage?.models.map((item) => item.username)).toHaveLength(2);
   });
 });

@@ -6694,7 +6694,8 @@
           "date",
           "requests",
           "known_total_tokens",
-          "token_known_requests"
+          "token_known_requests",
+          "providers"
         ],
         "properties": {
           "date": {
@@ -6703,6 +6704,40 @@
           "known_total_tokens": {
             "type": "integer",
             "format": "int64"
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrganizationUsageDayProvider"
+            },
+            "description": "The day split by provider, most requests first. Empty on a day without usage."
+          },
+          "requests": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "token_known_requests": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "OrganizationUsageDayProvider": {
+        "type": "object",
+        "description": "All the models of one provider, within a day.",
+        "required": [
+          "provider",
+          "requests",
+          "known_total_tokens",
+          "token_known_requests"
+        ],
+        "properties": {
+          "known_total_tokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "provider": {
+            "type": "string"
           },
           "requests": {
             "type": "integer",

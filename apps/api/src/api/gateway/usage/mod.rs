@@ -37,6 +37,8 @@ const QUOTA_HEADER_PREFIXES: [&str; 4] = [
 pub(super) struct UsageObserver {
     provider: AgentProvider,
     sse: bool,
+    /// Whether the body has begun, which settles `sse`.
+    started: bool,
     pub(super) pending: Vec<u8>,
     event_data: Vec<u8>,
     overflow: bool,
@@ -54,10 +56,14 @@ pub(super) struct UsageObserver {
 }
 
 impl UsageObserver {
+    /// `sse` is what the response headers say. A body that does not open like
+    /// JSON is read as a stream whatever they say: ChatGPT streams to the Codex
+    /// CLI with no `text/event-stream` content type.
     pub(super) fn new(provider: AgentProvider, sse: bool) -> Self {
         Self {
             provider,
             sse,
+            started: false,
             pending: Vec::new(),
             event_data: Vec::new(),
             overflow: false,
@@ -75,6 +81,13 @@ impl UsageObserver {
     }
 
     pub(super) fn push(&mut self, bytes: &[u8]) {
+        if !self.started {
+            let Some(first) = bytes.iter().find(|byte| !byte.is_ascii_whitespace()) else {
+                return;
+            };
+            self.started = true;
+            self.sse = self.sse || !matches!(first, b'{' | b'[');
+        }
         if !self.sse {
             if !self.overflow
                 && self.pending.len().saturating_add(bytes.len()) <= MAX_USAGE_PAYLOAD_BYTES
@@ -177,17 +190,12 @@ impl UsageObserver {
                     }
                 }
                 Some("message_stop") => {
-                    self.completed = matches!(
-                        self.claude_stop_reason.as_deref(),
-                        Some("end_turn" | "stop_sequence" | "refusal")
-                    );
+                    self.completed = claude_finished(self.claude_stop_reason.as_deref());
                 }
                 _ if !self.sse => {
                     self.read_claude_usage(value.get("usage"));
-                    self.completed = matches!(
-                        value.get("stop_reason").and_then(Value::as_str),
-                        Some("end_turn" | "stop_sequence" | "refusal")
-                    );
+                    self.completed =
+                        claude_finished(value.get("stop_reason").and_then(Value::as_str));
                 }
                 _ => {}
             },
@@ -346,6 +354,15 @@ impl UsageObserver {
         }
         (true, self.usage.has_tokens().then_some(self.usage))
     }
+}
+
+/// Whether Claude ended the message itself. A turn that calls a tool is a whole
+/// request, as it is for the other providers; one cut off by a limit is not.
+fn claude_finished(stop_reason: Option<&str>) -> bool {
+    matches!(
+        stop_reason,
+        Some("end_turn" | "stop_sequence" | "tool_use" | "refusal")
+    )
 }
 
 fn nonnegative_i64(value: Option<&Value>) -> Option<i64> {

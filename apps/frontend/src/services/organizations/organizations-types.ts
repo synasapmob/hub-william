@@ -58,9 +58,19 @@ export interface OrganizationMember {
   username: string;
 }
 
+// All the models of one provider, within a day.
+export interface OrganizationUsageDayProvider {
+  knownTotalTokens: number;
+  provider: string;
+  requests: number;
+  tokenKnownRequests: number;
+}
+
 export interface OrganizationUsageDay {
   date: string;
   knownTotalTokens: number;
+  // Empty on a day without usage.
+  providers: OrganizationUsageDayProvider[];
   requests: number;
   tokenKnownRequests: number;
 }

@@ -16,11 +16,6 @@ interface OrganizationMemberUsage extends OrganizationUsageTotals {
   member: OrganizationMember;
 }
 
-interface OrganizationModelUsage extends OrganizationUsageTotals {
-  // Null when the provider did not name the model.
-  model: string | null;
-}
-
 const noUsage: OrganizationUsageTotals = {
   requests: 0,
   tokenKnownRequests: 0,
@@ -100,15 +95,69 @@ export function organizationMembersUsage(
   };
 }
 
-/** Usage per model, most used first. */
-export function organizationModelsUsage(rows: OrganizationUsageBreakdown[]) {
-  return Array.from(
-    groupRows(rows, (row) => row.model),
-    ([model, usage]): OrganizationModelUsage => ({ ...usage, model }),
-  ).sort(
-    (a, b) =>
-      b.requests - a.requests || (a.model ?? "").localeCompare(b.model ?? ""),
-  );
+type OrganizationUsageCounts = Pick<
+  OrganizationUsageBreakdown,
+  | "knownCachedTokens"
+  | "knownInputTokens"
+  | "knownOutputTokens"
+  | "requests"
+  | "tokenKnownRequests"
+>;
+
+export interface OrganizationProviderUsage extends OrganizationUsageCounts {
+  // One row per person and model, most used first.
+  models: OrganizationUsageBreakdown[];
+  provider: string;
+}
+
+const noCounts: OrganizationUsageCounts = {
+  knownCachedTokens: 0,
+  knownInputTokens: 0,
+  knownOutputTokens: 0,
+  requests: 0,
+  tokenKnownRequests: 0,
+};
+
+function addCounts(a: OrganizationUsageCounts, b: OrganizationUsageCounts) {
+  return {
+    knownCachedTokens: a.knownCachedTokens + b.knownCachedTokens,
+    knownInputTokens: a.knownInputTokens + b.knownInputTokens,
+    knownOutputTokens: a.knownOutputTokens + b.knownOutputTokens,
+    requests: a.requests + b.requests,
+    tokenKnownRequests: a.tokenKnownRequests + b.tokenKnownRequests,
+  };
+}
+
+/**
+ * Usage per provider and the models within it, most used first. The API splits
+ * a model further, by the connection its requests went through.
+ */
+export function organizationProvidersUsage(rows: OrganizationUsageBreakdown[]) {
+  const models = new Map<string, OrganizationUsageBreakdown>();
+  for (const row of rows) {
+    const key = JSON.stringify([row.memberId, row.provider, row.model]);
+    const same = models.get(key);
+    models.set(key, {
+      ...row,
+      ...(same ? addCounts(same, row) : null),
+      connectionId: null,
+    });
+  }
+
+  const providers = new Map<string, OrganizationProviderUsage>();
+  for (const row of models.values()) {
+    const group = providers.get(row.provider);
+    providers.set(row.provider, {
+      ...(group ? addCounts(group, row) : addCounts(row, noCounts)),
+      models: [...(group?.models ?? []), row],
+      provider: row.provider,
+    });
+  }
+
+  return Array.from(providers.values(), (group) => ({
+    ...group,
+    models: group.models.sort((a, b) => b.requests - a.requests),
+  })).sort((a, b) => b.requests - a.requests);
 }
 
 /** `part` as a percentage of `total`. Nothing out of nothing is 0%. */

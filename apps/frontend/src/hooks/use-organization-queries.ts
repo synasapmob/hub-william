@@ -23,21 +23,6 @@ export function useOrganizationMembersQuery() {
   });
 }
 
-export function useOrganizationAgentsQuery() {
-  const { organization } = useOrganizationContext();
-
-  return useQuery({
-    queryFn: organization
-      ? () => organizationsService.agents(organization.id)
-      : skipToken,
-    queryKey: [
-      ...organizationsService.queryKey,
-      organization?.id ?? null,
-      "agents",
-    ],
-  });
-}
-
 export function useOrganizationUsageQuery(
   filters: Omit<OrganizationUsageFilters, "days"> = {},
 ) {
