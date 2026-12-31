@@ -2002,6 +2002,7 @@ export interface components {
       /** Format: int64 */
       agent_count: number;
       agents: components["schemas"]["OrganizationAgent"][];
+      /** @description One row per day, or per hour in an hourly period, oldest first. */
       daily_usage: components["schemas"]["OrganizationUsageDay"][];
       /** Format: int64 */
       known_cached_tokens: number;
@@ -2022,6 +2023,7 @@ export interface components {
     OrganizationPeriodQuery: {
       /** Format: int64 */
       days?: number | null;
+      hourly?: boolean | null;
     };
     /**
      * @description An organization the viewer belongs to, with what the My organizations table
@@ -2045,6 +2047,7 @@ export interface components {
     };
     OrganizationUsage: {
       breakdown: components["schemas"]["OrganizationUsageBreakdown"][];
+      /** @description One row per day, or per hour in an hourly period, oldest first. */
       daily_usage: components["schemas"]["OrganizationUsageDay"][];
       /** Format: int64 */
       known_cached_tokens: number;
@@ -2079,17 +2082,21 @@ export interface components {
       username: string;
     };
     OrganizationUsageDay: {
+      /**
+       * @description The UTC day, `2026-12-31`. In an hourly period, the start of the hour,
+       *     `2026-12-31T05:00:00Z`.
+       */
       date: string;
       /** Format: int64 */
       known_total_tokens: number;
-      /** @description The day split by provider, most requests first. Empty on a day without usage. */
+      /** @description The row split by provider, most requests first. Empty in a row without usage. */
       providers: components["schemas"]["OrganizationUsageDayProvider"][];
       /** Format: int64 */
       requests: number;
       /** Format: int64 */
       token_known_requests: number;
     };
-    /** @description All the models of one provider, within a day. */
+    /** @description All the models of one provider, within a day or an hour. */
     OrganizationUsageDayProvider: {
       /** Format: int64 */
       known_total_tokens: number;
@@ -2104,6 +2111,7 @@ export interface components {
       connection_id?: string | null;
       /** Format: int64 */
       days?: number | null;
+      hourly?: boolean | null;
       /** Format: uuid */
       member_id?: string | null;
       model?: string | null;
@@ -5723,6 +5731,8 @@ export interface operations {
       query?: {
         /** @description UTC calendar days, 1 through 365; defaults to 30 */
         days?: number;
+        /** @description Count back 24 hours per day from the end of the current UTC hour, with one daily_usage row per hour; only for 1 or 2 days. Defaults to false */
+        hourly?: boolean;
       };
       header?: never;
       path: {
@@ -5749,6 +5759,8 @@ export interface operations {
       query?: {
         /** @description UTC calendar days, 1 through 365; defaults to 30 */
         days?: number;
+        /** @description Count back 24 hours per day from the end of the current UTC hour, with one daily_usage row per hour; only for 1 or 2 days. Defaults to false */
+        hourly?: boolean;
         /** @description Hub user ID */
         member_id?: string;
         /** @description Shared connection ID */

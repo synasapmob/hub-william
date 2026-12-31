@@ -318,12 +318,16 @@ class OrganizationsService {
   }
 
   /**
-   * Get an organization's overview over the last `days` UTC days
+   * Get an organization's overview over the last `days` UTC days, or over as
+   * many times 24 hours, by the hour
    */
-  async overview(id: string, days: number): Promise<OrganizationOverview> {
+  async overview(
+    id: string,
+    { days, hourly }: Pick<OrganizationUsageFilters, "days" | "hourly">,
+  ): Promise<OrganizationOverview> {
     const result = await this.request(() =>
       this.client.GET("/organizations/{id}/overview", {
-        params: { path: { id }, query: { days } },
+        params: { path: { id }, query: { days, hourly } },
       }),
     );
 
@@ -439,6 +443,7 @@ class OrganizationsService {
           path: { id },
           query: {
             days: filters.days,
+            hourly: filters.hourly,
             member_id: filters.memberId,
             connection_id: filters.connectionId,
             model: filters.model,

@@ -20,6 +20,7 @@ import { organizationsService } from "@/services/organizations/organizations-ser
 import {
   organizationDayTotals,
   organizationMembersUsage,
+  organizationRangeHourly,
   organizationRowTotals,
   organizationShare,
   organizationTokensKnown,
@@ -44,7 +45,11 @@ export default function OrganizationOverviewReport() {
   const previousQuery = useQuery({
     placeholderData: keepPreviousData,
     queryFn: organization
-      ? () => organizationsService.overview(organization.id, days * 2)
+      ? () =>
+          organizationsService.overview(organization.id, {
+            days: days * 2,
+            hourly: organizationRangeHourly(days),
+          })
       : skipToken,
     queryKey: [
       ...organizationsService.queryKey,
@@ -54,7 +59,7 @@ export default function OrganizationOverviewReport() {
     ],
     select: (overview) =>
       organizationDayTotals(
-        overview.dailyUsage.slice(0, overview.periodDays / 2),
+        overview.dailyUsage.slice(0, overview.dailyUsage.length / 2),
       ),
   });
   const failedQueries = [membersQuery, usageQuery, previousQuery].filter(
@@ -66,6 +71,8 @@ export default function OrganizationOverviewReport() {
   const current = organizationRowTotals(rows);
   const { members } = organizationMembersUsage(membersQuery.data ?? [], rows);
   const activeMembers = members.filter((item) => item.requests > 0);
+  // Follows the report on screen, which may still be the last range's.
+  const hourly = usage ? organizationRangeHourly(usage.periodDays) : false;
   const stale = usageQuery.isPlaceholderData || previousQuery.isPlaceholderData;
 
   if (failedQueries[0]?.error) {
@@ -88,7 +95,7 @@ export default function OrganizationOverviewReport() {
       <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-zinc-200 bg-zinc-200 shadow-xs lg:grid-cols-4">
         <OrganizationMetric
           label="Requests"
-          title={`Compared with the ${usage.periodDays} days before`}
+          title={`Compared with the ${hourly ? "24 hours" : `${usage.periodDays} days`} before`}
           value={formatCount(current.requests)}
         >
           <OrganizationTrend
@@ -132,7 +139,7 @@ export default function OrganizationOverviewReport() {
       >
         <Flex className="items-center justify-between gap-3">
           <h2 className="font-heading text-sm font-semibold text-zinc-900">
-            Daily activity
+            {hourly ? "Hourly activity" : "Daily activity"}
           </h2>
 
           <TabsList>
