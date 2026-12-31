@@ -59,14 +59,21 @@ describe("AgentsAccountRow", () => {
       { usage: [{ label: "Weekly limit", value: "0% remaining" }] },
     ],
     ["Cooling down", { availability: { status: "rate_limited" } }],
-  ])("shows the %s status under the plan, without red", (label, state) => {
+  ])("shows the %s status without red", (label, state) => {
     renderRow(state);
 
     const badge = screen.getByText(label);
 
-    expect(badge.previousElementSibling).toHaveTextContent("ChatGPT Plus");
     expect(badge).toHaveAttribute("data-variant", "secondary");
     expect(screen.getByRole("button")).not.toHaveClass("border-red-300");
+  });
+
+  it("shows the account, its plan, who linked it and its usage", () => {
+    renderRow({});
+
+    expect(screen.getByText("ChatGPT Plus")).toBeInTheDocument();
+    expect(screen.getByText("Linked by @minh")).toBeInTheDocument();
+    expect(screen.getByText("40% Usage (weekly)")).toBeInTheDocument();
   });
 
   it("turns red when the login must be reconnected", () => {

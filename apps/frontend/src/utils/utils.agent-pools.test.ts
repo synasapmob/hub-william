@@ -11,6 +11,7 @@ import {
   agentPoolPrimaryUsage,
   agentPoolRemaining,
   agentPoolUsageAfterReset,
+  agentPoolUsageSummary,
   agentPoolWarning,
 } from "./utils.agent-pools";
 
@@ -85,6 +86,34 @@ describe("agent pool usage summaries", () => {
     expect(agentPoolWarning(pool)).toBe("Reconnect required");
     pool.availability.status = "rate_limited";
     expect(agentPoolWarning(pool)).toBe("Cooling down");
+  });
+
+  it.each([
+    [[["5-hour limit", "100% remaining"]], "100% Usage (5h)"],
+    [[["5-hour limit", "28% used"]], "72% Usage (5h)"],
+    [
+      [
+        ["5-hour limit", "72% remaining"],
+        ["Weekly limit", "0% remaining"],
+      ],
+      "0% Usage (weekly)",
+    ],
+    [[["Usage", "Unavailable"]], null],
+  ])("summarizes %j as %s", (metrics, summary) => {
+    expect(
+      agentPoolUsageSummary(
+        poolWithUsage(metrics.map(([label, value]) => ({ label, value }))),
+      ),
+    ).toBe(summary);
+  });
+
+  it("has no summary for a provider without quota numbers", () => {
+    expect(
+      agentPoolUsageSummary({
+        agent: "Grok",
+        usage: [{ label: "Weekly limit", value: "40% remaining" }],
+      }),
+    ).toBeNull();
   });
 
   it("treats a half-open account like an active one", () => {

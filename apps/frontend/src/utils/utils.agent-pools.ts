@@ -136,6 +136,33 @@ export function agentPoolUsageValue(metric: AgentPoolUsageMetric) {
     : `${Number(remaining.toFixed(1))}% remaining`;
 }
 
+const quotaWindows: Record<string, string> = {
+  "5-hour limit": "5h",
+  "Weekly limit": "weekly",
+  "Monthly limit": "monthly",
+};
+
+/**
+ * What is left of an account's quota in a few words: "72% Usage (5h)". A limit
+ * that ran out comes first, so that it explains an Exhausted status.
+ */
+export function agentPoolUsageSummary(
+  pool: Pick<AgentPool, "agent" | "usage">,
+) {
+  if (!agentProviderShowsUsage(pool.agent)) return null;
+
+  const metric =
+    pool.usage.find((item) => agentPoolRemaining(item) === 0) ??
+    agentPoolPrimaryUsage(pool);
+  if (!metric) return null;
+
+  const remaining = agentPoolRemaining(metric);
+  const value =
+    remaining === null ? metric.value : `${Number(remaining.toFixed(1))}%`;
+
+  return `${value} Usage (${quotaWindows[metric.label] ?? metric.label})`;
+}
+
 export function agentPoolAvailabilityLabel(
   pool: Pick<AgentPool, "agent" | "usage" | "availability">,
 ) {

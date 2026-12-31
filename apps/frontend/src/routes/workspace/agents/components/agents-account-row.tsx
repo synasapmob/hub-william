@@ -1,32 +1,14 @@
 import { useState } from "react";
-import { tv } from "tailwind-variants";
-import { Badge } from "@/components/ui/badge";
-import Flex from "@/components/ui/flex";
+
+import AgentsAccountCard from "@/components/agents-account-card";
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import type { AgentPool } from "@/services/agent/agent-types";
-import {
-  agentPoolAvailabilityLabel,
-  agentProviderShowsUsage,
-} from "@/utils/utils.agent-pools";
+import { agentProviderShowsUsage } from "@/utils/utils.agent-pools";
 
-import AgentsAvatarStack from "./agents-avatar-stack";
-
-const account = tv({
-  base: "relative z-10 grid w-full min-w-0 items-center gap-3 rounded-xl border bg-white p-4 text-left shadow-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-indigo-500 sm:grid-cols-[minmax(0,1fr)_auto]",
-  variants: {
-    selected: {
-      true: "border-indigo-300 ring-1 ring-indigo-100",
-      false: "border-zinc-200 hover:border-zinc-400",
-    },
-    needsReconnect: {
-      true: "border-red-300 ring-red-100 hover:border-red-400",
-    },
-  },
-});
 interface AgentsAccountRowProps {
   onOpen: (button: HTMLButtonElement) => void;
   pool: AgentPool;
@@ -40,8 +22,6 @@ export default function AgentsAccountRow({
 }: AgentsAccountRowProps) {
   const showUsage = agentProviderShowsUsage(pool.agent);
   const [tooltipOpen, setTooltipOpen] = useState(false);
-  // Red is for an expired login alone: every other state clears by itself.
-  const needsReconnect = pool.availability.status === "reauth_required";
 
   return (
     <Tooltip
@@ -49,39 +29,13 @@ export default function AgentsAccountRow({
       onOpenChange={(open) => setTooltipOpen(showUsage && open)}
     >
       <TooltipTrigger asChild>
-        <button
-          type="button"
-          className={account({ selected, needsReconnect })}
-          data-agent-node={`account:${pool.id}`}
-          aria-label={`Open ${pool.agent} account ${pool.accountLabel}`}
-          aria-controls={selected ? `agent-info-${pool.id}` : undefined}
-          aria-expanded={selected}
-          aria-haspopup="dialog"
+        <AgentsAccountCard
+          account={pool}
+          dialogId={`agent-info-${pool.id}`}
           onClick={(event) => onOpen(event.currentTarget)}
-        >
-          <div className="min-w-0">
-            <p className="min-w-0 truncate font-mono text-xs font-semibold text-zinc-900">
-              {pool.accountLabel}
-            </p>
-
-            <p className="mt-1 text-[11px] text-zinc-500">
-              {pool.agent} {pool.plan}
-            </p>
-
-            <Badge
-              className="mt-2"
-              variant={needsReconnect ? "destructive" : "secondary"}
-            >
-              {agentPoolAvailabilityLabel(pool)}
-            </Badge>
-          </div>
-
-          <Flex className="items-center gap-2 sm:justify-end">
-            <p className="text-[11px] text-zinc-500">Members</p>
-
-            <AgentsAvatarStack maxVisible={3} people={pool.members} />
-          </Flex>
-        </button>
+          ownerUsername={pool.owner.username}
+          selected={selected}
+        />
       </TooltipTrigger>
 
       {showUsage ? (

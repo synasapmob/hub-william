@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { ExternalLink, Search, Trash2, X } from "lucide-react";
 import { tv } from "tailwind-variants";
 
+import AgentsAccountCard from "@/components/agents-account-card";
 import AgentsCredentialRefresh from "@/components/agents-credential-refresh";
 import AgentsExplorerLinks from "@/components/agents-explorer-links";
 import AgentsProviderIcon from "@/components/agents-provider-icon";
@@ -25,6 +26,7 @@ import {
 } from "@/components/ui/select";
 import type {
   AgentConnection,
+  AgentPoolAvailabilityStatus,
   AgentProvider,
 } from "@/services/agent/agent-types";
 import type { OrganizationAgentDetails } from "@/services/organizations/organizations-types";
@@ -35,8 +37,6 @@ import {
 } from "@/routes/organization/utils/organization-format";
 import {
   AGENT_PROVIDERS,
-  agentPoolPrimaryUsage,
-  agentPoolUsageValue,
   agentProviderShowsUsage,
 } from "@/utils/utils.agent-pools";
 
@@ -47,19 +47,6 @@ const providerButton = tv({
       true: "border-indigo-200 bg-indigo-50 text-indigo-700",
       false:
         "border-transparent bg-background text-zinc-600 hover:border-zinc-200 hover:bg-white",
-    },
-  },
-});
-
-const accountButton = tv({
-  base: "relative z-10 grid w-full min-w-0 items-center gap-3 rounded-xl border bg-white p-4 text-left shadow-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-indigo-500 sm:grid-cols-[minmax(0,1fr)_auto]",
-  variants: {
-    selected: {
-      true: "border-indigo-300 ring-1 ring-indigo-100",
-      false: "border-zinc-200 hover:border-zinc-400",
-    },
-    needsReconnect: {
-      true: "border-red-300 ring-red-100 hover:border-red-400",
     },
   },
 });
@@ -223,73 +210,36 @@ export default function OrganizationAgentsExplorer({
             ) : null}
 
             <ul className="space-y-3">
-              {filteredAgents.map((agent) => {
-                const name = agentProvider(agent);
-                const primaryUsage = agentProviderShowsUsage(name)
-                  ? agentPoolPrimaryUsage(agent)
-                  : undefined;
-                // Red is for an expired login alone, as in Workspace.
-                const needsReconnect =
-                  agent.availabilityStatus === "reauth_required";
-
-                return (
-                  <li
-                    key={agent.id}
-                    onBlurCapture={() => setHighlightedId(null)}
-                    onFocusCapture={() => setHighlightedId(agent.id)}
-                    onMouseEnter={() => setHighlightedId(agent.id)}
-                    onMouseLeave={() => setHighlightedId(null)}
-                  >
-                    <button
-                      aria-controls={
-                        selectedId === agent.id
-                          ? `organization-agent-info-${agent.id}`
-                          : undefined
-                      }
-                      aria-expanded={selectedId === agent.id}
-                      aria-haspopup="dialog"
-                      aria-label={`Open ${name} account ${agent.accountLabel ?? "Connected account"}`}
-                      className={accountButton({
-                        needsReconnect,
-                        selected: selectedId === agent.id,
-                      })}
-                      data-agent-node={`account:${agent.id}`}
-                      onClick={(event) => {
-                        triggerRef.current = event.currentTarget;
-                        setSelectedId(agent.id);
-                      }}
-                      type="button"
-                    >
-                      <div className="min-w-0">
-                        <p className="truncate font-mono text-xs font-semibold text-zinc-900">
-                          {agent.accountLabel ?? "Connected account"}
-                        </p>
-
-                        <p className="mt-1 text-[11px] text-zinc-500">
-                          {name} {agent.plan}
-                        </p>
-
-                        <p className="mt-1 truncate text-[11px] text-zinc-400">
-                          Linked by @{agent.ownerUsername}
-                        </p>
-
-                        {primaryUsage ? (
-                          <p className="mt-2 text-[10px] text-zinc-500">
-                            {primaryUsage.label} ·{" "}
-                            {agentPoolUsageValue(primaryUsage)}
-                          </p>
-                        ) : null}
-                      </div>
-                      <Badge
-                        className="justify-self-start sm:justify-self-end"
-                        variant={needsReconnect ? "destructive" : "secondary"}
-                      >
-                        {availabilityLabel(agent)}
-                      </Badge>
-                    </button>
-                  </li>
-                );
-              })}
+              {filteredAgents.map((agent) => (
+                <li
+                  key={agent.id}
+                  onBlurCapture={() => setHighlightedId(null)}
+                  onFocusCapture={() => setHighlightedId(agent.id)}
+                  onMouseEnter={() => setHighlightedId(agent.id)}
+                  onMouseLeave={() => setHighlightedId(null)}
+                >
+                  <AgentsAccountCard
+                    account={{
+                      accountLabel: agent.accountLabel ?? "Connected account",
+                      agent: agentProvider(agent),
+                      availability: {
+                        status:
+                          agent.availabilityStatus as AgentPoolAvailabilityStatus,
+                      },
+                      id: agent.id,
+                      plan: agent.plan,
+                      usage: agent.usage,
+                    }}
+                    dialogId={`organization-agent-info-${agent.id}`}
+                    onClick={(event) => {
+                      triggerRef.current = event.currentTarget;
+                      setSelectedId(agent.id);
+                    }}
+                    ownerUsername={agent.ownerUsername}
+                    selected={selectedId === agent.id}
+                  />
+                </li>
+              ))}
             </ul>
           </section>
         </div>
