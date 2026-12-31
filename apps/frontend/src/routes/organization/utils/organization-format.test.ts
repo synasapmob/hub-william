@@ -1,6 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { availabilityLabel, organizationInitials } from "./organization-format";
+import {
+  availabilityLabel,
+  formatUsageDate,
+  organizationInitials,
+} from "./organization-format";
+
+afterEach(() => vi.unstubAllEnvs());
 
 describe("availabilityLabel", () => {
   it.each([
@@ -17,6 +23,26 @@ describe("availabilityLabel", () => {
         usage: [{ label: "Weekly limit", value }],
       }),
     ).toBe(label);
+  });
+});
+
+describe("formatUsageDate", () => {
+  it.each(["America/New_York", "Asia/Ho_Chi_Minh"])(
+    "names a UTC day the same in %s",
+    (timeZone) => {
+      vi.stubEnv("TZ", timeZone);
+
+      expect(formatUsageDate("2026-12-31")).toBe("Dec 31");
+    },
+  );
+
+  it.each([
+    ["America/New_York", "Dec 30, 12:00"],
+    ["Asia/Ho_Chi_Minh", "Dec 31, 00:00"],
+  ])("reads an hour on the clock of %s", (timeZone, label) => {
+    vi.stubEnv("TZ", timeZone);
+
+    expect(formatUsageDate("2026-12-30T17:00:00Z")).toBe(label);
   });
 });
 

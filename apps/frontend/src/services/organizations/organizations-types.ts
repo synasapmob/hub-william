@@ -58,7 +58,7 @@ export interface OrganizationMember {
   username: string;
 }
 
-// All the models of one provider, within a day.
+// All the models of one provider, within a day or an hour.
 export interface OrganizationUsageDayProvider {
   knownTotalTokens: number;
   provider: string;
@@ -67,9 +67,11 @@ export interface OrganizationUsageDayProvider {
 }
 
 export interface OrganizationUsageDay {
+  // The UTC day, "2026-12-31". In an hourly report, the start of the hour,
+  // "2026-12-31T05:00:00Z".
   date: string;
   knownTotalTokens: number;
-  // Empty on a day without usage.
+  // Empty in a row without usage.
   providers: OrganizationUsageDayProvider[];
   requests: number;
   tokenKnownRequests: number;
@@ -116,6 +118,9 @@ export interface OrganizationUsage {
 export interface OrganizationUsageFilters {
   connectionId?: string;
   days: number;
+  // One row per hour, counted back from the current one, instead of per UTC day.
+  // The API takes it for 1 or 2 days.
+  hourly?: boolean;
   memberId?: string;
   model?: string;
 }

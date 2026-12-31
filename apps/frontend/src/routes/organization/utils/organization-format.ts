@@ -83,13 +83,21 @@ export function formatDate(value: string) {
   }).format(new Date(value));
 }
 
+/** Whether a usage row is an hour, "2026-12-31T05:00:00Z", rather than a day. */
+export function isUsageHour(value: string) {
+  return value.includes("T");
+}
+
 // Usage days are UTC calendar days, so they are read in UTC too: the viewer's
-// own time zone could name the day before.
-export function formatUsageDay(value: string) {
+// own time zone could name the day before. An hour is a moment, so it is read on
+// the viewer's own clock.
+export function formatUsageDate(value: string) {
   return new Intl.DateTimeFormat("en-US", {
     day: "numeric",
     month: "short",
-    timeZone: "UTC",
+    ...(isUsageHour(value)
+      ? { hour: "2-digit", hourCycle: "h23", minute: "2-digit" }
+      : { timeZone: "UTC" }),
   }).format(new Date(value));
 }
 

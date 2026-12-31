@@ -16,6 +16,11 @@ interface OrganizationMemberUsage extends OrganizationUsageTotals {
   member: OrganizationMember;
 }
 
+/** A range of one day is the last 24 hours, by the hour. */
+export function organizationRangeHourly(days: number) {
+  return days === 1;
+}
+
 const noUsage: OrganizationUsageTotals = {
   requests: 0,
   tokenKnownRequests: 0,

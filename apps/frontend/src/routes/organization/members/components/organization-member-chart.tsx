@@ -7,7 +7,7 @@ interface OrganizationMemberChartProps {
   memberId: string;
 }
 
-/** A member's requests by day, within the range of the page. */
+/** A member's requests by day or hour, within the range of the page. */
 export default function OrganizationMemberChart({
   memberId,
 }: OrganizationMemberChartProps) {

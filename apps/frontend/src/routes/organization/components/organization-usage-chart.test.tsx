@@ -46,6 +46,23 @@ describe("OrganizationUsageChart", () => {
     );
   });
 
+  it("names its rows hours when the report is hourly", () => {
+    const { rerender } = render(<OrganizationUsageChart days={[busy]} />);
+    expect(
+      screen.getByRole("list", { name: "Requests by day" }),
+    ).toBeInTheDocument();
+
+    rerender(
+      <OrganizationUsageChart
+        days={[{ ...busy, date: "2026-12-30T17:00:00Z" }]}
+        metric="tokens"
+      />,
+    );
+    expect(
+      screen.getByRole("list", { name: "Tokens by hour" }),
+    ).toBeInTheDocument();
+  });
+
   it("shows the latest day on focus, with unreported tokens as unknown", async () => {
     render(<OrganizationUsageChart days={[quiet, busy]} />);
 

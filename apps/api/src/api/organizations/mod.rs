@@ -4,7 +4,7 @@ use axum::{
     http::StatusCode,
 };
 use axum_extra::extract::CookieJar;
-use chrono::{DateTime, Duration, NaiveDate, Utc};
+use chrono::{DateTime, Duration, DurationRound, NaiveDateTime, SecondsFormat, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use std::str::FromStr;
@@ -25,6 +25,8 @@ pub(crate) use routes::{OrganizationsApi, routes};
 
 const DEFAULT_PERIOD_DAYS: i64 = 30;
 const MAX_PERIOD_DAYS: i64 = 365;
+/// A day by the hour, and the day before it to compare with.
+const MAX_HOURLY_PERIOD_DAYS: i64 = 2;
 /// Fits the Organization header without being cut. Names saved under the earlier
 /// limit of 80 stay as they are.
 const MAX_NAME_CHARACTERS: usize = 20;
@@ -130,7 +132,7 @@ pub struct InviteOrganizationMember {
     pub username: String,
 }
 
-/// All the models of one provider, within a day.
+/// All the models of one provider, within a day or an hour.
 #[derive(Debug, PartialEq, Serialize, ToSchema)]
 pub struct OrganizationUsageDayProvider {
     pub provider: String,
@@ -141,11 +143,13 @@ pub struct OrganizationUsageDayProvider {
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct OrganizationUsageDay {
+    /// The UTC day, `2026-12-31`. In an hourly period, the start of the hour,
+    /// `2026-12-31T05:00:00Z`.
     pub date: String,
     pub requests: i64,
     pub known_total_tokens: i64,
     pub token_known_requests: i64,
-    /// The day split by provider, most requests first. Empty on a day without usage.
+    /// The row split by provider, most requests first. Empty in a row without usage.
     pub providers: Vec<OrganizationUsageDayProvider>,
 }
 
@@ -160,6 +164,7 @@ pub struct OrganizationOverview {
     pub known_output_tokens: i64,
     pub known_cached_tokens: i64,
     pub token_known_requests: i64,
+    /// One row per day, or per hour in an hourly period, oldest first.
     pub daily_usage: Vec<OrganizationUsageDay>,
     pub agents: Vec<OrganizationAgent>,
 }
@@ -186,6 +191,7 @@ pub struct OrganizationUsage {
     pub known_output_tokens: i64,
     pub known_cached_tokens: i64,
     pub token_known_requests: i64,
+    /// One row per day, or per hour in an hourly period, oldest first.
     pub daily_usage: Vec<OrganizationUsageDay>,
     pub breakdown: Vec<OrganizationUsageBreakdown>,
 }
@@ -193,11 +199,13 @@ pub struct OrganizationUsage {
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct OrganizationPeriodQuery {
     pub days: Option<i64>,
+    pub hourly: Option<bool>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct OrganizationUsageQuery {
     pub days: Option<i64>,
+    pub hourly: Option<bool>,
     pub member_id: Option<Uuid>,
     pub connection_id: Option<Uuid>,
     pub model: Option<String>,
@@ -270,7 +278,7 @@ struct UsageTotals {
 
 #[derive(FromRow)]
 struct UsageDayRow {
-    date: NaiveDate,
+    starts_at: NaiveDateTime,
     provider: String,
     requests: i64,
     known_total_tokens: i64,
@@ -293,9 +301,11 @@ struct UsageBreakdownRow {
 
 struct Period {
     days: i64,
+    hourly: bool,
+    /// The length of one `daily_usage` row.
+    step: Duration,
     start: DateTime<Utc>,
     end: DateTime<Utc>,
-    first_day: NaiveDate,
 }
 
 #[utoipa::path(
@@ -537,7 +547,8 @@ pub async fn decline_invitation(
     path = "/organizations/{id}/overview",
     params(
         ("id" = Uuid, Path, description = "Organization ID"),
-        ("days" = Option<i64>, Query, description = "UTC calendar days, 1 through 365; defaults to 30")
+        ("days" = Option<i64>, Query, description = "UTC calendar days, 1 through 365; defaults to 30"),
+        ("hourly" = Option<bool>, Query, description = "Count back 24 hours per day from the end of the current UTC hour, with one daily_usage row per hour; only for 1 or 2 days. Defaults to false")
     ),
     responses((status = 200, description = "Organization overview", body = OrganizationOverview)),
     tag = "organizations"
@@ -550,7 +561,7 @@ pub async fn overview(
 ) -> Result<Json<OrganizationOverview>, ApiError> {
     let user_id = authenticated_user_id(&state, &jar).await?;
     let organization = organization_for_user(&state, org_id, user_id).await?;
-    let period = period(query.days)?;
+    let period = period(query.days, query.hourly)?;
     let agents = agents_for_org(&state, org_id).await?;
     let member_count = sqlx::query_scalar::<_, i64>(
         "SELECT COUNT(*) FROM organization_memberships
@@ -1024,6 +1035,7 @@ pub async fn leave_organization(
     params(
         ("id" = Uuid, Path, description = "Organization ID"),
         ("days" = Option<i64>, Query, description = "UTC calendar days, 1 through 365; defaults to 30"),
+        ("hourly" = Option<bool>, Query, description = "Count back 24 hours per day from the end of the current UTC hour, with one daily_usage row per hour; only for 1 or 2 days. Defaults to false"),
         ("member_id" = Option<Uuid>, Query, description = "Hub user ID"),
         ("connection_id" = Option<Uuid>, Query, description = "Shared connection ID"),
         ("model" = Option<String>, Query, description = "Exact upstream model ID")
@@ -1039,7 +1051,7 @@ pub async fn usage(
 ) -> Result<Json<OrganizationUsage>, ApiError> {
     let user_id = authenticated_user_id(&state, &jar).await?;
     organization_for_user(&state, org_id, user_id).await?;
-    let period = period(query.days)?;
+    let period = period(query.days, query.hourly)?;
     let model = query.model.as_deref().filter(|model| !model.is_empty());
     let totals = usage_totals(
         &state,
@@ -1222,7 +1234,8 @@ async fn usage_days(
     model: Option<&str>,
 ) -> Result<Vec<OrganizationUsageDay>, ApiError> {
     let rows = sqlx::query_as::<_, UsageDayRow>(
-        "SELECT (created_at AT TIME ZONE 'UTC')::date AS date, provider, COUNT(*) AS requests,
+        "SELECT date_trunc($7, created_at AT TIME ZONE 'UTC') AS starts_at, provider,
+                COUNT(*) AS requests,
                 (COALESCE(SUM(input_tokens), 0) + COALESCE(SUM(output_tokens), 0))::bigint
                     AS known_total_tokens,
                 COUNT(*) FILTER (WHERE input_tokens IS NOT NULL
@@ -1232,8 +1245,8 @@ async fn usage_days(
            AND ($4::uuid IS NULL OR user_id = $4)
            AND ($5::uuid IS NULL OR connection_id = $5)
            AND ($6::text IS NULL OR model = $6)
-         GROUP BY (created_at AT TIME ZONE 'UTC')::date, provider
-         ORDER BY date, requests DESC, provider",
+         GROUP BY starts_at, provider
+         ORDER BY starts_at, requests DESC, provider",
     )
     .bind(org_id)
     .bind(period.start)
@@ -1241,21 +1254,26 @@ async fn usage_days(
     .bind(member_id)
     .bind(connection_id)
     .bind(model)
+    .bind(if period.hourly { "hour" } else { "day" })
     .fetch_all(&state.pool)
     .await
     .map_err(database_error)?;
     let mut rows = rows.into_iter().peekable();
-    let mut days = Vec::with_capacity(period.days as usize);
-    for offset in 0..period.days {
-        let date = period.first_day + Duration::days(offset);
+    let mut days = Vec::new();
+    let mut starts_at = period.start;
+    while starts_at < period.end {
         let mut day = OrganizationUsageDay {
-            date: date.to_string(),
+            date: if period.hourly {
+                starts_at.to_rfc3339_opts(SecondsFormat::Secs, true)
+            } else {
+                starts_at.date_naive().to_string()
+            },
             requests: 0,
             known_total_tokens: 0,
             token_known_requests: 0,
             providers: Vec::new(),
         };
-        while let Some(row) = rows.next_if(|row| row.date == date) {
+        while let Some(row) = rows.next_if(|row| row.starts_at == starts_at.naive_utc()) {
             day.requests += row.requests;
             day.known_total_tokens += row.known_total_tokens;
             day.token_known_requests += row.token_known_requests;
@@ -1267,26 +1285,39 @@ async fn usage_days(
             });
         }
         days.push(day);
+        starts_at += period.step;
     }
     Ok(days)
 }
 
-fn period(days: Option<i64>) -> Result<Period, ApiError> {
+/// The last `days` UTC calendar days, today included. An hourly period counts back
+/// 24 hours per day instead, the current hour included.
+fn period(days: Option<i64>, hourly: Option<bool>) -> Result<Period, ApiError> {
     let days = days.unwrap_or(DEFAULT_PERIOD_DAYS);
+    let hourly = hourly.unwrap_or(false);
     if !(1..=MAX_PERIOD_DAYS).contains(&days) {
         return Err(ApiError::Validation("days must be between 1 and 365."));
     }
-    let today = Utc::now().date_naive();
-    let first_day = today - Duration::days(days - 1);
-    let start = first_day.and_hms_opt(0, 0, 0).ok_or(ApiError::Internal)?;
-    let end = (today + Duration::days(1))
-        .and_hms_opt(0, 0, 0)
-        .ok_or(ApiError::Internal)?;
+    if hourly && days > MAX_HOURLY_PERIOD_DAYS {
+        return Err(ApiError::Validation(
+            "days must be 1 or 2 when hourly is true.",
+        ));
+    }
+    let step = if hourly {
+        Duration::hours(1)
+    } else {
+        Duration::days(1)
+    };
+    let end = Utc::now()
+        .duration_trunc(step)
+        .map_err(|_| ApiError::Internal)?
+        + step;
     Ok(Period {
         days,
-        start: DateTime::from_naive_utc_and_offset(start, Utc),
-        end: DateTime::from_naive_utc_and_offset(end, Utc),
-        first_day,
+        hourly,
+        step,
+        start: end - Duration::days(days),
+        end,
     })
 }
 

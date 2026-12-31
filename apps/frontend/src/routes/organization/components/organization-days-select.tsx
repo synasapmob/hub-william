@@ -24,9 +24,13 @@ export default function OrganizationDaysSelect() {
       </SelectTrigger>
 
       <SelectContent>
+        <SelectItem value="1">Last 24 hours</SelectItem>
+
         <SelectItem value="7">Last 7 days</SelectItem>
 
         <SelectItem value="30">Last 30 days</SelectItem>
+
+        <SelectItem value="60">Last 60 days</SelectItem>
 
         <SelectItem value="90">Last 90 days</SelectItem>
       </SelectContent>

@@ -1,13 +1,17 @@
 import { Skeleton } from "@/components/ui/skeleton";
+import { useOrganizationContext } from "@/hooks/use-organization-context";
 import OrganizationUsageChartSkeleton from "@/routes/organization/components/organization-usage-chart-skeleton";
+import { organizationRangeHourly } from "@/utils/utils.organization-usage";
 
 import OrganizationTile from "./organization-tile";
 
 const skeletonLines = [0, 1, 2];
 
-// Mirrors OrganizationOverviewReport. Its labels never change, so they are here
-// already and only the numbers are placeholders.
+// Mirrors OrganizationOverviewReport. Its labels are known before the numbers, so
+// they are here already and only the numbers are placeholders.
 export default function OrganizationOverviewSkeleton() {
+  const { days } = useOrganizationContext();
+
   return (
     <div className="space-y-4">
       <p role="status" className="sr-only">
@@ -41,7 +45,7 @@ export default function OrganizationOverviewSkeleton() {
 
       <section className="rounded-xl border border-zinc-200 bg-white p-4 shadow-xs sm:p-5">
         <h2 className="mb-5 flex h-8 items-center font-heading text-sm font-semibold text-zinc-900">
-          Daily activity
+          {organizationRangeHourly(days) ? "Hourly activity" : "Daily activity"}
         </h2>
 
         <OrganizationUsageChartSkeleton />

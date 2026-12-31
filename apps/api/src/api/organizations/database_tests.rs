@@ -16,7 +16,7 @@ use axum::{
     routing::{get, post},
 };
 use axum_extra::extract::{CookieJar, cookie::Cookie};
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Duration, Utc};
 use rand::RngCore;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -348,7 +348,10 @@ async fn invitation_sharing_and_usage_obey_organization_boundary(pool: PgPool) {
         State(state.clone()),
         member.jar.clone(),
         Path(org.id),
-        Query(OrganizationPeriodQuery { days: Some(1) }),
+        Query(OrganizationPeriodQuery {
+            days: Some(1),
+            hourly: None,
+        }),
     )
     .await
     .unwrap();
@@ -387,7 +390,10 @@ async fn invitation_sharing_and_usage_obey_organization_boundary(pool: PgPool) {
         State(state.clone()),
         member.jar.clone(),
         Path(org.id),
-        Query(OrganizationPeriodQuery { days: Some(3) }),
+        Query(OrganizationPeriodQuery {
+            days: Some(3),
+            hourly: None,
+        }),
     )
     .await
     .unwrap();
@@ -416,6 +422,7 @@ async fn invitation_sharing_and_usage_obey_organization_boundary(pool: PgPool) {
         Path(org.id),
         Query(OrganizationUsageQuery {
             days: Some(1),
+            hourly: None,
             member_id: Some(member.id),
             connection_id: Some(connection_id),
             model: Some("deepseek-chat".to_owned()),
@@ -2058,7 +2065,10 @@ async fn the_organization_list_summarizes_each_organization_like_its_overview(po
             State(state.clone()),
             viewer.jar.clone(),
             Path(org),
-            Query(OrganizationPeriodQuery { days: None }),
+            Query(OrganizationPeriodQuery {
+                days: None,
+                hourly: None,
+            }),
         )
         .await
         .unwrap();
@@ -2256,4 +2266,92 @@ async fn a_member_makes_and_sees_only_their_own_organization_keys(pool: PgPool) 
         .await
         .unwrap();
     assert!(after.is_empty());
+}
+
+#[sqlx::test]
+async fn an_hourly_period_counts_back_from_the_current_hour(pool: PgPool) {
+    let state = state(pool);
+    let owner = test_user(&state.pool).await;
+    let (_, Json(org)) = create_organization(
+        State(state.clone()),
+        owner.jar.clone(),
+        Json(CreateOrganization {
+            name: "Hourly".to_owned(),
+            description: None,
+        }),
+    )
+    .await
+    .unwrap();
+    // Now, in the first hour of the last 24, and in the last hour before them.
+    sqlx::query(
+        "INSERT INTO organization_usage_events
+            (id, org_id, user_id, provider, model, input_tokens, output_tokens, created_at)
+         SELECT gen_random_uuid(), $1, $2, 'claude', 'claude-opus', tokens, 0,
+                NOW() - make_interval(hours => hours_ago)
+         FROM (VALUES (0, 1), (23, 10), (24, 100)) AS events (hours_ago, tokens)",
+    )
+    .bind(org.id)
+    .bind(owner.id)
+    .execute(&state.pool)
+    .await
+    .unwrap();
+
+    let Json(day) = usage(
+        State(state.clone()),
+        owner.jar.clone(),
+        Path(org.id),
+        Query(OrganizationUsageQuery {
+            days: Some(1),
+            hourly: Some(true),
+            member_id: None,
+            connection_id: None,
+            model: None,
+        }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(day.period_days, 1);
+    assert_eq!(day.requests, 2);
+    assert_eq!(day.known_input_tokens, 11);
+    assert_eq!(day.breakdown[0].requests, 2);
+    assert_eq!(day.daily_usage.len(), 24);
+    assert_eq!(day.daily_usage[0].known_total_tokens, 10);
+    assert_eq!(day.daily_usage[0].providers.len(), 1);
+    assert_eq!(day.daily_usage[1].requests, 0);
+    assert!(day.daily_usage[1].providers.is_empty());
+    assert_eq!(day.daily_usage[23].known_total_tokens, 1);
+    let hours: Vec<DateTime<Utc>> = day
+        .daily_usage
+        .iter()
+        .map(|hour| hour.date.parse().unwrap())
+        .collect();
+    assert!(day.daily_usage[23].date.ends_with(":00:00Z"));
+    assert!(
+        hours
+            .windows(2)
+            .all(|pair| pair[1] - pair[0] == Duration::hours(1))
+    );
+
+    // Two days: the first half is the 24 hours before.
+    let hourly_overview = |days: i64| {
+        overview(
+            State(state.clone()),
+            owner.jar.clone(),
+            Path(org.id),
+            Query(OrganizationPeriodQuery {
+                days: Some(days),
+                hourly: Some(true),
+            }),
+        )
+    };
+    let Json(two_days) = hourly_overview(2).await.unwrap();
+    assert_eq!(two_days.requests, 3);
+    assert_eq!(two_days.daily_usage.len(), 48);
+    assert_eq!(two_days.daily_usage[23].known_total_tokens, 100);
+    assert_eq!(two_days.daily_usage[24].known_total_tokens, 10);
+
+    assert!(matches!(
+        hourly_overview(3).await,
+        Err(ApiError::Validation(_))
+    ));
 }

@@ -4014,6 +4014,15 @@
               "type": "integer",
               "format": "int64"
             }
+          },
+          {
+            "name": "hourly",
+            "in": "query",
+            "description": "Count back 24 hours per day from the end of the current UTC hour, with one daily_usage row per hour; only for 1 or 2 days. Defaults to false",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -4053,6 +4062,15 @@
             "schema": {
               "type": "integer",
               "format": "int64"
+            }
+          },
+          {
+            "name": "hourly",
+            "in": "query",
+            "description": "Count back 24 hours per day from the end of the current UTC hour, with one daily_usage row per hour; only for 1 or 2 days. Defaults to false",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           },
           {
@@ -6472,7 +6490,8 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/OrganizationUsageDay"
-            }
+            },
+            "description": "One row per day, or per hour in an hourly period, oldest first."
           },
           "known_cached_tokens": {
             "type": "integer",
@@ -6513,6 +6532,9 @@
           "days": {
             "type": ["integer", "null"],
             "format": "int64"
+          },
+          "hourly": {
+            "type": ["boolean", "null"]
           }
         }
       },
@@ -6587,7 +6609,8 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/OrganizationUsageDay"
-            }
+            },
+            "description": "One row per day, or per hour in an hourly period, oldest first."
           },
           "known_cached_tokens": {
             "type": "integer",
@@ -6678,7 +6701,8 @@
         ],
         "properties": {
           "date": {
-            "type": "string"
+            "type": "string",
+            "description": "The UTC day, `2026-12-31`. In an hourly period, the start of the hour,\n`2026-12-31T05:00:00Z`."
           },
           "known_total_tokens": {
             "type": "integer",
@@ -6689,7 +6713,7 @@
             "items": {
               "$ref": "#/components/schemas/OrganizationUsageDayProvider"
             },
-            "description": "The day split by provider, most requests first. Empty on a day without usage."
+            "description": "The row split by provider, most requests first. Empty in a row without usage."
           },
           "requests": {
             "type": "integer",
@@ -6703,7 +6727,7 @@
       },
       "OrganizationUsageDayProvider": {
         "type": "object",
-        "description": "All the models of one provider, within a day.",
+        "description": "All the models of one provider, within a day or an hour.",
         "required": [
           "provider",
           "requests",
@@ -6738,6 +6762,9 @@
           "days": {
             "type": ["integer", "null"],
             "format": "int64"
+          },
+          "hourly": {
+            "type": ["boolean", "null"]
           },
           "member_id": {
             "type": ["string", "null"],
