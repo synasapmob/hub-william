@@ -231,8 +231,8 @@ export default function OrganizationAgentsExplorer({
                       usage: agent.usage,
                     }}
                     dialogId={`organization-agent-info-${agent.id}`}
-                    onClick={(event) => {
-                      triggerRef.current = event.currentTarget;
+                    onOpen={(button) => {
+                      triggerRef.current = button;
                       setSelectedId(agent.id);
                     }}
                     ownerUsername={agent.ownerUsername}

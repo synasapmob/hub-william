@@ -17,13 +17,12 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { TooltipProvider } from "@/components/ui/tooltip";
+import AgentsAccountCard from "@/components/agents-account-card";
 import AgentsExplorerLinks from "@/components/agents-explorer-links";
 import AgentsProviderIcon from "@/components/agents-provider-icon";
 import type { AgentPool, AgentProvider } from "@/services/agent/agent-types";
 import { AGENT_PROVIDERS, agentPoolAccess } from "@/utils/utils.agent-pools";
 
-import AgentsAccountRow from "./agents-account-row";
 import AgentsPoolCard from "./agents-pool-card";
 import AgentsPoolCardSkeleton from "./agents-pool-card-skeleton";
 
@@ -100,7 +99,7 @@ export default function AgentsExplorer({
   const openPool = currentPool ?? (loading ? selectedPool : null);
 
   return (
-    <TooltipProvider delayDuration={450}>
+    <>
       <section
         ref={scrollRef}
         aria-label="Provider and account explorer"
@@ -244,8 +243,10 @@ export default function AgentsExplorer({
                           setFocusedId(null);
                       }}
                     >
-                      <AgentsAccountRow
-                        pool={pool}
+                      <AgentsAccountCard
+                        account={pool}
+                        dialogId={`agent-info-${pool.id}`}
+                        ownerUsername={pool.owner.username}
                         selected={selectedPool?.id === pool.id}
                         onOpen={(button) => {
                           triggerRef.current = button;
@@ -314,6 +315,6 @@ export default function AgentsExplorer({
           </DialogContent>
         ) : null}
       </Dialog>
-    </TooltipProvider>
+    </>
   );
 }
