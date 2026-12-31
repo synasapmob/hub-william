@@ -61,8 +61,28 @@ export default function AgentsUsageMetrics({
               <div key={metric.label}>
                 <Flex className="items-center justify-between gap-3 text-xs">
                   <dt className="text-zinc-600">{metric.label}</dt>
-                  <dd className="text-right font-mono font-medium">
+
+                  <dd className="flex items-center gap-2 text-right font-mono font-medium">
                     {agentPoolUsageValue(metric)}
+
+                    {showsReset ? (
+                      <Button
+                        className="font-sans"
+                        disabled={resetting || !resetCreditCount}
+                        onClick={() => void resetCredits()}
+                        size="xs"
+                        type="button"
+                        variant="outline"
+                      >
+                        {resetting ? (
+                          <LoaderCircle
+                            aria-hidden="true"
+                            className="animate-spin"
+                          />
+                        ) : null}
+                        {resetting ? "Resetting…" : "Reset"}
+                      </Button>
+                    ) : null}
                   </dd>
                 </Flex>
 
@@ -74,37 +94,7 @@ export default function AgentsUsageMetrics({
                   />
                 ) : null}
 
-                {showsReset ? (
-                  <Flex className="mt-2 items-center justify-between gap-3">
-                    {metric.detail ? (
-                      <Flex className="items-start gap-1.5 text-[10px] text-zinc-500">
-                        <Clock3
-                          aria-hidden="true"
-                          className="mt-0.5 size-3 shrink-0"
-                        />
-                        <p>{metric.detail}</p>
-                      </Flex>
-                    ) : (
-                      <span />
-                    )}
-
-                    <Button
-                      disabled={resetting || !resetCreditCount}
-                      onClick={() => void resetCredits()}
-                      size="xs"
-                      type="button"
-                      variant="outline"
-                    >
-                      {resetting ? (
-                        <LoaderCircle
-                          aria-hidden="true"
-                          className="animate-spin"
-                        />
-                      ) : null}
-                      {resetting ? "Resetting…" : "Reset"}
-                    </Button>
-                  </Flex>
-                ) : metric.detail && metric.value !== "Unavailable" ? (
+                {metric.detail && metric.value !== "Unavailable" ? (
                   <Flex className="mt-2 items-start gap-1.5 text-[10px]/relaxed text-zinc-500">
                     <Clock3
                       aria-hidden="true"
