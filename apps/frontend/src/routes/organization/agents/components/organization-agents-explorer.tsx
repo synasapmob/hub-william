@@ -1,6 +1,5 @@
 import { useRef, useState } from "react";
 import { ExternalLink, Search, Trash2, X } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
 import { tv } from "tailwind-variants";
 
 import AgentsCredentialRefresh from "@/components/agents-credential-refresh";
@@ -28,13 +27,10 @@ import type {
   AgentConnection,
   AgentProvider,
 } from "@/services/agent/agent-types";
-import { organizationsService } from "@/services/organizations/organizations-service";
 import type { OrganizationAgentDetails } from "@/services/organizations/organizations-types";
 import {
   availabilityLabel,
-  formatCount,
   formatDate,
-  formatTokenCount,
   providerLabel,
 } from "@/routes/organization/utils/organization-format";
 import {
@@ -73,7 +69,6 @@ interface OrganizationAgentsExplorerProps {
   onRefreshComplete: (connection: AgentConnection) => void;
   onRemove: (id: string) => void;
   onResetCredits: (id: string) => Promise<void>;
-  organizationId: string;
   refreshing: boolean;
   removeError: string | null;
   removeErrorId: string | null;
@@ -92,7 +87,6 @@ export default function OrganizationAgentsExplorer({
   onRefreshComplete,
   onRemove,
   onResetCredits,
-  organizationId,
   refreshing,
   removeError,
   removeErrorId,
@@ -121,21 +115,6 @@ export default function OrganizationAgentsExplorer({
   const selectedAgent = agents.find((agent) => agent.id === selectedId) ?? null;
   const ownsSelectedAgent =
     selectedAgent !== null && selectedAgent.ownerUsername === currentUsername;
-  const usageQuery = useQuery({
-    enabled: selectedAgent !== null,
-    queryFn: () =>
-      organizationsService.usage(organizationId, {
-        connectionId: selectedId ?? undefined,
-        days: 30,
-      }),
-    queryKey: [
-      ...organizationsService.queryKey,
-      organizationId,
-      "agent-usage",
-      selectedId,
-      30,
-    ],
-  });
 
   // An account's owner gets it beside Refresh, the organization owner alone.
   const removeButton = selectedAgent ? (
@@ -380,54 +359,6 @@ export default function OrganizationAgentsExplorer({
                     provider={agentProvider(selectedAgent)}
                     usage={selectedAgent.usage}
                   />
-                ) : null}
-
-                {usageQuery.data && usageQuery.data.requests > 0 ? (
-                  <section className="space-y-3 border-t border-zinc-100 pt-4">
-                    <h4 className="text-[10px] font-semibold tracking-widest text-zinc-400 uppercase">
-                      Organization usage · last 30 days
-                    </h4>
-                    <dl className="grid grid-cols-2 gap-3 text-xs">
-                      <div>
-                        <dt className="text-zinc-500">Requests</dt>
-                        <dd className="mt-1 font-mono font-semibold">
-                          {formatCount(usageQuery.data.requests)}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-zinc-500">Reported tokens</dt>
-                        <dd className="mt-1 font-mono font-semibold">
-                          {usageQuery.data.tokenKnownRequests
-                            ? formatTokenCount(
-                                usageQuery.data.knownInputTokens +
-                                  usageQuery.data.knownOutputTokens,
-                              )
-                            : "—"}
-                        </dd>
-                      </div>
-                    </dl>
-                  </section>
-                ) : null}
-
-                {usageQuery.error ? (
-                  <div
-                    role="alert"
-                    className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive"
-                  >
-                    <p>
-                      Organization activity could not be loaded:{" "}
-                      {usageQuery.error.message}
-                    </p>
-                    <Button
-                      className="mt-2"
-                      onClick={() => void usageQuery.refetch()}
-                      size="sm"
-                      type="button"
-                      variant="outline"
-                    >
-                      Retry activity
-                    </Button>
-                  </div>
                 ) : null}
 
                 <div className="space-y-3 border-t border-zinc-100 pt-4">
