@@ -51,10 +51,10 @@ export default function OrganizationAgentsExplorerSkeleton() {
 
                 <Skeleton className="h-3 w-24 bg-zinc-100" />
 
-                <Skeleton className="h-3 w-44 max-w-full bg-zinc-100" />
+                <Skeleton className="h-3 w-28 bg-zinc-100" />
               </div>
 
-              <Skeleton className="h-5 w-16 rounded-4xl bg-zinc-200 sm:justify-self-end" />
+              <Skeleton className="h-5 w-16 rounded-4xl bg-zinc-200" />
             </li>
           ))}
         </ul>
