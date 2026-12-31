@@ -78,7 +78,7 @@ describe("AgentsAccountRow", () => {
   it("turns red when the login must be reconnected", () => {
     renderRow({ availability: { status: "reauth_required" } });
 
-    expect(screen.getByText("Reconnect required")).toHaveAttribute(
+    expect(screen.getByText("Needs Login")).toHaveAttribute(
       "data-variant",
       "destructive",
     );

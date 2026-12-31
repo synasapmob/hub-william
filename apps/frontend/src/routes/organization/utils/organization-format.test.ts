@@ -8,7 +8,7 @@ describe("availabilityLabel", () => {
     ["active", "0% remaining", "Exhausted"],
     ["half_open", "40% remaining", "Active"],
     ["rate_limited", "0% remaining", "Cooling down"],
-    ["reauth_required", "0% remaining", "Reconnect required"],
+    ["reauth_required", "0% remaining", "Needs Login"],
   ])("labels %s with %s as %s", (availabilityStatus, value, label) => {
     expect(
       availabilityLabel({

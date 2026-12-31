@@ -40,7 +40,7 @@ export const agentPoolAvailabilityLabels: Record<
   active: "Active",
   half_open: "Active",
   rate_limited: "Cooling down",
-  reauth_required: "Reconnect required",
+  reauth_required: "Needs Login",
 };
 
 export function agentAvailabilityStatusLabel(status: string) {

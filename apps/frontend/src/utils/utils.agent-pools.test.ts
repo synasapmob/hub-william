@@ -57,7 +57,7 @@ describe("agent pool usage summaries", () => {
     ]);
     expect(agentPoolWarning(pool)).toBe("Weekly limit exhausted");
     pool.availability.status = "reauth_required";
-    expect(agentPoolWarning(pool)).toBe("Reconnect required");
+    expect(agentPoolWarning(pool)).toBe("Needs Login");
     pool.availability.status = "rate_limited";
     expect(agentPoolWarning(pool)).toBe("Cooling down");
   });
