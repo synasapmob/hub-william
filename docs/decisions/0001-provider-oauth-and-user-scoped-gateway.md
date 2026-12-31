@@ -1,7 +1,7 @@
 # ADR-0001: Provider credentials stay on the server; Hub keys identify users
 
 - Status: Accepted
-- Date: 2026-09-10, revised 2026-10-27 to describe current behaviour
+- Date: 2026-09-10, revised 2026-12-31 to describe current behaviour
 
 ## Context
 
@@ -17,9 +17,10 @@ selects the provider.
 
 ## Decision
 
-- Browsing pools and the Tools catalogue is public. Join requests, provider
-  connections and gateway-key management need a session; login and registration
-  create one.
+- Browsing the Tools catalogue is public. Connected accounts, invitations to
+  them, provider connections and gateway-key management need a session; login and
+  registration create one. An account is visible only to its owner and to users
+  who accepted the owner's invitation.
 - Browser authentication is a `hub_session` cookie valid for five hours plus a
   rotating `hub_refresh` cookie valid for seven days. Only SHA-256 hashes are
   stored, and each refresh replaces both (`apps/api/src/api/auth/mod.rs`).
