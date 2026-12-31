@@ -9,7 +9,6 @@ import {
   AGENT_PROVIDERS,
   agentPoolPrimaryUsage,
   agentPoolRemaining,
-  agentPoolTokenDetail,
   agentPoolUsageAfterReset,
   agentPoolWarning,
 } from "./utils.agent-pools";
@@ -107,24 +106,5 @@ describe("agent pool usage summaries", () => {
       { detail: undefined, label: "Reset credits", value: "1 available" },
       { label: "Prepaid balance", value: "$20.00" },
     ]);
-  });
-
-  it("shows tokens only when a provider actually reports them", () => {
-    expect(
-      agentPoolTokenDetail(
-        poolWithUsage([{ label: "Weekly limit", value: "72% remaining" }]),
-      ),
-    ).toBeUndefined();
-    expect(
-      agentPoolTokenDetail(
-        poolWithUsage([
-          {
-            label: "5-hour limit",
-            value: "72% remaining",
-            detail: "Resets in 3h · 120000 / 500000 tokens",
-          },
-        ]),
-      ),
-    ).toBe("120000 / 500000 tokens · 5-hour limit");
   });
 });

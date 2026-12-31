@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { tv } from "tailwind-variants";
+import { Badge } from "@/components/ui/badge";
 import Flex from "@/components/ui/flex";
 import {
   Tooltip,
@@ -8,7 +9,7 @@ import {
 } from "@/components/ui/tooltip";
 import type { AgentPool } from "@/services/agent/agent-types";
 import {
-  agentPoolTokenDetail,
+  agentPoolAvailabilityLabel,
   agentPoolUsageIssues,
   agentPoolWarning,
   agentProviderShowsUsage,
@@ -43,7 +44,6 @@ export default function AgentsAccountRow({
   const [tooltipOpen, setTooltipOpen] = useState(false);
   const warning = agentPoolWarning(pool);
   const hasIssue = Boolean(warning) || agentPoolUsageIssues(pool).length > 0;
-  const tokens = showUsage ? agentPoolTokenDetail(pool) : undefined;
 
   return (
     <Tooltip
@@ -70,9 +70,12 @@ export default function AgentsAccountRow({
               {pool.agent} {pool.plan}
             </p>
 
-            {tokens ? (
-              <p className="mt-2 text-[10px] text-zinc-500">{tokens}</p>
-            ) : null}
+            <Badge
+              className="mt-2"
+              variant={warning ? "destructive" : "secondary"}
+            >
+              {agentPoolAvailabilityLabel(pool)}
+            </Badge>
           </div>
 
           <Flex className="items-center gap-2 sm:justify-end">
