@@ -116,7 +116,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/agent-pool-requests/{request_id}/decision": {
+  "/agent-pool-invitations": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: operations["list_pool_invitations"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/agent-pool-invitations/{invitation_id}": {
     parameters: {
       query?: never;
       header?: never;
@@ -125,7 +141,23 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    post: operations["decide_request"];
+    post?: never;
+    delete: operations["decline_pool_invitation"];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/agent-pool-invitations/{invitation_id}/accept": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: operations["accept_pool_invitation"];
     delete?: never;
     options?: never;
     head?: never;
@@ -175,22 +207,6 @@ export interface paths {
     put?: never;
     post?: never;
     delete: operations["remove_member"];
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  "/agent-pools/{connection_id}/requests": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: operations["create_request"];
-    delete?: never;
     options?: never;
     head?: never;
     patch?: never;
@@ -1297,10 +1313,11 @@ export interface components {
       created_at: string;
       /** Format: uuid */
       id: string;
+      /** @description Users who have not answered their invitation yet. Only the owner sees them. */
+      invitees: components["schemas"]["AgentPoolInvitee"][];
       members: components["schemas"]["AgentPoolPerson"][];
       owner: components["schemas"]["AgentPoolPerson"];
       plan: string;
-      requests: components["schemas"]["AgentPoolJoinRequest"][];
       usage: components["schemas"]["AgentPoolUsageMetric"][];
     };
     AgentPoolAvailability: {
@@ -1316,13 +1333,23 @@ export interface components {
     /** @enum {string} */
     AgentPoolAvailabilityStatus:
       "active" | "rate_limited" | "half_open" | "reauth_required";
-    AgentPoolJoinRequest: {
-      avatar_label: string;
+    /**
+     * @description An invitation as the invited user sees it. It names the provider and the owner
+     *     only: the account itself stays hidden until they accept.
+     */
+    AgentPoolInvitation: {
+      agent: string;
       /** Format: uuid */
       id: string;
-      reason: string;
-      status: components["schemas"]["AgentPoolRequestStatus"];
-      telegram: string;
+      /** Format: date-time */
+      invited_at: string;
+      owner_username: string;
+    };
+    /** @description A user the owner invited who has not answered yet. */
+    AgentPoolInvitee: {
+      avatar_label: string;
+      /** Format: date-time */
+      invited_at: string;
       username: string;
     };
     AgentPoolPerson: {
@@ -1334,8 +1361,6 @@ export interface components {
       usage_available_percent: number;
       username: string;
     };
-    /** @enum {string} */
-    AgentPoolRequestStatus: "pending" | "accepted" | "rejected";
     AgentPoolShareEvidence: {
       /** Format: int32 */
       available_percent: number;
@@ -1431,10 +1456,6 @@ export interface components {
     };
     ConnectDeepseekRequest: {
       api_key: string;
-    };
-    CreateAgentPoolJoinRequest: {
-      reason: string;
-      telegram: string;
     };
     CreateOrganization: {
       description?: string | null;
@@ -1625,9 +1646,6 @@ export interface components {
       permissions: components["schemas"]["Permission"][];
       role: components["schemas"]["Role"];
       user: components["schemas"]["DashboardAccount"];
-    };
-    DecideAgentPoolJoinRequest: {
-      status: components["schemas"]["AgentPoolRequestStatus"];
     };
     /** @description Accounts the owner opened, and the block they left them as. Not `Debug`. */
     EditAccounts: {
@@ -1984,6 +2002,7 @@ export interface components {
       /** Format: int64 */
       agent_count: number;
       agents: components["schemas"]["OrganizationAgent"][];
+      /** @description One row per day, or per hour in an hourly period, oldest first. */
       daily_usage: components["schemas"]["OrganizationUsageDay"][];
       /** Format: int64 */
       known_cached_tokens: number;
@@ -2004,6 +2023,7 @@ export interface components {
     OrganizationPeriodQuery: {
       /** Format: int64 */
       days?: number | null;
+      hourly?: boolean | null;
     };
     /**
      * @description An organization the viewer belongs to, with what the My organizations table
@@ -2027,6 +2047,7 @@ export interface components {
     };
     OrganizationUsage: {
       breakdown: components["schemas"]["OrganizationUsageBreakdown"][];
+      /** @description One row per day, or per hour in an hourly period, oldest first. */
       daily_usage: components["schemas"]["OrganizationUsageDay"][];
       /** Format: int64 */
       known_cached_tokens: number;
@@ -2061,9 +2082,25 @@ export interface components {
       username: string;
     };
     OrganizationUsageDay: {
+      /**
+       * @description The UTC day, `2026-12-31`. In an hourly period, the start of the hour,
+       *     `2026-12-31T05:00:00Z`.
+       */
       date: string;
       /** Format: int64 */
       known_total_tokens: number;
+      /** @description The row split by provider, most requests first. Empty in a row without usage. */
+      providers: components["schemas"]["OrganizationUsageDayProvider"][];
+      /** Format: int64 */
+      requests: number;
+      /** Format: int64 */
+      token_known_requests: number;
+    };
+    /** @description All the models of one provider, within a day or an hour. */
+    OrganizationUsageDayProvider: {
+      /** Format: int64 */
+      known_total_tokens: number;
+      provider: string;
       /** Format: int64 */
       requests: number;
       /** Format: int64 */
@@ -2074,6 +2111,7 @@ export interface components {
       connection_id?: string | null;
       /** Format: int64 */
       days?: number | null;
+      hourly?: boolean | null;
       /** Format: uuid */
       member_id?: string | null;
       model?: string | null;
@@ -2725,33 +2763,86 @@ export interface operations {
       };
     };
   };
-  decide_request: {
+  list_pool_invitations: {
     parameters: {
       query?: never;
       header?: never;
-      path: {
-        /** @description Join request identifier */
-        request_id: string;
-      };
+      path?: never;
       cookie?: never;
     };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["DecideAgentPoolJoinRequest"];
-      };
-    };
+    requestBody?: never;
     responses: {
-      /** @description Join request decided */
+      /** @description Viewer's unanswered account pool invitations */
       200: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["AgentPoolJoinRequest"];
+          "application/json": components["schemas"]["AgentPoolInvitation"][];
         };
       };
-      /** @description Pool ownership required */
-      403: {
+      /** @description Login required */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  decline_pool_invitation: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Invitation identifier */
+        invitation_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Invitation declined */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Invitation not found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
+        };
+      };
+    };
+  };
+  accept_pool_invitation: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description Invitation identifier */
+        invitation_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Invitation accepted; the viewer is a member */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Invitation not found */
+      404: {
         headers: {
           [name: string]: unknown;
         };
@@ -2770,13 +2861,22 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Connected account pools */
+      /** @description Connected account pools the user owns or belongs to, the one they interacted with last first */
       200: {
         headers: {
           [name: string]: unknown;
         };
         content: {
           "application/json": components["schemas"]["AgentPool"][];
+        };
+      };
+      /** @description Login required */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorResponse"];
         };
       };
     };
@@ -2797,13 +2897,13 @@ export interface operations {
       };
     };
     responses: {
-      /** @description Member invited */
+      /** @description User invited; they join once they accept */
       201: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["AgentPoolPerson"];
+          "application/json": components["schemas"]["AgentPoolInvitee"];
         };
       };
       /** @description Pool ownership required */
@@ -2840,7 +2940,7 @@ export interface operations {
     };
     requestBody?: never;
     responses: {
-      /** @description Member removed */
+      /** @description Member removed or invitation canceled */
       204: {
         headers: {
           [name: string]: unknown;
@@ -2858,51 +2958,6 @@ export interface operations {
       };
       /** @description Membership not found */
       404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorResponse"];
-        };
-      };
-    };
-  };
-  create_request: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        /** @description Connected account identifier */
-        connection_id: string;
-      };
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["CreateAgentPoolJoinRequest"];
-      };
-    };
-    responses: {
-      /** @description Join request created */
-      201: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["AgentPoolJoinRequest"];
-        };
-      };
-      /** @description Login required */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorResponse"];
-        };
-      };
-      /** @description Request rejected */
-      422: {
         headers: {
           [name: string]: unknown;
         };
@@ -5676,6 +5731,8 @@ export interface operations {
       query?: {
         /** @description UTC calendar days, 1 through 365; defaults to 30 */
         days?: number;
+        /** @description Count back 24 hours per day from the end of the current UTC hour, with one daily_usage row per hour; only for 1 or 2 days. Defaults to false */
+        hourly?: boolean;
       };
       header?: never;
       path: {
@@ -5702,6 +5759,8 @@ export interface operations {
       query?: {
         /** @description UTC calendar days, 1 through 365; defaults to 30 */
         days?: number;
+        /** @description Count back 24 hours per day from the end of the current UTC hour, with one daily_usage row per hour; only for 1 or 2 days. Defaults to false */
+        hourly?: boolean;
         /** @description Hub user ID */
         member_id?: string;
         /** @description Shared connection ID */
