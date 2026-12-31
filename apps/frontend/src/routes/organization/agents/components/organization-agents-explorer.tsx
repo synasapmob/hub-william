@@ -1,8 +1,8 @@
 import { useRef, useState } from "react";
 import { ExternalLink, Search, Trash2, X } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
 import { tv } from "tailwind-variants";
 
+import AgentsAccountCard from "@/components/agents-account-card";
 import AgentsCredentialRefresh from "@/components/agents-credential-refresh";
 import AgentsExplorerLinks from "@/components/agents-explorer-links";
 import AgentsProviderIcon from "@/components/agents-provider-icon";
@@ -26,21 +26,17 @@ import {
 } from "@/components/ui/select";
 import type {
   AgentConnection,
+  AgentPoolAvailabilityStatus,
   AgentProvider,
 } from "@/services/agent/agent-types";
-import { organizationsService } from "@/services/organizations/organizations-service";
 import type { OrganizationAgentDetails } from "@/services/organizations/organizations-types";
 import {
   availabilityLabel,
-  formatCount,
   formatDate,
-  formatTokenCount,
   providerLabel,
 } from "@/routes/organization/utils/organization-format";
 import {
   AGENT_PROVIDERS,
-  agentPoolPrimaryUsage,
-  agentPoolUsageValue,
   agentProviderShowsUsage,
 } from "@/utils/utils.agent-pools";
 
@@ -55,16 +51,6 @@ const providerButton = tv({
   },
 });
 
-const accountButton = tv({
-  base: "relative z-10 grid w-full min-w-0 items-center gap-3 rounded-xl border bg-white p-4 text-left shadow-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-indigo-500 sm:grid-cols-[minmax(0,1fr)_auto]",
-  variants: {
-    selected: {
-      true: "border-indigo-300 ring-1 ring-indigo-100",
-      false: "border-zinc-200 hover:border-zinc-400",
-    },
-  },
-});
-
 interface OrganizationAgentsExplorerProps {
   agents: OrganizationAgentDetails[];
   currentUsername: string | null;
@@ -73,7 +59,6 @@ interface OrganizationAgentsExplorerProps {
   onRefreshComplete: (connection: AgentConnection) => void;
   onRemove: (id: string) => void;
   onResetCredits: (id: string) => Promise<void>;
-  organizationId: string;
   refreshing: boolean;
   removeError: string | null;
   removeErrorId: string | null;
@@ -92,7 +77,6 @@ export default function OrganizationAgentsExplorer({
   onRefreshComplete,
   onRemove,
   onResetCredits,
-  organizationId,
   refreshing,
   removeError,
   removeErrorId,
@@ -121,21 +105,6 @@ export default function OrganizationAgentsExplorer({
   const selectedAgent = agents.find((agent) => agent.id === selectedId) ?? null;
   const ownsSelectedAgent =
     selectedAgent !== null && selectedAgent.ownerUsername === currentUsername;
-  const usageQuery = useQuery({
-    enabled: selectedAgent !== null,
-    queryFn: () =>
-      organizationsService.usage(organizationId, {
-        connectionId: selectedId ?? undefined,
-        days: 30,
-      }),
-    queryKey: [
-      ...organizationsService.queryKey,
-      organizationId,
-      "agent-usage",
-      selectedId,
-      30,
-    ],
-  });
 
   // An account's owner gets it beside Refresh, the organization owner alone.
   const removeButton = selectedAgent ? (
@@ -241,68 +210,36 @@ export default function OrganizationAgentsExplorer({
             ) : null}
 
             <ul className="space-y-3">
-              {filteredAgents.map((agent) => {
-                const name = agentProvider(agent);
-                const primaryUsage = agentProviderShowsUsage(name)
-                  ? agentPoolPrimaryUsage(agent)
-                  : undefined;
-                return (
-                  <li
-                    key={agent.id}
-                    onBlurCapture={() => setHighlightedId(null)}
-                    onFocusCapture={() => setHighlightedId(agent.id)}
-                    onMouseEnter={() => setHighlightedId(agent.id)}
-                    onMouseLeave={() => setHighlightedId(null)}
-                  >
-                    <button
-                      aria-controls={
-                        selectedId === agent.id
-                          ? `organization-agent-info-${agent.id}`
-                          : undefined
-                      }
-                      aria-expanded={selectedId === agent.id}
-                      aria-haspopup="dialog"
-                      aria-label={`Open ${name} account ${agent.accountLabel ?? "Connected account"}`}
-                      className={accountButton({
-                        selected: selectedId === agent.id,
-                      })}
-                      data-agent-node={`account:${agent.id}`}
-                      onClick={(event) => {
-                        triggerRef.current = event.currentTarget;
-                        setSelectedId(agent.id);
-                      }}
-                      type="button"
-                    >
-                      <div className="min-w-0">
-                        <p className="truncate font-mono text-xs font-semibold text-zinc-900">
-                          {agent.accountLabel ?? "Connected account"}
-                        </p>
-
-                        <p className="mt-1 text-[11px] text-zinc-500">
-                          {name} {agent.plan}
-                        </p>
-
-                        <p className="mt-1 truncate text-[11px] text-zinc-400">
-                          Linked by @{agent.ownerUsername}
-                        </p>
-
-                        {primaryUsage ? (
-                          <p className="mt-2 text-[10px] text-zinc-500">
-                            {primaryUsage.label} ·{" "}
-                            {agentPoolUsageValue(primaryUsage)}
-                          </p>
-                        ) : null}
-                      </div>
-                      <Badge
-                        className="justify-self-start sm:justify-self-end"
-                        variant="secondary"
-                      >
-                        {availabilityLabel(agent.availabilityStatus)}
-                      </Badge>
-                    </button>
-                  </li>
-                );
-              })}
+              {filteredAgents.map((agent) => (
+                <li
+                  key={agent.id}
+                  onBlurCapture={() => setHighlightedId(null)}
+                  onFocusCapture={() => setHighlightedId(agent.id)}
+                  onMouseEnter={() => setHighlightedId(agent.id)}
+                  onMouseLeave={() => setHighlightedId(null)}
+                >
+                  <AgentsAccountCard
+                    account={{
+                      accountLabel: agent.accountLabel ?? "Connected account",
+                      agent: agentProvider(agent),
+                      availability: {
+                        status:
+                          agent.availabilityStatus as AgentPoolAvailabilityStatus,
+                      },
+                      id: agent.id,
+                      plan: agent.plan,
+                      usage: agent.usage,
+                    }}
+                    dialogId={`organization-agent-info-${agent.id}`}
+                    onOpen={(button) => {
+                      triggerRef.current = button;
+                      setSelectedId(agent.id);
+                    }}
+                    ownerUsername={agent.ownerUsername}
+                    selected={selectedId === agent.id}
+                  />
+                </li>
+              ))}
             </ul>
           </section>
         </div>
@@ -382,54 +319,6 @@ export default function OrganizationAgentsExplorer({
                   />
                 ) : null}
 
-                {usageQuery.data && usageQuery.data.requests > 0 ? (
-                  <section className="space-y-3 border-t border-zinc-100 pt-4">
-                    <h4 className="text-[10px] font-semibold tracking-widest text-zinc-400 uppercase">
-                      Organization usage · last 30 days
-                    </h4>
-                    <dl className="grid grid-cols-2 gap-3 text-xs">
-                      <div>
-                        <dt className="text-zinc-500">Requests</dt>
-                        <dd className="mt-1 font-mono font-semibold">
-                          {formatCount(usageQuery.data.requests)}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-zinc-500">Reported tokens</dt>
-                        <dd className="mt-1 font-mono font-semibold">
-                          {usageQuery.data.tokenKnownRequests
-                            ? formatTokenCount(
-                                usageQuery.data.knownInputTokens +
-                                  usageQuery.data.knownOutputTokens,
-                              )
-                            : "—"}
-                        </dd>
-                      </div>
-                    </dl>
-                  </section>
-                ) : null}
-
-                {usageQuery.error ? (
-                  <div
-                    role="alert"
-                    className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive"
-                  >
-                    <p>
-                      Organization activity could not be loaded:{" "}
-                      {usageQuery.error.message}
-                    </p>
-                    <Button
-                      className="mt-2"
-                      onClick={() => void usageQuery.refetch()}
-                      size="sm"
-                      type="button"
-                      variant="outline"
-                    >
-                      Retry activity
-                    </Button>
-                  </div>
-                ) : null}
-
                 <div className="space-y-3 border-t border-zinc-100 pt-4">
                   <dl className="space-y-2 text-[11px]">
                     <Flex className="items-center justify-between gap-3">
@@ -452,9 +341,7 @@ export default function OrganizationAgentsExplorer({
 
                     <Flex className="items-center justify-between gap-3">
                       <dt className="text-zinc-400">Status</dt>
-                      <dd>
-                        {availabilityLabel(selectedAgent.availabilityStatus)}
-                      </dd>
+                      <dd>{availabilityLabel(selectedAgent)}</dd>
                     </Flex>
                   </dl>
 

@@ -160,7 +160,6 @@ export default function OrganizationAgentsRoute() {
           onRefreshComplete={refreshAgentData}
           onRemove={(id) => removeMutation.mutate(id)}
           onResetCredits={(id) => resetCreditsMutation.mutateAsync(id)}
-          organizationId={organization.id}
           refreshing={refreshMutation.isPending}
           removeError={removeMutation.error?.message ?? null}
           removeErrorId={removeMutation.variables ?? null}
