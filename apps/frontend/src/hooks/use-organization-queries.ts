@@ -2,6 +2,7 @@ import { keepPreviousData, skipToken, useQuery } from "@tanstack/react-query";
 
 import { organizationsService } from "@/services/organizations/organizations-service";
 import type { OrganizationUsageFilters } from "@/services/organizations/organizations-types";
+import { organizationRangeHourly } from "@/utils/utils.organization-usage";
 
 import { useOrganizationContext } from "./use-organization-context";
 
@@ -24,7 +25,7 @@ export function useOrganizationMembersQuery() {
 }
 
 export function useOrganizationUsageQuery(
-  filters: Omit<OrganizationUsageFilters, "days"> = {},
+  filters: Omit<OrganizationUsageFilters, "days" | "hourly"> = {},
 ) {
   const { days, organization } = useOrganizationContext();
 
@@ -32,7 +33,12 @@ export function useOrganizationUsageQuery(
     // A new range keeps the last report on screen until its own arrives.
     placeholderData: keepPreviousData,
     queryFn: organization
-      ? () => organizationsService.usage(organization.id, { ...filters, days })
+      ? () =>
+          organizationsService.usage(organization.id, {
+            ...filters,
+            days,
+            hourly: organizationRangeHourly(days),
+          })
       : skipToken,
     queryKey: [
       ...organizationsService.queryKey,

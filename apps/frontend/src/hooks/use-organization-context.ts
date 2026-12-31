@@ -3,8 +3,9 @@ import { useOutletContext } from "react-router";
 import type { Organization } from "@/services/organizations/organizations-types";
 
 export interface OrganizationContextValue {
-  // The usage range in UTC days, today included. The layout holds it, so a
-  // range picked on one page is still picked on the next.
+  // The usage range in UTC days, today included, where 1 is the last 24 hours
+  // instead. The layout holds it, so a range picked on one page is still picked
+  // on the next.
   days: number;
   onDaysChange: (days: number) => void;
   // Null while the session or the organization list is still loading. Every

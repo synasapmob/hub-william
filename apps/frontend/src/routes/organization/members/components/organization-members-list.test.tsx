@@ -76,9 +76,9 @@ beforeEach(() => {
 
 afterEach(() => vi.restoreAllMocks());
 
-function renderList(role: Organization["role"]) {
+function renderList(role: Organization["role"], days = 30) {
   const context: OrganizationContextValue = {
-    days: 30,
+    days,
     onDaysChange: vi.fn(),
     organization: {
       createdAt: "2026-10-01T00:00:00Z",
@@ -106,6 +106,19 @@ function renderList(role: Organization["role"]) {
 }
 
 describe("OrganizationMembersList", () => {
+  it.each([
+    [1, true],
+    [60, false],
+  ])("asks for a range of %i days with hourly %s", async (days, hourly) => {
+    renderList("owner", days);
+
+    await screen.findByRole("button", { name: "View usage of @minh" });
+    expect(organizationsService.usage).toHaveBeenCalledWith(
+      "44444444-4444-4444-8444-444444444444",
+      { days, hourly },
+    );
+  });
+
   it("prints each person's part of the requests, people who left included", async () => {
     renderList("owner");
 

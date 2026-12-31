@@ -7,8 +7,9 @@ import { organizationAxisTop } from "@/utils/utils.organization-usage";
 import {
   formatCount,
   formatRequests,
-  formatUsageDay,
+  formatUsageDate,
   formatUsageTokens,
+  isUsageHour,
   providerLabel,
 } from "../utils/organization-format";
 import OrganizationProviderName from "./organization-provider-name";
@@ -70,6 +71,7 @@ function providerRank(provider: string) {
 }
 
 interface OrganizationUsageChartProps {
+  // Hours instead, when the report is hourly.
   days: OrganizationUsageDay[];
   metric?: "requests" | "tokens";
 }
@@ -156,7 +158,7 @@ export default function OrganizationUsageChart({
         <div className="absolute inset-x-0 top-[45%] border-t border-zinc-100" />
 
         <ol
-          aria-label={metric === "tokens" ? "Tokens by day" : "Requests by day"}
+          aria-label={`${metric === "tokens" ? "Tokens" : "Requests"} by ${first && isUsageHour(first.date) ? "hour" : "day"}`}
           className="relative flex h-full rounded-sm outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
           // Focus shows the latest day, and the arrow keys move from there.
           onBlur={() => setActiveIndex(null)}
@@ -211,7 +213,7 @@ export default function OrganizationUsageChart({
               </div>
 
               <p className="sr-only">
-                {formatUsageDay(bar.date)}: {formatRequests(bar.requests)},{" "}
+                {formatUsageDate(bar.date)}: {formatRequests(bar.requests)},{" "}
                 {bar.tokens} tokens
                 {bar.usage.map(
                   (item) =>
@@ -236,7 +238,7 @@ export default function OrganizationUsageChart({
           >
             <div className="col-span-3 grid grid-cols-subgrid border-b border-zinc-600 pb-0.5">
               <p className="font-semibold text-background">
-                {formatUsageDay(active.date)}
+                {formatUsageDate(active.date)}
               </p>
 
               <p className="text-right">Requests</p>
@@ -267,9 +269,9 @@ export default function OrganizationUsageChart({
 
       {first && last ? (
         <figcaption className="col-start-2 flex justify-between gap-2">
-          <time dateTime={first.date}>{formatUsageDay(first.date)}</time>
+          <time dateTime={first.date}>{formatUsageDate(first.date)}</time>
 
-          <time dateTime={last.date}>{formatUsageDay(last.date)}</time>
+          <time dateTime={last.date}>{formatUsageDate(last.date)}</time>
         </figcaption>
       ) : null}
     </figure>
