@@ -38,7 +38,7 @@ export const agentPoolAvailabilityLabels: Record<
   string
 > = {
   active: "Active",
-  half_open: "Ready to retry",
+  half_open: "Active",
   rate_limited: "Cooling down",
   reauth_required: "Reconnect required",
 };
@@ -104,11 +104,17 @@ export function agentPoolRemaining(metric: AgentPoolUsageMetric) {
   );
 }
 
+// A half-open account has finished cooling down and takes requests again, so
+// people see it as active.
+function agentPoolIsActive(pool: Pick<AgentPool, "availability">) {
+  return ["active", "half_open"].includes(pool.availability.status);
+}
+
 export function agentPoolWarning(
   pool: Pick<AgentPool, "agent" | "usage" | "availability">,
 ) {
-  if (pool.availability.status !== "active")
-    return agentPoolAvailabilityLabels[pool.availability.status];
+  if (!agentPoolIsActive(pool))
+    return agentAvailabilityStatusLabel(pool.availability.status);
   const exhausted = agentPoolUsageIssues(pool).find(
     (metric) => agentPoolRemaining(metric) === 0,
   );
@@ -133,7 +139,7 @@ export function agentPoolUsageValue(metric: AgentPoolUsageMetric) {
 export function agentPoolAvailabilityLabel(
   pool: Pick<AgentPool, "agent" | "usage" | "availability">,
 ) {
-  return pool.availability.status === "active" && agentPoolWarning(pool)
+  return agentPoolIsActive(pool) && agentPoolWarning(pool)
     ? "Exhausted"
-    : agentPoolAvailabilityLabels[pool.availability.status];
+    : agentAvailabilityStatusLabel(pool.availability.status);
 }

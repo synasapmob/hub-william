@@ -10,8 +10,6 @@ import {
 import type { AgentPool } from "@/services/agent/agent-types";
 import {
   agentPoolAvailabilityLabel,
-  agentPoolUsageIssues,
-  agentPoolWarning,
   agentProviderShowsUsage,
 } from "@/utils/utils.agent-pools";
 
@@ -24,7 +22,7 @@ const account = tv({
       true: "border-indigo-300 ring-1 ring-indigo-100",
       false: "border-zinc-200 hover:border-zinc-400",
     },
-    warning: {
+    needsReconnect: {
       true: "border-red-300 ring-red-100 hover:border-red-400",
     },
   },
@@ -42,8 +40,8 @@ export default function AgentsAccountRow({
 }: AgentsAccountRowProps) {
   const showUsage = agentProviderShowsUsage(pool.agent);
   const [tooltipOpen, setTooltipOpen] = useState(false);
-  const warning = agentPoolWarning(pool);
-  const hasIssue = Boolean(warning) || agentPoolUsageIssues(pool).length > 0;
+  // Red is for an expired login alone: every other state clears by itself.
+  const needsReconnect = pool.availability.status === "reauth_required";
 
   return (
     <Tooltip
@@ -53,7 +51,7 @@ export default function AgentsAccountRow({
       <TooltipTrigger asChild>
         <button
           type="button"
-          className={account({ selected, warning: hasIssue })}
+          className={account({ selected, needsReconnect })}
           data-agent-node={`account:${pool.id}`}
           aria-label={`Open ${pool.agent} account ${pool.accountLabel}`}
           aria-controls={selected ? `agent-info-${pool.id}` : undefined}
@@ -72,7 +70,7 @@ export default function AgentsAccountRow({
 
             <Badge
               className="mt-2"
-              variant={warning ? "destructive" : "secondary"}
+              variant={needsReconnect ? "destructive" : "secondary"}
             >
               {agentPoolAvailabilityLabel(pool)}
             </Badge>

@@ -7,6 +7,7 @@ import type {
 
 import {
   AGENT_PROVIDERS,
+  agentPoolAvailabilityLabel,
   agentPoolPrimaryUsage,
   agentPoolRemaining,
   agentPoolUsageAfterReset,
@@ -84,8 +85,19 @@ describe("agent pool usage summaries", () => {
     expect(agentPoolWarning(pool)).toBe("Reconnect required");
     pool.availability.status = "rate_limited";
     expect(agentPoolWarning(pool)).toBe("Cooling down");
+  });
+
+  it("treats a half-open account like an active one", () => {
+    const pool = poolWithUsage([
+      { label: "Weekly limit", value: "72% remaining" },
+    ]);
     pool.availability.status = "half_open";
-    expect(agentPoolWarning(pool)).toBe("Ready to retry");
+    expect(agentPoolWarning(pool)).toBeNull();
+    expect(agentPoolAvailabilityLabel(pool)).toBe("Active");
+
+    pool.usage = [{ label: "Weekly limit", value: "0% remaining" }];
+    expect(agentPoolWarning(pool)).toBe("Weekly limit exhausted");
+    expect(agentPoolAvailabilityLabel(pool)).toBe("Exhausted");
   });
 
   it("reflects a successful reset before the provider publishes new windows", () => {

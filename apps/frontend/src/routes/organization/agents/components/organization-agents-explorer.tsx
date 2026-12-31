@@ -58,6 +58,9 @@ const accountButton = tv({
       true: "border-indigo-300 ring-1 ring-indigo-100",
       false: "border-zinc-200 hover:border-zinc-400",
     },
+    needsReconnect: {
+      true: "border-red-300 ring-red-100 hover:border-red-400",
+    },
   },
 });
 
@@ -225,6 +228,10 @@ export default function OrganizationAgentsExplorer({
                 const primaryUsage = agentProviderShowsUsage(name)
                   ? agentPoolPrimaryUsage(agent)
                   : undefined;
+                // Red is for an expired login alone, as in Workspace.
+                const needsReconnect =
+                  agent.availabilityStatus === "reauth_required";
+
                 return (
                   <li
                     key={agent.id}
@@ -243,6 +250,7 @@ export default function OrganizationAgentsExplorer({
                       aria-haspopup="dialog"
                       aria-label={`Open ${name} account ${agent.accountLabel ?? "Connected account"}`}
                       className={accountButton({
+                        needsReconnect,
                         selected: selectedId === agent.id,
                       })}
                       data-agent-node={`account:${agent.id}`}
@@ -274,9 +282,9 @@ export default function OrganizationAgentsExplorer({
                       </div>
                       <Badge
                         className="justify-self-start sm:justify-self-end"
-                        variant="secondary"
+                        variant={needsReconnect ? "destructive" : "secondary"}
                       >
-                        {availabilityLabel(agent.availabilityStatus)}
+                        {availabilityLabel(agent)}
                       </Badge>
                     </button>
                   </li>
@@ -383,9 +391,7 @@ export default function OrganizationAgentsExplorer({
 
                     <Flex className="items-center justify-between gap-3">
                       <dt className="text-zinc-400">Status</dt>
-                      <dd>
-                        {availabilityLabel(selectedAgent.availabilityStatus)}
-                      </dd>
+                      <dd>{availabilityLabel(selectedAgent)}</dd>
                     </Flex>
                   </dl>
 

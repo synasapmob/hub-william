@@ -38,33 +38,44 @@ const pool: AgentPool = {
   usage: [{ label: "Weekly limit", value: "40% remaining" }],
 };
 
+function renderRow(state: Partial<AgentPool>) {
+  render(
+    <TooltipProvider>
+      <AgentsAccountRow
+        onOpen={vi.fn()}
+        pool={{ ...pool, ...state }}
+        selected={false}
+      />
+    </TooltipProvider>,
+  );
+}
+
 describe("AgentsAccountRow", () => {
-  it.each<[string, string, Partial<AgentPool>]>([
-    ["Active", "secondary", {}],
+  it.each<[string, Partial<AgentPool>]>([
+    ["Active", {}],
+    ["Active", { availability: { status: "half_open" } }],
     [
       "Exhausted",
-      "destructive",
       { usage: [{ label: "Weekly limit", value: "0% remaining" }] },
     ],
-    [
-      "Cooling down",
-      "destructive",
-      { availability: { status: "rate_limited" } },
-    ],
-  ])("shows the %s status under the plan", (label, variant, state) => {
-    render(
-      <TooltipProvider>
-        <AgentsAccountRow
-          onOpen={vi.fn()}
-          pool={{ ...pool, ...state }}
-          selected={false}
-        />
-      </TooltipProvider>,
-    );
+    ["Cooling down", { availability: { status: "rate_limited" } }],
+  ])("shows the %s status under the plan, without red", (label, state) => {
+    renderRow(state);
 
     const badge = screen.getByText(label);
 
-    expect(badge).toHaveAttribute("data-variant", variant);
     expect(badge.previousElementSibling).toHaveTextContent("ChatGPT Plus");
+    expect(badge).toHaveAttribute("data-variant", "secondary");
+    expect(screen.getByRole("button")).not.toHaveClass("border-red-300");
+  });
+
+  it("turns red when the login must be reconnected", () => {
+    renderRow({ availability: { status: "reauth_required" } });
+
+    expect(screen.getByText("Reconnect required")).toHaveAttribute(
+      "data-variant",
+      "destructive",
+    );
+    expect(screen.getByRole("button")).toHaveClass("border-red-300");
   });
 });

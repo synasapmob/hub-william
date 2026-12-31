@@ -1,4 +1,9 @@
-import { agentAvailabilityStatusLabel } from "@/utils/utils.agent-pools";
+import type {
+  AgentPoolAvailabilityStatus,
+  AgentProvider,
+} from "@/services/agent/agent-types";
+import type { OrganizationAgentDetails } from "@/services/organizations/organizations-types";
+import { agentPoolAvailabilityLabel } from "@/utils/utils.agent-pools";
 import {
   organizationTokensKnown,
   type OrganizationUsageTotals,
@@ -54,8 +59,20 @@ export function modelLabel(provider: string, model: string | null) {
     .replace(/-(\d+)-(\d{1,2})(?=-|$)/, "-$1.$2");
 }
 
-export function availabilityLabel(value: string) {
-  return agentAvailabilityStatusLabel(value);
+/** The same status label the account has in Workspace, "Exhausted" included. */
+export function availabilityLabel(
+  agent: Pick<
+    OrganizationAgentDetails,
+    "availabilityStatus" | "provider" | "usage"
+  >,
+) {
+  return agentPoolAvailabilityLabel({
+    agent: providerLabel(agent.provider) as AgentProvider,
+    availability: {
+      status: agent.availabilityStatus as AgentPoolAvailabilityStatus,
+    },
+    usage: agent.usage,
+  });
 }
 
 export function formatDate(value: string) {
