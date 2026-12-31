@@ -1,8 +1,8 @@
 # Accounts and pools
 
-This document covers the API side of identity and provider accounts: Hub sessions, the provider accounts a user connects, the pools other users join, availability, the credential refresh lifecycle, and Hub keys. How a request is routed across accounts is in [gateway](./gateway.md), organization sharing is in [organizations](./organizations.md), and the pages that drive these endpoints are in [frontend](./frontend.md). The threat model for stored credentials is in [ADR-0001](../decisions/0001-provider-oauth-and-user-scoped-gateway.md).
+This document covers the API side of identity and provider accounts: Hub sessions, the provider accounts a user connects, the pools their owners invite other users to, availability, the credential refresh lifecycle, and Hub keys. How a request is routed across accounts is in [gateway](./gateway.md), organization sharing is in [organizations](./organizations.md), and the pages that drive these endpoints are in [frontend](./frontend.md). The threat model for stored credentials is in [ADR-0001](../decisions/0001-provider-oauth-and-user-scoped-gateway.md).
 
-Terms: a **connection** is one connected provider account (a row in `agent_connections`). A **pool** is a connected connection seen from outside: its owner plus the users whose join request is accepted. A **Hub key** is the bearer secret (`hw_live_…`) that local agents send to the gateway.
+Terms: a **connection** is one connected provider account (a row in `agent_connections`). A **pool** is a connected connection seen from outside: its owner plus the users who accepted an invitation. A **Hub key** is the bearer secret (`hw_live_…`) that local agents send to the gateway.
 
 ## Code map
 
@@ -10,7 +10,7 @@ Terms: a **connection** is one connected provider account (a row in `agent_conne
 | -------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | Sessions, register, login        | `apps/api/src/api/auth/mod.rs`                                                                        |
 | Connect flows, refresh, marks    | `apps/api/src/api/agent/connections/`                                                                 |
-| Pools, join requests, membership | `apps/api/src/api/agent/pools/mod.rs`                                                                 |
+| Pools, invitations, membership   | `apps/api/src/api/agent/pools/mod.rs`                                                                 |
 | Provider usage and reset credits | `apps/api/src/api/agent/usage.rs`                                                                     |
 | Hub keys (`create_key`)          | `apps/api/src/api/gateway/keys.rs`                                                                    |
 | Rate-limit policy                | `apps/api/src/api/limits/mod.rs`, `apps/api/src/core/rate_limit.rs`, `apps/api/src/core/client_ip.rs` |
@@ -22,12 +22,12 @@ At startup the API connects to Postgres with at most 10 connections, runs the mi
 
 ## Access classes
 
-| Class         | Routes                                                                                                                                                                                  | Credential                                                                                             |
-| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| Public        | `GET /health`, `/docs`, `POST /auth/register`, `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`, `GET /auth/session`, `POST /tts`, `/reel/*`, `GET /agent-pools`           | none (`GET /agent-pools` reads the session when one is present; refresh and logout read their cookies) |
-| Session       | `/agent-connections*`, `/agent-pools/*` writes, `/agent-pool-requests/*`, `/gateway-keys*`, `/organizations*`, `/organization-summaries`, `/organization-invitations*`, `/playground/*` | `hub_session` cookie                                                                                   |
-| Hub key       | `/gateway/*` provider routes                                                                                                                                                            | `Authorization: Bearer hw_live_…` or `x-goog-api-key`                                                  |
-| Service token | `/internal/telegram/*`                                                                                                                                                                  | `x-hub-william-telegram-token` (see [telegram](./telegram.md))                                         |
+| Class         | Routes                                                                                                                                                                            | Credential                                                     |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| Public        | `GET /health`, `/docs`, `POST /auth/register`, `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`, `GET /auth/session`, `POST /tts`, `/reel/*`                         | none (refresh and logout read their cookies)                   |
+| Session       | `/agent-connections*`, `/agent-pools*`, `/agent-pool-invitations*`, `/gateway-keys*`, `/organizations*`, `/organization-summaries`, `/organization-invitations*`, `/playground/*` | `hub_session` cookie                                           |
+| Hub key       | `/gateway/*` provider routes                                                                                                                                                      | `Authorization: Bearer hw_live_…` or `x-goog-api-key`          |
+| Service token | `/internal/telegram/*`                                                                                                                                                            | `x-hub-william-telegram-token` (see [telegram](./telegram.md)) |
 
 Browser CORS allows credentials; origins come from `FRONTEND_ORIGIN`, plus localhost development origins only when `COOKIE_SECURE` is false (`apps/api/src/core/cors.rs`).
 
@@ -53,7 +53,7 @@ Both cookies are `HttpOnly`, `SameSite=Lax`, `Path=/`; `Secure` follows `COOKIE_
 
 ## Rate limits
 
-Limits are in-memory token buckets, one set per route group (`apps/api/src/core/rate_limit.rs`). A bucket starts full with N tokens and refills at N per minute, so "10/min" permits 10 requests at once, then one every six seconds. Counts are per process; with several replicas the effective limit is multiplied. A refused request gets 429 with a `Retry-After` header (seconds, at least 1). Session `GET` routes (connections, keys, organizations) are not limited; `GET /agent-pools` is, because it is public and does provider work. `GET /gateway/*/models` spends from the Hub-key budget, and `GET /reel/stream` and `GET /reel/download` from the per-IP reel budget.
+Limits are in-memory token buckets, one set per route group (`apps/api/src/core/rate_limit.rs`). A bucket starts full with N tokens and refills at N per minute, so "10/min" permits 10 requests at once, then one every six seconds. Counts are per process; with several replicas the effective limit is multiplied. A refused request gets 429 with a `Retry-After` header (seconds, at least 1). Session `GET` routes (connections, keys, organizations) are not limited; `GET /agent-pools` is, because it does provider work. `GET /gateway/*/models` spends from the Hub-key budget, and `GET /reel/stream` and `GET /reel/download` from the per-IP reel budget.
 
 Buckets are keyed by:
 
@@ -63,22 +63,21 @@ Buckets are keyed by:
 
 Client IP is the socket peer address. When `TRUST_PROXY_HEADERS` is true it is the value of the header named by `CLIENT_IP_HEADER` (default `x-real-ip`) with no fallback to the peer; a missing or malformed header shares one `Unknown` bucket. IPv4-mapped IPv6 addresses count as IPv4, and IPv6 addresses are grouped by /64.
 
-| Budget                 | Per minute | Routes                                                                                               |
-| ---------------------- | ---------- | ---------------------------------------------------------------------------------------------------- |
-| `AuthRegister`         | 10         | `POST /auth/register`                                                                                |
-| `AuthLogin`            | 10         | `POST /auth/login`                                                                                   |
-| `AuthRefresh`          | 10         | `POST /auth/refresh`                                                                                 |
-| `AgentOAuth`           | 10         | `POST /agent-connections/start` and `POST /agent-connections/{id}/complete` (shared)                 |
-| `AgentKeyConnect`      | 10         | `POST /agent-connections/deepseek`                                                                   |
-| `AgentRefresh`         | 10         | `POST /agent-connections/{id}/refresh`                                                               |
-| `AgentResetCredits`    | 10         | `POST /agent-connections/{id}/reset-credits`                                                         |
-| `PoolRequest`          | 10         | `POST /agent-pools/{id}/requests`                                                                    |
-| `PoolInvite`           | 10         | `POST /agent-pools/{id}/members`                                                                     |
-| `PoolDecision`         | 30         | `DELETE /agent-pools/{id}/members/{username}` and `POST /agent-pool-requests/{id}/decision` (shared) |
-| `GatewayKeyManagement` | 10         | `POST /gateway-keys` and `DELETE /gateway-keys/{id}` (shared)                                        |
-| `AgentPools`           | 30         | `GET /agent-pools`, per user when signed in and per IP otherwise                                     |
-| `GatewayKey`           | 30         | each Hub key on `/gateway/*`                                                                         |
-| `GatewayFailedAuth`    | 30         | failed Hub-key attempts per IP                                                                       |
+| Budget                 | Per minute | Routes                                                                               |
+| ---------------------- | ---------- | ------------------------------------------------------------------------------------ |
+| `AuthRegister`         | 10         | `POST /auth/register`                                                                |
+| `AuthLogin`            | 10         | `POST /auth/login`                                                                   |
+| `AuthRefresh`          | 10         | `POST /auth/refresh`                                                                 |
+| `AgentOAuth`           | 10         | `POST /agent-connections/start` and `POST /agent-connections/{id}/complete` (shared) |
+| `AgentKeyConnect`      | 10         | `POST /agent-connections/deepseek`                                                   |
+| `AgentRefresh`         | 10         | `POST /agent-connections/{id}/refresh`                                               |
+| `AgentResetCredits`    | 10         | `POST /agent-connections/{id}/reset-credits`                                         |
+| `PoolInvite`           | 10         | `POST /agent-pools/{id}/members`                                                     |
+| `PoolDecision`         | 30         | `DELETE /agent-pools/{id}/members/{username}` and answering an invitation (shared)   |
+| `GatewayKeyManagement` | 10         | `POST /gateway-keys` and `DELETE /gateway-keys/{id}` (shared)                        |
+| `AgentPools`           | 30         | `GET /agent-pools`                                                                   |
+| `GatewayKey`           | 30         | each Hub key on `/gateway/*`                                                         |
+| `GatewayFailedAuth`    | 30         | failed Hub-key attempts per IP                                                       |
 
 Budgets for other features (organization writes, Playground, TTS, reel) are defined next to these in `Limit::per_minute`.
 
@@ -112,7 +111,7 @@ A provider account is represented by at most one connected row. `provider_accoun
 | ChatGPT             | `chatgpt:sub:<JWT sub>`, else `chatgpt:email:<email>`                                                                            |
 | All other providers | The stored `hub_account_identity`; `id:<provider account id or JWT sub>`; `key:<SHA-256 of the key>` (DeepSeek); `email:<email>` |
 
-Under a Postgres advisory lock keyed on the SHA-256 of the identity, `finish_connection` decrypts every other connected row of the same provider and compares identities. On a match the credential is written onto the matched row, `user_id` moves to the connecting user (a trigger deletes that connection's organization shares when the owner changes), the connecting user's join requests on it are deleted, and the new pending row is deleted. A reconnect of a row that already has a credential must present the same identity, otherwise 422 "Reconnect with the same provider account that owns this pool."
+Under a Postgres advisory lock keyed on the SHA-256 of the identity, `finish_connection` decrypts every other connected row of the same provider and compares identities. On a match the credential is written onto the matched row, `user_id` moves to the connecting user (a trigger deletes that connection's organization shares when the owner changes), the connecting user's membership or invitation on it is deleted, and the new pending row is deleted. A reconnect of a row that already has a credential must present the same identity, otherwise 422 "Reconnect with the same provider account that owns this pool."
 
 ### Stored credential and labels
 
@@ -123,13 +122,13 @@ Under a Postgres advisory lock keyed on the SHA-256 of the identity, `finish_con
 
 All of these return 404 for a connection the caller does not own.
 
-| Route                                        | Behavior                                                                                                                                                                                                                                          |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /agent-connections`                     | The caller's connections, oldest first                                                                                                                                                                                                            |
-| `GET /agent-connections/{id}`                | Pending: polls the provider (Grok) or returns the stored prompt. Connected: runs a near-expiry refresh and returns the latest state                                                                                                               |
-| `POST /agent-connections/{id}/refresh`       | Forced refresh of a connected row. When the provider shows the login is dead it starts a new authorization on the same row (availability `reauth_required`, `failure_message` NULL)                                                               |
-| `POST /agent-connections/{id}/reset-credits` | ChatGPT only: redeems one banked reset credit; a retry reuses the credit's request id so the provider returns the original outcome                                                                                                                |
-| `DELETE /agent-connections/{id}`             | Deletes the row and what references it (credentials, prompts, join requests, organization shares). Organization usage events are kept, with `connection_id` set to NULL. Takes the credential row lock first so it waits for an in-flight refresh |
+| Route                                        | Behavior                                                                                                                                                                                                                                                        |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /agent-connections`                     | The caller's connections, oldest first                                                                                                                                                                                                                          |
+| `GET /agent-connections/{id}`                | Pending: polls the provider (Grok) or returns the stored prompt. Connected: runs a near-expiry refresh and returns the latest state                                                                                                                             |
+| `POST /agent-connections/{id}/refresh`       | Forced refresh of a connected row. When the provider shows the login is dead it starts a new authorization on the same row (availability `reauth_required`, `failure_message` NULL)                                                                             |
+| `POST /agent-connections/{id}/reset-credits` | ChatGPT only: redeems one banked reset credit; a retry reuses the credit's request id so the provider returns the original outcome                                                                                                                              |
+| `DELETE /agent-connections/{id}`             | Deletes the row and what references it (credentials, prompts, memberships and invitations, organization shares). Organization usage events are kept, with `connection_id` set to NULL. Takes the credential row lock first so it waits for an in-flight refresh |
 
 ## Availability
 
@@ -219,18 +218,21 @@ Google answers some Gemini (AGY) requests with an account-verification challenge
 
 ## Pools and membership
 
-`GET /agent-pools` returns every `connected` connection, to anyone, with `account_label` (masked), `plan`, `agent` (provider label), `availability` (`status`, `retry_at`, `validation_url`), `capacity`, `owner` and `members`. Members are the owner first, then accepted users ordered by acceptance time. `avatar_label` is the first three characters of the username with the first one upper-cased. `requests` shows every join request to the owner, only the viewer's own to another signed-in user, and nothing to an anonymous caller. `AgentPoolShareEvidence` (`share`, `usage_available_percent`) is a fixed default (100% available, zero tokens); no per-member accounting happens in this response.
+`GET /agent-pools` returns the `connected` connections the caller owns or is an accepted member of, the same set the gateway uses in personal scope, and 401 without a session. An invitation that is not accepted yet does not reveal the pool. The account the caller interacted with last comes first: the order is by their latest row in `gateway_usage_events` for the account (a Hub key or the Playground, in any scope) or, when that is newer or there is none, by when they connected or joined it. Requests of other members do not count, and neither does `updated_at`, which the background refresh moves. Each entry has `account_label` (masked), `plan`, `agent` (provider label), `availability` (`status`, `retry_at`, `validation_url`), `capacity`, `owner` and `members`. Members are the owner first, then accepted users ordered by acceptance time. `avatar_label` is the first three characters of the username with the first one upper-cased. `invitees` lists the users who have not answered their invitation, to the owner only. `AgentPoolShareEvidence` (`share`, `usage_available_percent`) is a fixed default (100% available, zero tokens); no per-member accounting happens in this response.
 
 Pools have no member limit. `capacity` is a column (default 6, check 2–100) that is serialized but never compared with the member count.
 
-| Route                                         | Who        | Behavior                                                                                                                                                                                                                                       |
-| --------------------------------------------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /agent-pools/{id}/requests`             | Any user   | Body `telegram` (2–80 bytes) and `reason` (10–500 bytes), trimmed; multi-byte text such as Vietnamese gets fewer characters. The owner cannot request. One request per user per pool in any status, so a rejected user cannot re-request (422) |
-| `POST /agent-pool-requests/{id}/decision`     | Pool owner | Body `status` `accepted` or `rejected` (`pending` is rejected with 422); a decision can be changed later in either direction                                                                                                                   |
-| `POST /agent-pools/{id}/members`              | Pool owner | Body `username`. Upserts the user's row as `accepted` with `reason` "Invited by pool owner."; 404 unknown user, 422 for the owner or an accepted member                                                                                        |
-| `DELETE /agent-pools/{id}/members/{username}` | Pool owner | Deletes the accepted row (404 if none); the user may request again                                                                                                                                                                             |
+| Route                                         | Who          | Behavior                                                                                                                     |
+| --------------------------------------------- | ------------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| `POST /agent-pools/{id}/members`              | Pool owner   | Body `username`. Saves the user's row as `invited`; 404 unknown user, 422 for the owner, a member or someone already invited |
+| `DELETE /agent-pools/{id}/members/{username}` | Pool owner   | Removes a member or cancels an invitation (404 if neither); the user can be invited again                                    |
+| `GET /agent-pool-invitations`                 | Any user     | The caller's unanswered invitations: provider label, owner and date, without the account label                               |
+| `POST /agent-pool-invitations/{id}/accept`    | Invited user | Turns the row `accepted`; 404 when it is not theirs, was canceled or is already answered                                     |
+| `DELETE /agent-pool-invitations/{id}`         | Invited user | Declines by deleting the row; the owner can invite again                                                                     |
 
-An accepted row grants gateway access to the pool: the account joins the member's candidate set and counts toward Hub-key creation. Access is evaluated per request, so a decision or removal takes effect on the next call.
+There is no way to ask to join: the owner invites and the user accepts. Rows saved as `pending` or `rejected` are join requests from before that change. They grant nothing and cannot be accepted, which is why an invitation has its own status.
+
+An accepted row grants gateway access to the pool: the account joins the member's candidate set and counts toward Hub-key creation. Access is evaluated per request, so an acceptance or removal takes effect on the next call.
 
 ## Hub keys
 
@@ -241,7 +243,7 @@ An accepted row grants gateway access to the pool: the account joins the member'
 
 ## Provider usage
 
-`GET /agent-pools` fetches live usage for every pool, concurrently, through `usage::for_connection` with a 4-second timeout. It obtains the credential with `provider_credential`, so a public listing can trigger a near-expiry refresh. The route spends from the `AgentPools` budget, per user when a session is present and per IP otherwise. A failure or timeout yields a single `unavailable` metric with an explanation instead of an error.
+`GET /agent-pools` fetches live usage for every pool it returns, concurrently, through `usage::for_connection` with a 4-second timeout. It obtains the credential with `provider_credential`, so a listing can trigger a near-expiry refresh. The route spends from the `AgentPools` budget. A failure or timeout yields a single `unavailable` metric with an explanation instead of an error.
 
 | Provider | `usage_metrics` | What the API returns                                              |
 | -------- | --------------- | ----------------------------------------------------------------- |
@@ -262,7 +264,7 @@ Window values read "N% remaining" with N rounded to an integer, so under 0.5% re
 | `agent_connections`               | One row per provider account: provider, status, masked label, plan, availability fields, `failure_message`, `validation_url`, `capacity`, owner                        |
 | `agent_connection_credentials`    | Ciphertext and nonce, token expiries, `refresh_attempted_at`, `next_refresh_at`                                                                                        |
 | `agent_connection_authorizations` | One pending prompt per connection: flow, encrypted secret, `expires_at`                                                                                                |
-| `agent_pool_join_requests`        | Requests and memberships, unique per (connection, user), status `pending`/`accepted`/`rejected`                                                                        |
+| `agent_pool_join_requests`        | Invitations and memberships, unique per (connection, user), status `invited`/`accepted`, plus `pending`/`rejected` on old join requests                                |
 | `gateway_keys`                    | Hub key digests, `last_four`, `last_used_at`, `revoked_at`, optional `organization_id`                                                                                 |
 | `gateway_usage_events`            | One row per generation request through the gateway, by `user_id` and key: tokens, `outcome` and the provider's quota signals ([gateway](./gateway.md#usage-recording)) |
 

@@ -72,8 +72,8 @@ export default function HomeRoute() {
           <p>
             Sharing an account directly means handing out credentials and
             managing access across teammates' devices. Hub William keeps the
-            provider connection on the server. Owners manage who can join a
-            pool, and approved teammates use their own Hub gateway keys.
+            provider connection on the server. Owners choose who to invite to a
+            pool, and teammates who accept use their own Hub gateway keys.
           </p>
 
           <p>
@@ -89,7 +89,7 @@ export default function HomeRoute() {
             Agents brings connected accounts, usage and pool membership
             together. Tools contains setup instructions and integrations,
             including Gateway, OpenCode and OMP. Playground lets you try models
-            using your connected accounts and approved pools.
+            using your connected accounts and the pools you joined.
           </p>
 
           <Flex className="flex-wrap items-center gap-3 pt-1">

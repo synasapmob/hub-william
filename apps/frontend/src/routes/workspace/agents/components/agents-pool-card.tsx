@@ -1,6 +1,13 @@
-import { ChevronDown, ExternalLink, ShieldAlert, Users, X } from "lucide-react";
-import { tv } from "tailwind-variants";
+import { useCallback } from "react";
+import {
+  skipToken,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { ExternalLink, ShieldAlert, Trash2, X } from "lucide-react";
 
+import AgentsCredentialRefresh from "@/components/agents-credential-refresh";
 import AgentsProviderIcon from "@/components/agents-provider-icon";
 import AgentsUsageMetrics from "@/components/agents-usage-metrics";
 import Flex from "@/components/ui/flex";
@@ -10,39 +17,59 @@ import { Button } from "@/components/ui/button";
 import { agentService } from "@/services/agent/agent-service";
 import type { AgentPool } from "@/services/agent/agent-types";
 import {
-  agentPoolAccess,
-  agentPoolAccessLabels,
   agentPoolAvailabilityLabel,
   agentProviderShowsUsage,
 } from "@/utils/utils.agent-pools";
+import { invalidateAgentQueries } from "@/utils/utils.agent-queries";
 
 import AgentsAvatarStack from "./agents-avatar-stack";
-
-const memberSection = tv({
-  base: "group",
-  variants: { afterUsage: { true: "border-t border-zinc-100 pt-4" } },
-});
+import AgentsPoolMembers from "./agents-pool-members";
 
 interface AgentsPoolCardProps {
   currentUsername: string | null;
-  onCheckRequests: (pool: AgentPool) => void;
   onClose: () => void;
-  onRequestJoin: (pool: AgentPool) => void;
   onResetCredits?: () => Promise<void>;
   pool: AgentPool;
 }
 
 export default function AgentsPoolCard({
   currentUsername,
-  onCheckRequests,
   onClose,
-  onRequestJoin,
   onResetCredits,
   pool,
 }: AgentsPoolCardProps) {
-  const showUsage = agentProviderShowsUsage(pool.agent);
-  const access = agentPoolAccess(pool, currentUsername);
-  const actionDisabled = access !== "owner" && access !== "request";
+  const queryClient = useQueryClient();
+  const owned = pool.owner.username === currentUsername;
+  const connectionQuery = useQuery({
+    queryFn: owned ? () => agentService.getConnection(pool.id) : skipToken,
+    queryKey: [
+      ...agentService.connectionsQueryKey,
+      "pool-availability",
+      pool.id,
+    ],
+  });
+  const refreshAgentData = useCallback(
+    () => invalidateAgentQueries(queryClient),
+    [queryClient],
+  );
+  const refreshMutation = useMutation({
+    mutationFn: () => agentService.refreshConnection(pool.id),
+    onSuccess: refreshAgentData,
+  });
+  const deleteMutation = useMutation({
+    mutationFn: () => agentService.disconnect(pool.id),
+    onSuccess: () => {
+      // Reading the list again waits for every provider's usage, so take the
+      // deleted account out now. That also closes this card.
+      queryClient.setQueriesData<AgentPool[]>(
+        { queryKey: agentService.poolsQueryKey },
+        (pools) => pools?.filter(({ id }) => id !== pool.id),
+      );
+
+      return refreshAgentData();
+    },
+  });
+  const busy = refreshMutation.isPending || deleteMutation.isPending;
 
   // The provider asked for verification, so only the account owner can clear
   // this state and the link it sent is the way to do it.
@@ -117,7 +144,7 @@ export default function AgentsPoolCard({
           </Alert>
         ) : null}
 
-        {showUsage ? (
+        {agentProviderShowsUsage(pool.agent) ? (
           <AgentsUsageMetrics
             onResetCredits={onResetCredits}
             provider={pool.agent}
@@ -125,44 +152,7 @@ export default function AgentsPoolCard({
           />
         ) : null}
 
-        <details className={memberSection({ afterUsage: showUsage })}>
-          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-sm text-xs focus-visible:outline-2 focus-visible:outline-indigo-500 [&::-webkit-details-marker]:hidden">
-            <span className="inline-flex items-center gap-2">
-              <Users aria-hidden="true" className="size-3.5 text-zinc-400" />
-              Members · {pool.members.length}
-            </span>
-            <ChevronDown
-              aria-hidden="true"
-              className="size-3.5 text-zinc-400 group-open:rotate-180"
-            />
-          </summary>
-
-          <ul className="mt-4 space-y-3">
-            {pool.members.map((member) => (
-              <li
-                key={member.username}
-                className="flex items-center justify-between gap-3 text-xs"
-              >
-                <div className="min-w-0">
-                  <p className="truncate font-medium">{member.username}</p>
-
-                  <p className="mt-1 text-[10px] text-zinc-400">
-                    Joined{" "}
-                    <time dateTime={member.joinedAt}>
-                      {agentService.createdLabel(member.joinedAt)}
-                    </time>
-                  </p>
-                </div>
-
-                {member.username === pool.owner.username ? (
-                  <Badge variant="outline" className="text-[9px] font-normal">
-                    Owner
-                  </Badge>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        </details>
+        <AgentsPoolMembers owned={owned} pool={pool} />
 
         <dl className="space-y-2 border-t border-zinc-100 pt-4 text-[11px]">
           <Flex className="items-center justify-between gap-3">
@@ -186,28 +176,61 @@ export default function AgentsPoolCard({
 
             <dd>{agentPoolAvailabilityLabel(pool)}</dd>
           </Flex>
+
+          {pool.availability.status === "rate_limited" &&
+          pool.availability.retryAt ? (
+            <Flex className="items-center justify-between gap-3">
+              <dt className="text-zinc-400">Retry after</dt>
+
+              <dd>
+                <time dateTime={pool.availability.retryAt}>
+                  {new Date(pool.availability.retryAt).toLocaleString()}
+                </time>
+              </dd>
+            </Flex>
+          ) : null}
         </dl>
+
+        {connectionQuery.data?.failureMessage ? (
+          <p className="text-xs text-zinc-700">
+            {connectionQuery.data.failureMessage}
+          </p>
+        ) : null}
       </div>
 
-      <footer className="flex items-center justify-between gap-3 border-t border-zinc-100 bg-zinc-50/60 px-5 py-3">
-        <AgentsAvatarStack people={pool.members} />
+      {owned ? (
+        <footer className="space-y-3 border-t border-zinc-100 bg-zinc-50/60 px-5 py-3">
+          <AgentsCredentialRefresh
+            disabled={busy}
+            onRefresh={() => refreshMutation.mutateAsync()}
+            onRefreshComplete={refreshAgentData}
+          >
+            <Button
+              disabled={busy}
+              onClick={() => deleteMutation.mutate()}
+              size="sm"
+              variant="destructive"
+            >
+              <Trash2 aria-hidden="true" data-icon="inline-start" />
+              Delete
+            </Button>
+          </AgentsCredentialRefresh>
 
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          disabled={actionDisabled}
-          onClick={() =>
-            access === "owner" ? onCheckRequests(pool) : onRequestJoin(pool)
-          }
-        >
-          {access === "owner"
-            ? "Manage"
-            : access === "request"
-              ? "Request Join"
-              : agentPoolAccessLabels[access]}
-        </Button>
-      </footer>
+          {deleteMutation.error ? (
+            <p role="alert" className="text-xs text-destructive">
+              {deleteMutation.error.message}
+            </p>
+          ) : null}
+        </footer>
+      ) : (
+        <footer className="flex items-center justify-between gap-3 border-t border-zinc-100 bg-zinc-50/60 px-5 py-3">
+          <AgentsAvatarStack people={pool.members} />
+
+          <Button type="button" size="sm" variant="outline" disabled>
+            Joined
+          </Button>
+        </footer>
+      )}
     </article>
   );
 }

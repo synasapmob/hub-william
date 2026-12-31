@@ -10,9 +10,6 @@ export type AgentProviderId = components["schemas"]["AgentProvider"];
 export type AgentConnectionStatus =
   components["schemas"]["AgentConnectionStatus"];
 
-export type AgentPoolRequestStatus =
-  components["schemas"]["AgentPoolRequestStatus"];
-
 export type AgentPoolAvailabilityStatus =
   components["schemas"]["AgentPoolAvailabilityStatus"];
 
@@ -77,18 +74,19 @@ export interface AgentPoolUsageMetric {
   value: string;
 }
 
-export interface AgentPoolJoinRequest {
+// A user the owner invited who has not answered yet.
+export interface AgentPoolInvitee {
   avatarLabel: string;
-  id: string;
-  reason: string;
-  status: AgentPoolRequestStatus;
-  telegram: string;
+  invitedAt: string;
   username: string;
 }
 
-export interface AgentPoolJoinInput {
-  reason: string;
-  telegram: string;
+// An invitation as the invited user sees it, before the account is visible.
+export interface AgentPoolInvitation {
+  agent: AgentProvider;
+  id: string;
+  invitedAt: string;
+  ownerUsername: string;
 }
 
 export interface AgentPool {
@@ -98,9 +96,9 @@ export interface AgentPool {
   capacity: number;
   createdAt: string;
   id: string;
+  invitees: AgentPoolInvitee[];
   members: AgentPoolPerson[];
   owner: AgentPoolPerson;
   plan: string;
-  requests: AgentPoolJoinRequest[];
   usage: AgentPoolUsageMetric[];
 }

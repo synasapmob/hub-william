@@ -36,7 +36,7 @@ Playground in the browser ──(signed-in session)──┘   gateway · pools 
    an API key. The API stores the credentials encrypted and refreshes them in the
    background.
 2. **Share.** The owner shares the account through an account pool or with an
-   organization. A member must be accepted before they can use it.
+   organization. A member must accept the invitation before they can use it.
 3. **Point your tools at it.** A Hub key, which is user-scoped and revocable,
    goes into your agent's configuration. The installers on the Tools page write
    it for you.

@@ -21,7 +21,7 @@ import AgentsAccountCard from "@/components/agents-account-card";
 import AgentsExplorerLinks from "@/components/agents-explorer-links";
 import AgentsProviderIcon from "@/components/agents-provider-icon";
 import type { AgentPool, AgentProvider } from "@/services/agent/agent-types";
-import { AGENT_PROVIDERS, agentPoolAccess } from "@/utils/utils.agent-pools";
+import { AGENT_PROVIDERS } from "@/utils/utils.agent-pools";
 
 import AgentsPoolCard from "./agents-pool-card";
 import AgentsPoolCardSkeleton from "./agents-pool-card-skeleton";
@@ -38,13 +38,11 @@ const providerButton = tv({
 });
 
 const accountSkeletons = [0, 1, 2, 3, 4, 5];
-type AccountFilter = "all" | "me" | "joined";
+type AccountFilter = "all" | "joined";
 
 interface AgentsExplorerProps {
   currentUsername: string | null;
   loading: boolean;
-  onCheckRequests: (pool: AgentPool) => void;
-  onRequestJoin: (pool: AgentPool) => void;
   onResetCredits: (poolId: string) => Promise<void>;
   pools: AgentPool[];
 }
@@ -52,8 +50,6 @@ interface AgentsExplorerProps {
 export default function AgentsExplorer({
   currentUsername,
   loading,
-  onCheckRequests,
-  onRequestJoin,
   onResetCredits,
   pools,
 }: AgentsExplorerProps) {
@@ -73,13 +69,9 @@ export default function AgentsExplorer({
     ) ??
     "ChatGPT";
   const normalizedQuery = query.trim().toLowerCase();
-  const scopedPools = pools.filter((pool) => {
-    const access = agentPoolAccess(pool, currentUsername);
-    return (
-      filter === "all" ||
-      (filter === "me" ? access === "owner" : access === "joined")
-    );
-  });
+  const scopedPools = pools.filter(
+    (pool) => filter === "all" || pool.owner.username !== currentUsername,
+  );
   const providerCounts = new Map(
     AGENT_PROVIDERS.map((agent) => [
       agent,
@@ -93,10 +85,8 @@ export default function AgentsExplorer({
         .toLowerCase()
         .includes(normalizedQuery),
   );
-  const currentPool = pools.find((pool) => pool.id === selectedPool?.id);
-  if (selectedPool && !loading && !currentPool) setSelectedPool(null);
-  // Keep the selected public account visible while login refreshes the query.
-  const openPool = currentPool ?? (loading ? selectedPool : null);
+  const openPool = pools.find((pool) => pool.id === selectedPool?.id) ?? null;
+  if (selectedPool && !openPool) setSelectedPool(null);
 
   return (
     <>
@@ -214,7 +204,6 @@ export default function AgentsExplorer({
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">All</SelectItem>
-                    <SelectItem value="me">Me</SelectItem>
                     <SelectItem value="joined">Joined</SelectItem>
                   </SelectContent>
                 </Select>
@@ -306,9 +295,7 @@ export default function AgentsExplorer({
 
             <AgentsPoolCard
               currentUsername={currentUsername}
-              onCheckRequests={onCheckRequests}
               onClose={() => setSelectedPool(null)}
-              onRequestJoin={onRequestJoin}
               onResetCredits={() => onResetCredits(openPool.id)}
               pool={openPool}
             />

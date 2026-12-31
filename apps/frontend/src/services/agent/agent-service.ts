@@ -7,10 +7,9 @@ import type { ApiKeyProviderId } from "@/services/provider-catalogue/provider-ca
 import type {
   AgentConnection,
   AgentPool,
-  AgentPoolJoinInput,
-  AgentPoolJoinRequest,
+  AgentPoolInvitation,
+  AgentPoolInvitee,
   AgentPoolPerson,
-  AgentPoolRequestStatus,
   AgentPoolShareEvidence,
   AgentProvider,
   AgentProviderId,
@@ -19,7 +18,8 @@ import type {
 type ApiAgentConnection = components["schemas"]["AgentConnection"];
 type ApiAgentPool = components["schemas"]["AgentPool"];
 type ApiAgentPoolPerson = components["schemas"]["AgentPoolPerson"];
-type ApiAgentPoolJoinRequest = components["schemas"]["AgentPoolJoinRequest"];
+type ApiAgentPoolInvitation = components["schemas"]["AgentPoolInvitation"];
+type ApiAgentPoolInvitee = components["schemas"]["AgentPoolInvitee"];
 type ErrorResponse = components["schemas"]["ErrorResponse"];
 
 const CONNECTION_UNAVAILABLE =
@@ -38,6 +38,17 @@ function poolError(error?: ErrorResponse) {
   return new AgentServiceError(
     error?.message ?? "The account pools could not be loaded.",
   );
+}
+
+function invitationError(result: {
+  error?: ErrorResponse;
+  response: Response;
+}) {
+  // The owner canceled it, or it was answered in another tab.
+  if (result.response.status === 404)
+    return new AgentServiceError("This invitation is no longer available.");
+
+  return poolError(result.error);
 }
 
 function connectionFromApi(connection: ApiAgentConnection): AgentConnection {
@@ -97,16 +108,22 @@ function personFromApi(person: ApiAgentPoolPerson): AgentPoolPerson {
   };
 }
 
-function requestFromApi(
-  request: ApiAgentPoolJoinRequest,
-): AgentPoolJoinRequest {
+function inviteeFromApi(invitee: ApiAgentPoolInvitee): AgentPoolInvitee {
   return {
-    avatarLabel: request.avatar_label,
-    id: request.id,
-    reason: request.reason,
-    status: request.status,
-    telegram: request.telegram,
-    username: request.username,
+    avatarLabel: invitee.avatar_label,
+    invitedAt: invitee.invited_at,
+    username: invitee.username,
+  };
+}
+
+function invitationFromApi(
+  invitation: ApiAgentPoolInvitation,
+): AgentPoolInvitation {
+  return {
+    agent: invitation.agent as AgentProvider,
+    id: invitation.id,
+    invitedAt: invitation.invited_at,
+    ownerUsername: invitation.owner_username,
   };
 }
 
@@ -122,10 +139,10 @@ function poolFromApi(pool: ApiAgentPool): AgentPool {
     capacity: pool.capacity,
     createdAt: pool.created_at,
     id: pool.id,
+    invitees: pool.invitees.map(inviteeFromApi),
     members: pool.members.map(personFromApi),
     owner: personFromApi(pool.owner),
     plan: pool.plan,
-    requests: pool.requests.map(requestFromApi),
     usage: pool.usage.map((metric) => ({
       detail: metric.detail ?? undefined,
       label: metric.label,
@@ -140,6 +157,8 @@ class AgentService {
   readonly connectionsQueryKey = ["agent-connections"] as const;
 
   readonly poolsQueryKey = ["agent-pools"] as const;
+
+  readonly invitationsQueryKey = ["agent-pool-invitations"] as const;
 
   private readonly client: Client<paths>;
 
@@ -336,7 +355,7 @@ class AgentService {
    */
   async listPools(): Promise<AgentPool[]> {
     return this.guard(POOL_UNAVAILABLE, async () => {
-      const result = await this.client.GET("/agent-pools");
+      const result = await this.request(() => this.client.GET("/agent-pools"));
 
       if (!result.data) throw poolError(result.error);
 
@@ -345,54 +364,57 @@ class AgentService {
   }
 
   /**
-   * Ask to join a pool
+   * List the pool invitations the signed-in user has not answered
    */
-  async requestJoin(
-    poolId: string,
-    values: AgentPoolJoinInput,
-  ): Promise<AgentPoolJoinRequest> {
-    return this.guard("The join request could not be sent.", async () => {
+  async listInvitations(): Promise<AgentPoolInvitation[]> {
+    return this.guard("The invitations could not be loaded.", async () => {
       const result = await this.request(() =>
-        this.client.POST("/agent-pools/{connection_id}/requests", {
-          body: values,
-          params: { path: { connection_id: poolId } },
-        }),
+        this.client.GET("/agent-pool-invitations"),
       );
 
       if (!result.data) throw poolError(result.error);
 
-      return requestFromApi(result.data);
+      return result.data.map(invitationFromApi);
     });
   }
 
   /**
-   * Approve or reject a join request
+   * Accept an invitation and become a member of its pool
    */
-  async decideJoinRequest(
-    requestId: string,
-    status: Exclude<AgentPoolRequestStatus, "pending">,
-  ): Promise<AgentPoolJoinRequest> {
-    return this.guard("The join request could not be updated.", async () => {
+  async acceptInvitation(invitationId: string): Promise<void> {
+    return this.guard("The invitation could not be accepted.", async () => {
       const result = await this.request(() =>
-        this.client.POST("/agent-pool-requests/{request_id}/decision", {
-          body: { status },
-          params: { path: { request_id: requestId } },
+        this.client.POST("/agent-pool-invitations/{invitation_id}/accept", {
+          params: { path: { invitation_id: invitationId } },
         }),
       );
 
-      if (!result.data) throw poolError(result.error);
-
-      return requestFromApi(result.data);
+      if (!result.response.ok) throw invitationError(result);
     });
   }
 
   /**
-   * Invite a user into a pool by username
+   * Decline an invitation
+   */
+  async declineInvitation(invitationId: string): Promise<void> {
+    return this.guard("The invitation could not be declined.", async () => {
+      const result = await this.request(() =>
+        this.client.DELETE("/agent-pool-invitations/{invitation_id}", {
+          params: { path: { invitation_id: invitationId } },
+        }),
+      );
+
+      if (!result.response.ok) throw invitationError(result);
+    });
+  }
+
+  /**
+   * Invite a user into a pool by username. They join once they accept.
    */
   async inviteMember(
     poolId: string,
     username: string,
-  ): Promise<AgentPoolPerson> {
+  ): Promise<AgentPoolInvitee> {
     return this.guard("The member could not be invited.", async () => {
       const result = await this.request(() =>
         this.client.POST("/agent-pools/{connection_id}/members", {
@@ -403,12 +425,12 @@ class AgentService {
 
       if (!result.data) throw poolError(result.error);
 
-      return personFromApi(result.data);
+      return inviteeFromApi(result.data);
     });
   }
 
   /**
-   * Remove a member from a pool
+   * Remove a member from a pool, or cancel an invitation to it
    */
   async removeMember(poolId: string, username: string): Promise<void> {
     return this.guard("The member could not be removed.", async () => {

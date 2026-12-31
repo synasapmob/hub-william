@@ -18,16 +18,18 @@ use super::{
             reset_connection_credits,
         },
     },
-    pools::{create_request, decide_request, invite_member, list, remove_member},
+    pools::{
+        accept_pool_invitation, decline_pool_invitation, invite_member, list,
+        list_pool_invitations, remove_member,
+    },
 };
 
 pub(crate) fn routes(state: &AppState) -> Router<AppState> {
-    let pool_request = UserLimit::new(state, Limit::PoolRequest);
     let pool_invite = UserLimit::new(state, Limit::PoolInvite);
-    // Accepting a request and removing a member are both owner moderation.
+    // Answering an invitation and removing a member both decide who is in a pool.
     let pool_decision = UserLimit::new(state, Limit::PoolDecision);
     let key_connect = UserLimit::new(state, Limit::AgentKeyConnect);
-    // The listing is public and fans out to a live provider usage call per pool.
+    // The listing fans out to a live provider usage call per pool.
     let pools = UserLimit::new(state, Limit::AgentPools);
     // Starting and completing the OAuth flow are one connection attempt.
     let oauth = UserLimit::new(state, Limit::AgentOAuth);
@@ -40,10 +42,6 @@ pub(crate) fn routes(state: &AppState) -> Router<AppState> {
             get(list).layer(from_fn_with_state(pools, limit_by_user)),
         )
         .route(
-            "/agent-pools/{connection_id}/requests",
-            post(create_request).layer(from_fn_with_state(pool_request, limit_by_user)),
-        )
-        .route(
             "/agent-pools/{connection_id}/members",
             post(invite_member).layer(from_fn_with_state(pool_invite, limit_by_user)),
         )
@@ -52,9 +50,15 @@ pub(crate) fn routes(state: &AppState) -> Router<AppState> {
             delete(remove_member).layer(from_fn_with_state(pool_decision.clone(), limit_by_user)),
         )
         .route(
-            "/agent-pool-requests/{request_id}/decision",
-            post(decide_request).layer(from_fn_with_state(pool_decision, limit_by_user)),
+            "/agent-pool-invitations/{invitation_id}/accept",
+            post(accept_pool_invitation)
+                .layer(from_fn_with_state(pool_decision.clone(), limit_by_user)),
         )
+        .route(
+            "/agent-pool-invitations/{invitation_id}",
+            delete(decline_pool_invitation).layer(from_fn_with_state(pool_decision, limit_by_user)),
+        )
+        .route("/agent-pool-invitations", get(list_pool_invitations))
         .route("/agent-connections", get(list_connections))
         .route(
             "/agent-connections/deepseek",
@@ -86,10 +90,11 @@ pub(crate) fn routes(state: &AppState) -> Router<AppState> {
 #[openapi(
     paths(
         super::pools::list,
-        super::pools::create_request,
-        super::pools::decide_request,
         super::pools::invite_member,
         super::pools::remove_member,
+        super::pools::list_pool_invitations,
+        super::pools::accept_pool_invitation,
+        super::pools::decline_pool_invitation,
         super::connections::manage::list_connections,
         super::connections::authorize::start,
         super::connections::authorize::connect_deepseek,
@@ -109,18 +114,16 @@ pub(crate) fn routes(state: &AppState) -> Router<AppState> {
         super::pools::AgentPool,
         super::pools::AgentPoolAvailability,
         super::pools::AgentPoolAvailabilityStatus,
-        super::pools::AgentPoolJoinRequest,
+        super::pools::AgentPoolInvitation,
+        super::pools::AgentPoolInvitee,
         super::pools::AgentPoolPerson,
-        super::pools::AgentPoolRequestStatus,
         super::pools::AgentPoolShareEvidence,
         super::pools::AgentPoolUsageMetric,
-        super::pools::CreateAgentPoolJoinRequest,
-        super::pools::DecideAgentPoolJoinRequest,
         super::pools::InviteAgentPoolMember
     )),
     tags(
         (name = "agent connections", description = "Encrypted upstream provider connection lifecycle"),
-        (name = "agent pools", description = "Public connected account pools and authenticated membership requests")
+        (name = "agent pools", description = "Connected account pools of their owners and members, and invitations to them")
     )
 )]
 pub(crate) struct AgentApi;

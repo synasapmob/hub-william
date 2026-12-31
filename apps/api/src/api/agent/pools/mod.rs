@@ -16,7 +16,7 @@ use uuid::Uuid;
 mod database_tests;
 
 use crate::{
-    api::auth::{authenticated_user_id, normalize_username, optional_authenticated_user_id},
+    api::auth::{authenticated_user_id, normalize_username},
     core::{ApiError, AppState},
     utils::provider_catalogue::AgentProvider,
 };
@@ -82,22 +82,22 @@ pub struct AgentPoolUsageMetric {
     pub value: String,
 }
 
+/// A user the owner invited who has not answered yet.
 #[derive(Debug, Serialize, ToSchema)]
-pub struct AgentPoolJoinRequest {
+pub struct AgentPoolInvitee {
     pub avatar_label: String,
-    pub id: Uuid,
-    pub reason: String,
-    pub status: AgentPoolRequestStatus,
-    pub telegram: String,
+    pub invited_at: DateTime<Utc>,
     pub username: String,
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Serialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum AgentPoolRequestStatus {
-    Pending,
-    Accepted,
-    Rejected,
+/// An invitation as the invited user sees it. It names the provider and the owner
+/// only: the account itself stays hidden until they accept.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct AgentPoolInvitation {
+    pub agent: String,
+    pub id: Uuid,
+    pub invited_at: DateTime<Utc>,
+    pub owner_username: String,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, ToSchema)]
@@ -126,22 +126,12 @@ pub struct AgentPool {
     pub capacity: i32,
     pub created_at: DateTime<Utc>,
     pub id: Uuid,
+    /// Users who have not answered their invitation yet. Only the owner sees them.
+    pub invitees: Vec<AgentPoolInvitee>,
     pub members: Vec<AgentPoolPerson>,
     pub owner: AgentPoolPerson,
     pub plan: String,
-    pub requests: Vec<AgentPoolJoinRequest>,
     pub usage: Vec<AgentPoolUsageMetric>,
-}
-
-#[derive(Debug, Deserialize, ToSchema)]
-pub struct CreateAgentPoolJoinRequest {
-    pub reason: String,
-    pub telegram: String,
-}
-
-#[derive(Debug, Deserialize, ToSchema)]
-pub struct DecideAgentPoolJoinRequest {
-    pub status: AgentPoolRequestStatus,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -165,11 +155,16 @@ struct PoolRow {
 }
 
 #[derive(FromRow)]
-struct RequestRow {
+struct InvitationRow {
     id: Uuid,
-    reason: String,
-    status: String,
-    telegram: String,
+    invited_at: DateTime<Utc>,
+    owner_username: String,
+    provider: String,
+}
+
+#[derive(FromRow)]
+struct InviteeRow {
+    invited_at: DateTime<Utc>,
     username: String,
 }
 
@@ -182,14 +177,20 @@ struct MemberRow {
 #[utoipa::path(
     get,
     path = "/agent-pools",
-    responses((status = 200, description = "Connected account pools", body = [AgentPool])),
+    responses(
+        (status = 200, description = "Connected account pools the user owns or belongs to, the one they interacted with last first", body = [AgentPool]),
+        (status = 401, description = "Login required", body = crate::core::ErrorResponse)
+    ),
     tag = "agent pools"
 )]
 pub async fn list(
     State(state): State<AppState>,
     jar: CookieJar,
 ) -> Result<Json<Vec<AgentPool>>, ApiError> {
-    let viewer_id = optional_authenticated_user_id(&state, &jar).await?;
+    let viewer_id = authenticated_user_id(&state, &jar).await?;
+    // The viewer's last interaction is their latest request through the account or,
+    // before they send one, when they connected or joined it. `updated_at` cannot
+    // tell: the background credential refresh moves it on every account.
     let rows = sqlx::query_as::<_, PoolRow>(
         "SELECT connections.id, connections.user_id AS owner_id, users.username AS owner_username,
                 connections.provider, connections.account_label, connections.plan,
@@ -197,9 +198,19 @@ pub async fn list(
                 connections.validation_url, connections.capacity, connections.created_at
          FROM agent_connections AS connections
          JOIN users ON users.id = connections.user_id
+         LEFT JOIN agent_pool_join_requests AS memberships
+                ON memberships.connection_id = connections.id
+               AND memberships.requester_user_id = $1
+               AND memberships.status = 'accepted'
          WHERE connections.status = 'connected'
-         ORDER BY connections.created_at DESC",
+           AND (connections.user_id = $1 OR memberships.id IS NOT NULL)
+         ORDER BY GREATEST(
+                COALESCE(memberships.updated_at, connections.created_at),
+                (SELECT MAX(events.created_at) FROM gateway_usage_events AS events
+                 WHERE events.user_id = $1 AND events.connection_id = connections.id)
+              ) DESC, connections.id",
     )
+    .bind(viewer_id)
     .fetch_all(&state.pool)
     .await
     .map_err(database_error)?;
@@ -228,17 +239,11 @@ pub async fn list(
             .map(|member| person(&member.username, member.joined_at, pending_share()))
             .collect();
 
-        let request_rows = match viewer_id {
-            Some(viewer_id) if viewer_id == row.owner_id => {
-                request_rows(&state, row.id, None).await?
-            }
-            Some(viewer_id) => request_rows(&state, row.id, Some(viewer_id)).await?,
-            None => Vec::new(),
+        let invitees = if viewer_id == row.owner_id {
+            invitees(&state, row.id).await?
+        } else {
+            Vec::new()
         };
-        let requests = request_rows
-            .into_iter()
-            .map(request_from_row)
-            .collect::<Result<Vec<_>, _>>()?;
         let provider = AgentProvider::from_str(&row.provider)?;
         providers.push(provider);
 
@@ -255,10 +260,10 @@ pub async fn list(
             capacity: row.capacity,
             created_at: row.created_at,
             id: row.id,
+            invitees,
             members: people,
             owner: person(&row.owner_username, row.created_at, pending_share()),
             plan: row.plan.unwrap_or_else(|| "Unknown".to_owned()),
-            requests,
             usage: Vec::new(),
         });
     }
@@ -289,7 +294,7 @@ pub async fn list(
     params(("connection_id" = Uuid, Path, description = "Connected account identifier")),
     request_body = InviteAgentPoolMember,
     responses(
-        (status = 201, description = "Member invited", body = AgentPoolPerson),
+        (status = 201, description = "User invited; they join once they accept", body = AgentPoolInvitee),
         (status = 403, description = "Pool ownership required", body = crate::core::ErrorResponse),
         (status = 422, description = "Invite rejected", body = crate::core::ErrorResponse)
     ),
@@ -300,7 +305,7 @@ pub async fn invite_member(
     jar: CookieJar,
     Path(connection_id): Path<Uuid>,
     Json(payload): Json<InviteAgentPoolMember>,
-) -> Result<(StatusCode, Json<AgentPoolPerson>), ApiError> {
+) -> Result<(StatusCode, Json<AgentPoolInvitee>), ApiError> {
     let owner_id = authenticated_user_id(&state, &jar).await?;
     let username = normalize_username(&payload.username)?;
     let mut transaction = state.pool.begin().await.map_err(database_error)?;
@@ -334,27 +339,38 @@ pub async fn invite_member(
     .fetch_optional(&mut *transaction)
     .await
     .map_err(database_error)?;
-    if existing_status.as_deref() == Some("accepted") {
-        return Err(ApiError::Validation("That user is already a member."));
+    match existing_status.as_deref() {
+        Some("accepted") => {
+            return Err(ApiError::Validation("That user is already a member."));
+        }
+        Some("invited") => {
+            return Err(ApiError::Validation("That user is already invited."));
+        }
+        _ => {}
     }
-    sqlx::query(
+    let invited_at = sqlx::query_scalar::<_, DateTime<Utc>>(
         "INSERT INTO agent_pool_join_requests
             (id, connection_id, requester_user_id, telegram, reason, status)
-         VALUES ($1, $2, $3, '', 'Invited by pool owner.', 'accepted')
+         VALUES ($1, $2, $3, '', 'Invited by pool owner.', 'invited')
          ON CONFLICT (connection_id, requester_user_id) DO UPDATE
-         SET status = 'accepted', updated_at = NOW()",
+         SET status = 'invited', updated_at = NOW()
+         RETURNING updated_at",
     )
     .bind(Uuid::new_v4())
     .bind(connection_id)
     .bind(member_id)
-    .execute(&mut *transaction)
+    .fetch_one(&mut *transaction)
     .await
     .map_err(database_error)?;
     transaction.commit().await.map_err(database_error)?;
 
     Ok((
         StatusCode::CREATED,
-        Json(person(&username, Utc::now(), pending_share())),
+        Json(AgentPoolInvitee {
+            avatar_label: avatar_label(&username),
+            invited_at,
+            username,
+        }),
     ))
 }
 
@@ -366,7 +382,7 @@ pub async fn invite_member(
         ("username" = String, Path, description = "Hub William username")
     ),
     responses(
-        (status = 204, description = "Member removed"),
+        (status = 204, description = "Member removed or invitation canceled"),
         (status = 403, description = "Pool ownership required", body = crate::core::ErrorResponse),
         (status = 404, description = "Membership not found", body = crate::core::ErrorResponse)
     ),
@@ -397,7 +413,7 @@ pub async fn remove_member(
          WHERE requests.connection_id = $1
            AND requests.requester_user_id = users.id
            AND users.username = $2
-           AND requests.status = 'accepted'",
+           AND requests.status IN ('accepted', 'invited')",
     )
     .bind(connection_id)
     .bind(username)
@@ -411,121 +427,106 @@ pub async fn remove_member(
 }
 
 #[utoipa::path(
-    post,
-    path = "/agent-pools/{connection_id}/requests",
-    params(("connection_id" = Uuid, Path, description = "Connected account identifier")),
-    request_body = CreateAgentPoolJoinRequest,
+    get,
+    path = "/agent-pool-invitations",
     responses(
-        (status = 201, description = "Join request created", body = AgentPoolJoinRequest),
-        (status = 401, description = "Login required", body = crate::core::ErrorResponse),
-        (status = 422, description = "Request rejected", body = crate::core::ErrorResponse)
+        (status = 200, description = "Viewer's unanswered account pool invitations", body = [AgentPoolInvitation]),
+        (status = 401, description = "Login required", body = crate::core::ErrorResponse)
     ),
     tag = "agent pools"
 )]
-pub async fn create_request(
+pub async fn list_pool_invitations(
     State(state): State<AppState>,
     jar: CookieJar,
-    Path(connection_id): Path<Uuid>,
-    Json(payload): Json<CreateAgentPoolJoinRequest>,
-) -> Result<(StatusCode, Json<AgentPoolJoinRequest>), ApiError> {
-    let requester_id = authenticated_user_id(&state, &jar).await?;
-    let telegram = normalize_telegram(&payload.telegram)?;
-    let reason = normalize_reason(&payload.reason)?;
-    let pool_owner_id = sqlx::query_scalar::<_, Uuid>(
-        "SELECT user_id FROM agent_connections WHERE id = $1 AND status = 'connected'",
+) -> Result<Json<Vec<AgentPoolInvitation>>, ApiError> {
+    let user_id = authenticated_user_id(&state, &jar).await?;
+    sqlx::query_as::<_, InvitationRow>(
+        "SELECT requests.id, requests.updated_at AS invited_at, connections.provider,
+                owners.username AS owner_username
+         FROM agent_pool_join_requests AS requests
+         JOIN agent_connections AS connections ON connections.id = requests.connection_id
+         JOIN users AS owners ON owners.id = connections.user_id
+         WHERE requests.requester_user_id = $1 AND requests.status = 'invited'
+           AND connections.status = 'connected'
+         ORDER BY requests.updated_at, requests.id",
     )
-    .bind(connection_id)
-    .fetch_optional(&state.pool)
+    .bind(user_id)
+    .fetch_all(&state.pool)
     .await
     .map_err(database_error)?
-    .ok_or(ApiError::NotFound)?;
-    if pool_owner_id == requester_id {
-        return Err(ApiError::Validation("You already own this account pool."));
-    }
-
-    let id = Uuid::new_v4();
-    let inserted = sqlx::query_as::<_, RequestRow>(
-        "INSERT INTO agent_pool_join_requests
-            (id, connection_id, requester_user_id, telegram, reason)
-         VALUES ($1, $2, $3, $4, $5)
-         RETURNING id, reason, status, telegram,
-             (SELECT username FROM users WHERE id = requester_user_id) AS username",
-    )
-    .bind(id)
-    .bind(connection_id)
-    .bind(requester_id)
-    .bind(telegram)
-    .bind(reason)
-    .fetch_one(&state.pool)
-    .await
-    .map_err(|error| {
-        if error
-            .as_database_error()
-            .and_then(|item| item.code())
-            .as_deref()
-            == Some("23505")
-        {
-            ApiError::Validation("You already requested to join this account pool.")
-        } else {
-            database_error(error)
-        }
-    })?;
-
-    Ok((StatusCode::CREATED, Json(request_from_row(inserted)?)))
+    .into_iter()
+    .map(|row| {
+        Ok(AgentPoolInvitation {
+            agent: AgentProvider::from_str(&row.provider)?.label().to_owned(),
+            id: row.id,
+            invited_at: row.invited_at,
+            owner_username: row.owner_username,
+        })
+    })
+    .collect::<Result<Vec<_>, ApiError>>()
+    .map(Json)
 }
 
 #[utoipa::path(
     post,
-    path = "/agent-pool-requests/{request_id}/decision",
-    params(("request_id" = Uuid, Path, description = "Join request identifier")),
-    request_body = DecideAgentPoolJoinRequest,
+    path = "/agent-pool-invitations/{invitation_id}/accept",
+    params(("invitation_id" = Uuid, Path, description = "Invitation identifier")),
     responses(
-        (status = 200, description = "Join request decided", body = AgentPoolJoinRequest),
-        (status = 403, description = "Pool ownership required", body = crate::core::ErrorResponse)
+        (status = 204, description = "Invitation accepted; the viewer is a member"),
+        (status = 404, description = "Invitation not found", body = crate::core::ErrorResponse)
     ),
     tag = "agent pools"
 )]
-pub async fn decide_request(
+pub async fn accept_pool_invitation(
     State(state): State<AppState>,
     jar: CookieJar,
-    Path(request_id): Path<Uuid>,
-    Json(payload): Json<DecideAgentPoolJoinRequest>,
-) -> Result<Json<AgentPoolJoinRequest>, ApiError> {
-    if matches!(payload.status, AgentPoolRequestStatus::Pending) {
-        return Err(ApiError::Validation("Choose accepted or rejected."));
-    }
-    let owner_id = authenticated_user_id(&state, &jar).await?;
-    let mut transaction = state.pool.begin().await.map_err(database_error)?;
-    let pool_owner_id = sqlx::query_scalar::<_, Uuid>(
-        "SELECT connections.user_id
-         FROM agent_pool_join_requests AS requests
-         JOIN agent_connections AS connections ON connections.id = requests.connection_id
-         WHERE requests.id = $1 AND connections.status = 'connected'
-         FOR UPDATE OF connections",
+    Path(invitation_id): Path<Uuid>,
+) -> Result<StatusCode, ApiError> {
+    let user_id = authenticated_user_id(&state, &jar).await?;
+    let result = sqlx::query(
+        "UPDATE agent_pool_join_requests SET status = 'accepted', updated_at = NOW()
+         WHERE id = $1 AND requester_user_id = $2 AND status = 'invited'",
     )
-    .bind(request_id)
-    .fetch_optional(&mut *transaction)
-    .await
-    .map_err(database_error)?
-    .ok_or(ApiError::NotFound)?;
-    if pool_owner_id != owner_id {
-        return Err(ApiError::Forbidden);
-    }
-    let status = status_value(payload.status);
-    let row = sqlx::query_as::<_, RequestRow>(
-        "UPDATE agent_pool_join_requests AS requests
-         SET status = $2, updated_at = NOW()
-         FROM users
-         WHERE requests.id = $1 AND users.id = requests.requester_user_id
-         RETURNING requests.id, requests.reason, requests.status, requests.telegram, users.username",
-    )
-    .bind(request_id)
-    .bind(status)
-    .fetch_one(&mut *transaction)
+    .bind(invitation_id)
+    .bind(user_id)
+    .execute(&state.pool)
     .await
     .map_err(database_error)?;
-    transaction.commit().await.map_err(database_error)?;
-    Ok(Json(request_from_row(row)?))
+    if result.rows_affected() == 0 {
+        return Err(ApiError::NotFound);
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(
+    delete,
+    path = "/agent-pool-invitations/{invitation_id}",
+    params(("invitation_id" = Uuid, Path, description = "Invitation identifier")),
+    responses(
+        (status = 204, description = "Invitation declined"),
+        (status = 404, description = "Invitation not found", body = crate::core::ErrorResponse)
+    ),
+    tag = "agent pools"
+)]
+pub async fn decline_pool_invitation(
+    State(state): State<AppState>,
+    jar: CookieJar,
+    Path(invitation_id): Path<Uuid>,
+) -> Result<StatusCode, ApiError> {
+    let user_id = authenticated_user_id(&state, &jar).await?;
+    let result = sqlx::query(
+        "DELETE FROM agent_pool_join_requests
+         WHERE id = $1 AND requester_user_id = $2 AND status = 'invited'",
+    )
+    .bind(invitation_id)
+    .bind(user_id)
+    .execute(&state.pool)
+    .await
+    .map_err(database_error)?;
+    if result.rows_affected() == 0 {
+        return Err(ApiError::NotFound);
+    }
+    Ok(StatusCode::NO_CONTENT)
 }
 
 fn availability_from_values(
@@ -547,39 +548,29 @@ fn availability_from_values(
     })
 }
 
-async fn request_rows(
+async fn invitees(
     state: &AppState,
     connection_id: Uuid,
-    requester_id: Option<Uuid>,
-) -> Result<Vec<RequestRow>, ApiError> {
-    sqlx::query_as::<_, RequestRow>(
-        "SELECT requests.id, requests.reason, requests.status, requests.telegram, users.username
+) -> Result<Vec<AgentPoolInvitee>, ApiError> {
+    let rows = sqlx::query_as::<_, InviteeRow>(
+        "SELECT requests.updated_at AS invited_at, users.username
          FROM agent_pool_join_requests AS requests
          JOIN users ON users.id = requests.requester_user_id
-         WHERE requests.connection_id = $1 AND ($2::uuid IS NULL OR requests.requester_user_id = $2)
-         ORDER BY requests.created_at",
+         WHERE requests.connection_id = $1 AND requests.status = 'invited'
+         ORDER BY requests.updated_at, users.username",
     )
     .bind(connection_id)
-    .bind(requester_id)
     .fetch_all(&state.pool)
     .await
-    .map_err(database_error)
-}
-
-fn request_from_row(row: RequestRow) -> Result<AgentPoolJoinRequest, ApiError> {
-    Ok(AgentPoolJoinRequest {
-        avatar_label: avatar_label(&row.username),
-        id: row.id,
-        reason: row.reason,
-        status: match row.status.as_str() {
-            "pending" => AgentPoolRequestStatus::Pending,
-            "accepted" => AgentPoolRequestStatus::Accepted,
-            "rejected" => AgentPoolRequestStatus::Rejected,
-            _ => return Err(ApiError::Internal),
-        },
-        telegram: row.telegram,
-        username: row.username,
-    })
+    .map_err(database_error)?;
+    Ok(rows
+        .into_iter()
+        .map(|row| AgentPoolInvitee {
+            avatar_label: avatar_label(&row.username),
+            invited_at: row.invited_at,
+            username: row.username,
+        })
+        .collect())
 }
 
 fn person(
@@ -606,32 +597,6 @@ fn avatar_label(username: &str) -> String {
         first.make_ascii_uppercase();
     }
     label
-}
-
-fn normalize_telegram(value: &str) -> Result<String, ApiError> {
-    let value = value.trim();
-    if !(2..=80).contains(&value.len()) {
-        return Err(ApiError::Validation("Enter a Telegram username."));
-    }
-    Ok(value.to_owned())
-}
-
-fn normalize_reason(value: &str) -> Result<String, ApiError> {
-    let value = value.trim();
-    if !(10..=500).contains(&value.len()) {
-        return Err(ApiError::Validation(
-            "Reason must be between 10 and 500 characters.",
-        ));
-    }
-    Ok(value.to_owned())
-}
-
-fn status_value(status: AgentPoolRequestStatus) -> &'static str {
-    match status {
-        AgentPoolRequestStatus::Pending => "pending",
-        AgentPoolRequestStatus::Accepted => "accepted",
-        AgentPoolRequestStatus::Rejected => "rejected",
-    }
 }
 
 fn database_error(error: sqlx::Error) -> ApiError {

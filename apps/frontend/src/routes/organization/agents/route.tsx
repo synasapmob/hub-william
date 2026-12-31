@@ -5,10 +5,13 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
+import { Download } from "lucide-react";
+import { Link } from "react-router";
 
 import { useWorkspaceSession } from "@/components/workspace-shell/workspace-shell-session-context";
 import AgentsConnectDialog from "@/components/agents-connect-dialog";
 import AgentsGatewayKeyDialog from "@/components/agents-gateway-key-dialog";
+import { Button } from "@/components/ui/button";
 import Flex from "@/components/ui/flex";
 import { Skeleton } from "@/components/ui/skeleton";
 import { agentService } from "@/services/agent/agent-service";
@@ -125,6 +128,13 @@ export default function OrganizationAgentsRoute() {
 
         {organization ? (
           <Flex className="flex-wrap items-center gap-2">
+            <Button asChild className="h-10 px-4" variant="outline">
+              <Link to="/tools?node=default/gateway">
+                <Download aria-hidden="true" />
+                Install
+              </Link>
+            </Button>
+
             <AgentsGatewayKeyDialog organization={organization} />
 
             <AgentsConnectDialog
