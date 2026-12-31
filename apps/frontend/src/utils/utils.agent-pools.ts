@@ -137,13 +137,3 @@ export function agentPoolAvailabilityLabel(
     ? "Exhausted"
     : agentPoolAvailabilityLabels[pool.availability.status];
 }
-
-export function agentPoolTokenDetail(pool: Pick<AgentPool, "usage">) {
-  // Token counts are optional provider data, not the placeholder member shares.
-  for (const metric of pool.usage) {
-    const tokens = metric.detail
-      ?.split(" · ")
-      .find((detail) => /\btokens\b/i.test(detail));
-    if (tokens) return `${tokens} · ${metric.label}`;
-  }
-}
