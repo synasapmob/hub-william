@@ -5,7 +5,6 @@ import { Link, useMatch } from "react-router";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import Center from "@/components/ui/center";
-import Flex from "@/components/ui/flex";
 import {
   PopoverClose,
   PopoverContent,
@@ -14,10 +13,12 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
+import { agentService } from "@/services/agent/agent-service";
 import { organizationsService } from "@/services/organizations/organizations-service";
 import { badgeCount } from "@/utils/utils.badge-count";
 import { ORGANIZATION_INVITATIONS_PATH } from "@/utils/utils.organization-tabs";
 
+import WorkspaceShellPoolInvitation from "./workspace-shell-pool-invitation";
 import { useWorkspaceSession } from "./workspace-shell-session-context";
 
 const skeletonNotifications = [0, 1];
@@ -26,8 +27,9 @@ interface WorkspaceShellNotificationsProps {
   onNavigate?: () => void;
 }
 
-// Organization invitations are the only notification today. Each one opens
-// the Invitations tab of My organizations, where the user joins or declines.
+// Invitations are the only notification today. One to an organization opens the
+// Invitations tab of My organizations, where the user joins or declines; one to
+// an agent account is answered right here.
 // It renders inside the Popover of the account card, which sets its width.
 export default function WorkspaceShellNotifications({
   onNavigate,
@@ -48,7 +50,19 @@ export default function WorkspaceShellNotifications({
     refetchOnWindowFocus: !inPlayground,
     refetchOnReconnect: !inPlayground,
   });
+  const poolInvitationsQuery = useQuery({
+    enabled: Boolean(userId),
+    queryFn: () => agentService.listInvitations(),
+    queryKey: [...agentService.invitationsQueryKey, userId ?? "guest"],
+    refetchOnWindowFocus: !inPlayground,
+    refetchOnReconnect: !inPlayground,
+  });
   const invitations = invitationsQuery.data ?? [];
+  const poolInvitations = poolInvitationsQuery.data ?? [];
+  const count = invitations.length + poolInvitations.length;
+  const failedQueries = [invitationsQuery, poolInvitationsQuery].filter(
+    (query) => query.isError,
+  );
 
   return (
     <>
@@ -60,17 +74,17 @@ export default function WorkspaceShellNotifications({
           variant="ghost"
         >
           <Bell aria-hidden="true" />
-          {invitations.length > 0 ? (
+          {count > 0 ? (
             <Badge
               aria-hidden="true"
               className="absolute -top-1 -right-1 h-4 min-w-4 bg-indigo-600 px-1 text-[10px] text-white"
             >
-              {badgeCount(invitations.length)}
+              {badgeCount(count)}
             </Badge>
           ) : null}
           <span className="sr-only">
-            {invitations.length > 0
-              ? `Notifications, ${invitations.length} pending ${invitations.length === 1 ? "invitation" : "invitations"}`
+            {count > 0
+              ? `Notifications, ${count} pending ${count === 1 ? "invitation" : "invitations"}`
               : "Notifications"}
           </span>
         </Button>
@@ -86,7 +100,7 @@ export default function WorkspaceShellNotifications({
           <PopoverTitle>Notifications</PopoverTitle>
         </PopoverHeader>
 
-        {invitationsQuery.isPending ? (
+        {invitationsQuery.isPending || poolInvitationsQuery.isPending ? (
           <ul aria-hidden="true" className="divide-y divide-zinc-200">
             {skeletonNotifications.map((key) => (
               <li key={key} className="flex items-start gap-2.5 p-3">
@@ -100,23 +114,36 @@ export default function WorkspaceShellNotifications({
               </li>
             ))}
           </ul>
-        ) : invitationsQuery.error ? (
-          <Flex className="flex-col items-start gap-2 p-3">
-            <p role="alert" className="text-xs text-destructive">
-              Notifications could not be loaded.
-            </p>
-
-            <Button
-              onClick={() => void invitationsQuery.refetch()}
-              size="sm"
-              type="button"
-              variant="outline"
-            >
-              Try again
-            </Button>
-          </Flex>
-        ) : invitations.length > 0 ? (
+        ) : count > 0 || failedQueries.length > 0 ? (
           <ul className="min-h-0 divide-y divide-zinc-200 overflow-y-auto overscroll-contain">
+            {failedQueries.length > 0 ? (
+              <li className="space-y-2 p-3">
+                <p role="alert" className="text-xs text-destructive">
+                  {count > 0
+                    ? "Some notifications could not be loaded."
+                    : "Notifications could not be loaded."}
+                </p>
+
+                <Button
+                  onClick={() => {
+                    for (const query of failedQueries) void query.refetch();
+                  }}
+                  size="sm"
+                  type="button"
+                  variant="outline"
+                >
+                  Try again
+                </Button>
+              </li>
+            ) : null}
+
+            {poolInvitations.map((invitation) => (
+              <WorkspaceShellPoolInvitation
+                key={invitation.id}
+                invitation={invitation}
+              />
+            ))}
+
             {invitations.map((invitation) => (
               <li key={invitation.id}>
                 <PopoverClose asChild>
@@ -146,7 +173,7 @@ export default function WorkspaceShellNotifications({
           </ul>
         ) : (
           <p className="px-4 py-6 text-center text-xs text-zinc-500">
-            You're all caught up. Organization invitations show up here.
+            You're all caught up. Invitations show up here.
           </p>
         )}
       </PopoverContent>

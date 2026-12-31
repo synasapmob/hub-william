@@ -2,9 +2,11 @@ import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Popover } from "@/components/ui/popover";
+import { agentService } from "@/services/agent/agent-service";
+import type { AgentPoolInvitation } from "@/services/agent/agent-types";
 import { organizationsService } from "@/services/organizations/organizations-service";
 import type { OrganizationInvitation } from "@/services/organizations/organizations-types";
 import createQueryClient from "@/utils/utils.query-client";
@@ -29,6 +31,17 @@ const invitations: OrganizationInvitation[] = [
     organizationName: "Team Sông",
   },
 ];
+
+const poolInvitation: AgentPoolInvitation = {
+  agent: "Claude",
+  id: "55555555-5555-4555-8555-555555555555",
+  invitedAt: "2026-09-27T00:00:00Z",
+  ownerUsername: "lan",
+};
+
+beforeEach(() => {
+  vi.spyOn(agentService, "listInvitations").mockResolvedValue([]);
+});
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -225,4 +238,71 @@ describe("Invitation notifications", () => {
       expect(options?.refetchOnReconnect).toBe(refetches);
     },
   );
+});
+
+describe("Agent account invitations", () => {
+  beforeEach(() => {
+    vi.spyOn(organizationsService, "invitations").mockResolvedValue([]);
+  });
+
+  async function openInvitation(ui = userEvent.setup()) {
+    renderNotifications();
+    await ui.click(
+      await screen.findByRole("button", {
+        name: "Notifications, 1 pending invitation",
+      }),
+    );
+
+    return ui;
+  }
+
+  it.each([
+    ["Accept", "acceptInvitation"],
+    ["Decline", "declineInvitation"],
+  ] as const)(
+    "answers with %s and drops the invitation",
+    async (name, method) => {
+      vi.spyOn(agentService, "listInvitations")
+        .mockResolvedValueOnce([poolInvitation])
+        .mockResolvedValue([]);
+      const answer = vi.spyOn(agentService, method).mockResolvedValue();
+      const user = await openInvitation();
+
+      expect(screen.getByText("Invitation to a Claude account")).toBeVisible();
+      expect(screen.getByText(/@lan invited you/)).toBeVisible();
+      await user.click(screen.getByRole("button", { name }));
+
+      expect(answer).toHaveBeenCalledWith(poolInvitation.id);
+      expect(await screen.findByText(/You're all caught up/)).toBeVisible();
+    },
+  );
+
+  it("drops an invitation the owner canceled meanwhile", async () => {
+    vi.spyOn(agentService, "listInvitations")
+      .mockResolvedValueOnce([poolInvitation])
+      .mockResolvedValue([]);
+    vi.spyOn(agentService, "acceptInvitation").mockRejectedValue(
+      new Error("This invitation is no longer available."),
+    );
+    const user = await openInvitation();
+
+    await user.click(screen.getByRole("button", { name: "Accept" }));
+
+    expect(await screen.findByText(/You're all caught up/)).toBeVisible();
+  });
+
+  it("still lists them when organization invitations cannot be loaded", async () => {
+    vi.spyOn(organizationsService, "invitations").mockRejectedValue(
+      new Error("Invitations are unavailable."),
+    );
+    vi.spyOn(agentService, "listInvitations").mockResolvedValue([
+      poolInvitation,
+    ]);
+    await openInvitation();
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Some notifications could not be loaded.",
+    );
+    expect(screen.getByRole("button", { name: "Accept" })).toBeVisible();
+  });
 });
