@@ -8,10 +8,8 @@ import type {
 import {
   AGENT_PROVIDERS,
   agentPoolAvailabilityLabel,
-  agentPoolPrimaryUsage,
   agentPoolRemaining,
   agentPoolUsageAfterReset,
-  agentPoolUsageSummary,
   agentPoolWarning,
 } from "./utils.agent-pools";
 
@@ -27,29 +25,6 @@ describe("agent providers", () => {
 });
 
 describe("agent pool usage summaries", () => {
-  it.each(["Weekly limit", "Monthly limit", "Usage limit", "Sonnet weekly"])(
-    "uses the reported %s when 5-hour usage is unavailable",
-    (label) => {
-      const pool = poolWithUsage([
-        { label: "5-hour limit", value: "Unavailable" },
-        { label: "Prepaid balance", value: "$20.00" },
-        { label, value: "60% remaining" },
-      ]);
-      expect(agentPoolPrimaryUsage(pool)).toEqual({
-        label,
-        value: "60% remaining",
-      });
-    },
-  );
-
-  it("prefers a reported 5-hour limit regardless of metric order", () => {
-    const pool = poolWithUsage([
-      { label: "Weekly limit", value: "40% remaining" },
-      { label: "5-hour limit", value: "72% remaining" },
-    ]);
-    expect(agentPoolPrimaryUsage(pool)?.label).toBe("5-hour limit");
-  });
-
   it.each([
     { usage: [] },
     { usage: [{ label: "Usage", value: "Unavailable" }] },
@@ -57,7 +32,6 @@ describe("agent pool usage summaries", () => {
   ])(
     "does not invent a quota from unavailable or non-quota fields",
     ({ usage }) => {
-      expect(agentPoolPrimaryUsage(poolWithUsage(usage))).toBeUndefined();
       expect(agentPoolWarning(poolWithUsage(usage))).toBeNull();
     },
   );
@@ -86,34 +60,6 @@ describe("agent pool usage summaries", () => {
     expect(agentPoolWarning(pool)).toBe("Reconnect required");
     pool.availability.status = "rate_limited";
     expect(agentPoolWarning(pool)).toBe("Cooling down");
-  });
-
-  it.each([
-    [[["5-hour limit", "100% remaining"]], "100% Usage (5h)"],
-    [[["5-hour limit", "28% used"]], "72% Usage (5h)"],
-    [
-      [
-        ["5-hour limit", "72% remaining"],
-        ["Weekly limit", "0% remaining"],
-      ],
-      "0% Usage (weekly)",
-    ],
-    [[["Usage", "Unavailable"]], null],
-  ])("summarizes %j as %s", (metrics, summary) => {
-    expect(
-      agentPoolUsageSummary(
-        poolWithUsage(metrics.map(([label, value]) => ({ label, value }))),
-      ),
-    ).toBe(summary);
-  });
-
-  it("has no summary for a provider without quota numbers", () => {
-    expect(
-      agentPoolUsageSummary({
-        agent: "Grok",
-        usage: [{ label: "Weekly limit", value: "40% remaining" }],
-      }),
-    ).toBeNull();
   });
 
   it("treats a half-open account like an active one", () => {

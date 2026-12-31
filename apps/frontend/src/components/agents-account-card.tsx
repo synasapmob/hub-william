@@ -2,12 +2,8 @@ import type { ComponentProps } from "react";
 import { tv } from "tailwind-variants";
 
 import { Badge } from "@/components/ui/badge";
-import Flex from "@/components/ui/flex";
 import type { AgentPool } from "@/services/agent/agent-types";
-import {
-  agentPoolAvailabilityLabel,
-  agentPoolUsageSummary,
-} from "@/utils/utils.agent-pools";
+import { agentPoolAvailabilityLabel } from "@/utils/utils.agent-pools";
 
 const card = tv({
   base: "relative z-10 grid w-full min-w-0 items-center gap-3 rounded-xl border bg-white p-4 text-left shadow-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-indigo-500 sm:grid-cols-[minmax(0,1fr)_auto]",
@@ -46,7 +42,6 @@ export default function AgentsAccountCard({
 }: AgentsAccountCardProps) {
   // Red is for an expired login alone: every other state clears by itself.
   const needsReconnect = account.availability.status === "reauth_required";
-  const usage = agentPoolUsageSummary(account);
 
   return (
     <button
@@ -73,17 +68,9 @@ export default function AgentsAccountCard({
         </p>
       </div>
 
-      <Flex className="items-center gap-2">
-        <Badge variant={needsReconnect ? "destructive" : "secondary"}>
-          {agentPoolAvailabilityLabel(account)}
-        </Badge>
-
-        {usage ? (
-          <p className="border-l border-zinc-200 pl-2 text-[11px] text-zinc-500">
-            {usage}
-          </p>
-        ) : null}
-      </Flex>
+      <Badge variant={needsReconnect ? "destructive" : "secondary"}>
+        {agentPoolAvailabilityLabel(account)}
+      </Badge>
     </button>
   );
 }

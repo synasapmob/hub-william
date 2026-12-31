@@ -12,7 +12,7 @@ export default function AgentsPoolCardSkeleton() {
         <div className="h-3 w-28 animate-pulse rounded bg-zinc-100" />
       </div>
 
-      <div className="h-5 w-36 animate-pulse rounded-4xl bg-zinc-200" />
+      <div className="h-5 w-16 animate-pulse rounded-4xl bg-zinc-200" />
     </li>
   );
 }

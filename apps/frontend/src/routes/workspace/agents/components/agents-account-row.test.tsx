@@ -68,12 +68,11 @@ describe("AgentsAccountRow", () => {
     expect(screen.getByRole("button")).not.toHaveClass("border-red-300");
   });
 
-  it("shows the account, its plan, who linked it and its usage", () => {
+  it("shows the account, its plan, and who linked it", () => {
     renderRow({});
 
     expect(screen.getByText("ChatGPT Plus")).toBeInTheDocument();
     expect(screen.getByText("Linked by @minh")).toBeInTheDocument();
-    expect(screen.getByText("40% Usage (weekly)")).toBeInTheDocument();
   });
 
   it("turns red when the login must be reconnected", () => {
