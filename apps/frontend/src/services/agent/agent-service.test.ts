@@ -72,18 +72,20 @@ describe("agentService session handling", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it("does not refresh the session when listing pools", async () => {
+  it("refreshes an expired session when listing pools", async () => {
     const fetchMock = vi
       .fn<(input: RequestInfo | URL) => Promise<Response>>()
-      .mockImplementation(async () =>
-        jsonResponse({ code: "unauthorized", message: "Sign in first." }, 401),
-      );
+      .mockResolvedValueOnce(jsonResponse({ code: "unauthorized" }, 401))
+      .mockResolvedValueOnce(jsonResponse({ user: { id: "user-1" } }))
+      .mockResolvedValueOnce(jsonResponse([]));
     vi.stubGlobal("fetch", fetchMock);
 
-    await expect(agentService.listPools()).rejects.toMatchObject({
-      message: "Sign in first.",
-    });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await expect(agentService.listPools()).resolves.toEqual([]);
+    expect(fetchMock.mock.calls.map(([input]) => pathnameOf(input))).toEqual([
+      "/agent-pools",
+      "/auth/refresh",
+      "/agent-pools",
+    ]);
   });
 });
 
@@ -106,12 +108,25 @@ describe("agentService failures", () => {
     });
   });
 
-  it("keeps the operation specific message for a join request", async () => {
+  it("keeps the operation specific message for an invite", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("offline")));
 
     await expect(
-      agentService.requestJoin("pool-1", { reason: "Team", telegram: "@syn" }),
-    ).rejects.toMatchObject({ message: "The join request could not be sent." });
+      agentService.inviteMember("pool-1", "lan"),
+    ).rejects.toMatchObject({ message: "The member could not be invited." });
+  });
+
+  it("says a canceled invitation is no longer available", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse({ code: "not_found" }, 404)),
+    );
+
+    await expect(
+      agentService.acceptInvitation("invitation-1"),
+    ).rejects.toMatchObject({
+      message: "This invitation is no longer available.",
+    });
   });
 });
 

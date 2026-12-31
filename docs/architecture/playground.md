@@ -24,9 +24,9 @@ The Playground (`/playground`) is a session-backed page for talking to a connect
 
 Setup lists Organization, Mode, Provider, Account and Model, in that order. Each control depends on the ones above it.
 
-- **Personal scope** (no organization selected): the accounts of the signed-in user's own pools plus pools they have joined. The frontend takes them from `GET /agent-pools` and keeps those whose access is `owner` or `joined`. The API resolves the same set when it selects candidates.
+- **Personal scope** (no organization selected): the accounts of the signed-in user's own pools plus pools they have joined, as `GET /agent-pools` returns them, the one the user interacted with last first. The API resolves the same set when it selects candidates.
 - **Organization scope** (an organization selected): agents shared with that organization. The frontend loads them with the organizations service; the API requires both the caller and the account's sharer to be accepted members. Personal pools never mix into an organization request, and organization agents never mix into a personal one.
-- **Guests** see no accounts. Provider shows "No providers available", and Account and Model show "Sign in to continue".
+- **Nothing to choose.** The page stays open to everyone. For a guest the Provider, Account and Model selects are disabled and read "Must log in"; for a signed-in user whose scope holds no account they read "Don't have agents". A list that failed to load shows its error instead.
 
 The route seeds the form from the URL: `?organization=`, `?connection=` and `?provider=` (default `chatgpt`). The saved mode is read from `localStorage` on mount.
 

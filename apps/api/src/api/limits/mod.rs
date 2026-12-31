@@ -51,7 +51,6 @@ pub(crate) enum Limit {
     PlaygroundGenerate,
     PoolDecision,
     PoolInvite,
-    PoolRequest,
     ReelMedia,
     ReelResolve,
     SecretReveal,
@@ -74,8 +73,7 @@ impl Limit {
             // leaves room for a retry and none for a loop.
             | Self::PartnerFailedAuth
             | Self::PartnerKey
-            | Self::PoolInvite
-            | Self::PoolRequest => 10,
+            | Self::PoolInvite => 10,
             // A page of jobs asks for the list and the filters, and each change of a filter asks
             // for the list again.
             Self::JobsRead => 60,

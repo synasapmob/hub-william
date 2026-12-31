@@ -1,6 +1,5 @@
-import { useCallback, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bot, Download } from "lucide-react";
+import { Download } from "lucide-react";
 import { Link } from "react-router";
 
 import { Button } from "@/components/ui/button";
@@ -13,76 +12,18 @@ import {
   AgentServiceError,
   agentService,
 } from "@/services/agent/agent-service";
-import type {
-  AgentConnection,
-  AgentPool,
-  AgentPoolRequestStatus,
-} from "@/services/agent/agent-types";
-import { invalidateAgentQueries } from "@/utils/utils.agent-queries";
+import type { AgentPool } from "@/services/agent/agent-types";
 import { agentPoolUsageAfterReset } from "@/utils/utils.agent-pools";
 
 import AgentsExplorer from "./components/agents-explorer";
-import AgentsRequestDialog, {
-  type RequestFormValues,
-} from "./components/agents-request-dialog";
-import AgentsRequestsDialog from "./components/agents-requests-dialog";
-
-interface RequestJoinVariables {
-  poolId: string;
-  values: RequestFormValues;
-}
-
-interface DecideRequestVariables {
-  requestId: string;
-  status: Exclude<AgentPoolRequestStatus, "pending">;
-}
-
-interface PoolMemberVariables {
-  poolId: string;
-  username: string;
-}
 
 export default function AgentsRoute() {
   const session = useWorkspaceSession();
   const queryClient = useQueryClient();
-  const [requestPoolId, setRequestPoolId] = useState<string | null>(null);
-  const [reviewPoolId, setReviewPoolId] = useState<string | null>(null);
-  const refreshAgentData = useCallback(
-    () => invalidateAgentQueries(queryClient),
-    [queryClient],
-  );
   const poolsQuery = useQuery({
-    enabled: session.status !== "loading",
+    enabled: session.user !== null,
     queryFn: () => agentService.listPools(),
     queryKey: [...agentService.poolsQueryKey, session.user?.id ?? "guest"],
-  });
-  const requestMutation = useMutation({
-    mutationFn: ({ poolId, values }: RequestJoinVariables) =>
-      agentService.requestJoin(poolId, values),
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: agentService.poolsQueryKey }),
-  });
-  const decisionMutation = useMutation({
-    mutationFn: ({ requestId, status }: DecideRequestVariables) =>
-      agentService.decideJoinRequest(requestId, status),
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: agentService.poolsQueryKey }),
-  });
-  const inviteMutation = useMutation({
-    mutationFn: ({ poolId, username }: PoolMemberVariables) =>
-      agentService.inviteMember(poolId, username),
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: agentService.poolsQueryKey }),
-  });
-  const removeMemberMutation = useMutation({
-    mutationFn: ({ poolId, username }: PoolMemberVariables) =>
-      agentService.removeMember(poolId, username),
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: agentService.poolsQueryKey }),
-  });
-  const refreshMutation = useMutation({
-    mutationFn: (poolId: string) => agentService.refreshConnection(poolId),
-    onSuccess: refreshAgentData,
   });
   const resetCreditsMutation = useMutation({
     mutationFn: (poolId: string) => agentService.resetCredits(poolId),
@@ -100,96 +41,7 @@ export default function AgentsRoute() {
       );
     },
   });
-  const deletePoolMutation = useMutation({
-    mutationFn: (poolId: string) => agentService.disconnect(poolId),
-    onSuccess: async () => {
-      setReviewPoolId(null);
-      await refreshAgentData();
-    },
-  });
-  const pools = poolsQuery.data ?? [];
-  const requestPool = pools.find((pool) => pool.id === requestPoolId) ?? null;
-  const reviewPool =
-    pools.find(
-      (pool) =>
-        pool.id === reviewPoolId &&
-        pool.owner.username === session.user?.username,
-    ) ?? null;
-  const routeError =
-    poolsQuery.error ??
-    decisionMutation.error ??
-    removeMemberMutation.error ??
-    deletePoolMutation.error ??
-    refreshMutation.error;
-  const errorMessage = routeError
-    ? routeError instanceof AgentServiceError
-      ? routeError.message
-      : "The account pools could not be loaded."
-    : null;
-
-  function requestJoin(pool: AgentPool) {
-    if (!session.user) {
-      session.openAuth();
-      return;
-    }
-
-    setRequestPoolId(pool.id);
-  }
-
-  async function submitRequest(values: RequestFormValues) {
-    if (!session.user || !requestPool) return;
-
-    await requestMutation.mutateAsync({ poolId: requestPool.id, values });
-    setRequestPoolId(null);
-  }
-
-  async function decideRequest(
-    requestId: string,
-    status: Exclude<AgentPoolRequestStatus, "pending">,
-  ) {
-    if (!reviewPool) return;
-    decisionMutation.mutate({ requestId, status });
-  }
-
-  async function inviteMember(username: string) {
-    if (!reviewPool) return;
-    await inviteMutation.mutateAsync({ poolId: reviewPool.id, username });
-  }
-
-  async function removeMember(username: string) {
-    if (!reviewPool) return;
-    await removeMemberMutation.mutateAsync({
-      poolId: reviewPool.id,
-      username,
-    });
-  }
-
-  async function refreshPool(): Promise<AgentConnection> {
-    if (!reviewPool) {
-      throw new AgentServiceError("Select a pool to refresh.");
-    }
-    return refreshMutation.mutateAsync(reviewPool.id);
-  }
-
-  async function deletePool() {
-    if (!reviewPool) return;
-    await deletePoolMutation.mutateAsync(reviewPool.id);
-  }
-
-  const refreshPoolData = useCallback(
-    (connection: AgentConnection) => {
-      queryClient.setQueryData(
-        [
-          ...agentService.connectionsQueryKey,
-          "pool-availability",
-          connection.id,
-        ],
-        connection,
-      );
-      void refreshAgentData();
-    },
-    [queryClient, refreshAgentData],
-  );
+  const signedOut = session.status === "guest";
 
   return (
     <section
@@ -208,14 +60,9 @@ export default function AgentsRoute() {
       <Flex className="mx-auto min-h-0 w-full max-w-400 flex-1 flex-col">
         <header className="flex shrink-0 flex-wrap items-end justify-between gap-4 border-b border-zinc-200/80 pb-5 sm:gap-6">
           <div>
-            <Flex className="items-center gap-2 text-[10px] font-semibold tracking-widest text-zinc-500 uppercase">
-              <Bot aria-hidden="true" className="size-3.5" />
-              Shared agent accounts
-            </Flex>
-
             <h1
               id="agents-title"
-              className="mt-3 font-heading text-3xl font-bold tracking-tight"
+              className="font-heading text-3xl font-bold tracking-tight"
             >
               Agents
             </h1>
@@ -245,51 +92,45 @@ export default function AgentsRoute() {
           </Flex>
         </header>
 
-        {errorMessage ? (
+        {poolsQuery.error ? (
           <Alert className="mt-5 shrink-0" variant="destructive">
-            <AlertDescription>{errorMessage}</AlertDescription>
+            <AlertDescription>
+              {poolsQuery.error instanceof AgentServiceError
+                ? poolsQuery.error.message
+                : "The account pools could not be loaded."}
+            </AlertDescription>
           </Alert>
         ) : null}
 
-        <AgentsExplorer
-          loading={poolsQuery.isPending}
-          currentUsername={session.user?.username ?? null}
-          onCheckRequests={(selectedPool) => setReviewPoolId(selectedPool.id)}
-          onRequestJoin={requestJoin}
-          onResetCredits={(poolId) => resetCreditsMutation.mutateAsync(poolId)}
-          pools={pools}
-        />
+        {signedOut || poolsQuery.data?.length === 0 ? (
+          <div className="mt-6 rounded-2xl border border-zinc-200 bg-white px-4 py-20 text-center">
+            <h2 className="font-heading text-xl font-semibold">
+              {signedOut ? "Your agents, in one place" : "No accounts yet"}
+            </h2>
+
+            <p className="mt-2 text-sm text-muted-foreground">
+              {signedOut
+                ? "Sign in to see the accounts you own and the ones you were invited to."
+                : "Connect an agent, or ask an account owner to invite you."}
+            </p>
+
+            {signedOut ? (
+              <Button className="mt-4" onClick={session.openAuth}>
+                Sign in
+              </Button>
+            ) : null}
+          </div>
+        ) : (
+          <AgentsExplorer
+            loading={poolsQuery.isPending}
+            currentUsername={session.user?.username ?? null}
+            onResetCredits={(poolId) =>
+              resetCreditsMutation.mutateAsync(poolId)
+            }
+            pools={poolsQuery.data ?? []}
+          />
+        )}
       </Flex>
-
-      <AgentsRequestDialog
-        open={requestPool !== null}
-        onOpenChange={(open) => {
-          if (!open) setRequestPoolId(null);
-        }}
-        onSubmitRequest={submitRequest}
-        pool={requestPool}
-      />
-
-      <AgentsRequestsDialog
-        busy={
-          decisionMutation.isPending ||
-          inviteMutation.isPending ||
-          removeMemberMutation.isPending ||
-          deletePoolMutation.isPending ||
-          refreshMutation.isPending
-        }
-        open={reviewPool !== null}
-        onDecision={decideRequest}
-        onDelete={deletePool}
-        onInvite={inviteMember}
-        onOpenChange={(open) => {
-          if (!open) setReviewPoolId(null);
-        }}
-        onRefresh={refreshPool}
-        onRefreshComplete={refreshPoolData}
-        onRemoveMember={removeMember}
-        pool={reviewPool}
-      />
     </section>
   );
 }

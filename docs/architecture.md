@@ -47,7 +47,7 @@ projects, and `pnpm-workspace.yaml` lists `apps/frontend` and `apps/dashboard`.
 | Term                | Meaning                                                                                                                 |
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | Connection          | A provider account a user linked (ChatGPT, Claude, Gemini, Grok or DeepSeek). Credentials stay encrypted on the server. |
-| Pool                | A connected account that other users may ask to join. An accepted member can use it through their own Hub key.          |
+| Pool                | A connected account its owner can share. Only the owner and accepted members see it and can use it.                     |
 | Hub key             | A user-scoped gateway key (`hw_live_…`). It identifies the user, not one provider.                                      |
 | Scope               | Personal (accounts the user owns or joined) or one organization (accounts shared into it).                              |
 | Organization agent  | A link to a member's connection shared into an organization. It is not a copy.                                          |

@@ -28,7 +28,6 @@ import { useWorkspaceSession } from "@/components/workspace-shell/workspace-shel
 import { providerCatalogueService } from "@/services/provider-catalogue/provider-catalogue-service";
 import { agentService } from "@/services/agent/agent-service";
 import { organizationsService } from "@/services/organizations/organizations-service";
-import { agentPoolAccess } from "@/utils/utils.agent-pools";
 import playgroundMedia from "@/routes/workspace/playground/utils/utils.playground-media";
 import playgroundSpeechPreload from "@/services/playground/playground-speech-preload";
 import {
@@ -142,7 +141,7 @@ export default function PlaygroundWorkspace({
     ...setupQueryOptions,
     queryKey: poolQueryKey,
     queryFn: () => agentService.listPools(),
-    enabled: session.status !== "loading" && !organizationRequested,
+    enabled: Boolean(userId) && !organizationRequested,
   });
   const organizationsQuery = useQuery({
     ...setupQueryOptions,
@@ -171,21 +170,13 @@ export default function PlaygroundWorkspace({
           validationUrl: undefined,
         }),
       )
-    : (poolQuery.data ?? [])
-        .filter((pool) => {
-          if (!userId) return false;
-          const access = agentPoolAccess(pool, session.user?.username ?? null);
-          return access === "owner" || access === "joined";
-        })
-        .map((pool) => ({
-          id: pool.id,
-          accountLabel: pool.accountLabel,
-          availabilityStatus: pool.availability.status,
-          provider: providerIds.find(
-            (id) => providers[id].label === pool.agent,
-          ),
-          validationUrl: pool.availability.validationUrl,
-        }));
+    : (poolQuery.data ?? []).map((pool) => ({
+        id: pool.id,
+        accountLabel: pool.accountLabel,
+        availabilityStatus: pool.availability.status,
+        provider: providerIds.find((id) => providers[id].label === pool.agent),
+        validationUrl: pool.availability.validationUrl,
+      }));
   const availableProviderIds = providerIds.filter(
     (id) =>
       providerCatalogueService.supportsMode(id, savedMode) &&
@@ -216,7 +207,18 @@ export default function PlaygroundWorkspace({
   const accountLoading = organizationRequested
     ? organizationsQuery.isPending ||
       Boolean(selectedOrganization && organizationAgentsQuery.isPending)
-    : poolQuery.isPending;
+    : session.status !== "guest" && poolQuery.isPending;
+  // Why there is nothing to choose, shown in the Provider, Account and Model
+  // triggers. A list that failed to load is not an empty one.
+  const accountsLoaded = Boolean(
+    organizationRequested ? organizationAgentsQuery.data : poolQuery.data,
+  );
+  const setupBlocker =
+    session.status === "guest"
+      ? "Must log in"
+      : accountsLoaded && !accessibleAccounts.length
+        ? "Don't have agents"
+        : null;
   const selectedAccount =
     accounts.find((pool) => pool.id === form.watch("connectionId")) ??
     accounts.find(
@@ -664,9 +666,10 @@ export default function PlaygroundWorkspace({
                   >
                     <SelectValue
                       placeholder={
-                        accountLoading
+                        setupBlocker ??
+                        (accountLoading
                           ? "Loading providers…"
-                          : "No providers available"
+                          : "No providers available")
                       }
                     />
                   </SelectTrigger>
@@ -713,9 +716,10 @@ export default function PlaygroundWorkspace({
                   >
                     <SelectValue
                       placeholder={
-                        userId && accountLoading
+                        setupBlocker ??
+                        (accountLoading
                           ? "Loading accounts…"
-                          : "Sign in to continue"
+                          : "No accounts available")
                       }
                     />
                   </SelectTrigger>
@@ -751,15 +755,14 @@ export default function PlaygroundWorkspace({
                   >
                     <SelectValue
                       placeholder={
-                        !connectionId
-                          ? "Sign in to continue"
-                          : modelQuery.isFetching
-                            ? "Loading models…"
-                            : mode !== "chat"
-                              ? "No call models available"
-                              : currentLineupOnly
-                                ? "No current models available"
-                                : "No models available"
+                        setupBlocker ??
+                        (accountLoading || modelQuery.isFetching
+                          ? "Loading models…"
+                          : mode !== "chat"
+                            ? "No call models available"
+                            : currentLineupOnly
+                              ? "No current models available"
+                              : "No models available")
                       }
                     />
                   </SelectTrigger>

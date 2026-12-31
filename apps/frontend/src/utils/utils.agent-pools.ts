@@ -22,17 +22,6 @@ const quotaLabels = [
   "Sonnet weekly",
 ];
 
-export type AgentPoolAccess =
-  "owner" | "joined" | "pending" | "rejected" | "request";
-
-export const agentPoolAccessLabels: Record<AgentPoolAccess, string> = {
-  owner: "Owner",
-  joined: "Joined",
-  pending: "Request pending",
-  rejected: "Rejected",
-  request: "Open to join",
-};
-
 export const agentPoolAvailabilityLabels: Record<
   AgentPoolAvailabilityStatus,
   string
@@ -47,16 +36,6 @@ export function agentAvailabilityStatusLabel(status: string) {
   return (
     agentPoolAvailabilityLabels[status as AgentPoolAvailabilityStatus] ?? status
   );
-}
-
-export function agentPoolAccess(pool: AgentPool, username: string | null) {
-  if (username === pool.owner.username) return "owner";
-  if (pool.members.some((member) => member.username === username))
-    return "joined";
-  const request = pool.requests.find((item) => item.username === username);
-  if (request?.status === "accepted") return "joined";
-  if (request) return request.status;
-  return "request";
 }
 
 export function agentPoolResetCreditCount(metric: AgentPoolUsageMetric) {

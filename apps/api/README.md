@@ -5,14 +5,14 @@ username/password registration, rotating PostgreSQL-backed browser sessions,
 ChatGPT/Claude/Gemini/Grok authorization, encrypted DeepSeek API keys and
 provider credentials, user-scoped
 gateway keys, organizations, runtime health, and generated OpenAPI documentation. Pool
-persistence, join requests, and private Telegram contacts, orders and payments
+persistence, invitations, and private Telegram contacts, orders and payments
 are live; pool cards read live provider usage. Post-payment fulfilment remains a
 later change.
 
-Account pools have no member-count limit: owners can invite or approve members
-regardless of the current total. The legacy `capacity` response field and database
+Account pools have no member-count limit: owners can invite users regardless of
+the current total. The legacy `capacity` response field and database
 column remain for compatibility and no longer limit sharing. Membership totals
-include the owner and accepted members; approval and duplicate protections remain.
+include the owner and accepted members; the owner and duplicate checks remain.
 
 ```bash
 cargo run --manifest-path apps/api/Cargo.toml
@@ -49,9 +49,8 @@ API answers `429` with a `Retry-After` header and
 `{ "code": "rate_limited", "message": ... }`.
 
 - Public routes (`/auth/login`, `/auth/register`, `/reel/*`, `/tts`) are keyed by
-  client IP. `GET /agent-pools` is keyed by user when a session is present and by
-  client IP otherwise. IPv6 clients are grouped by `/64`; a request with no usable IP
-  shares one bucket.
+  client IP. IPv6 clients are grouped by `/64`; a request with no usable IP shares
+  one bucket.
 - Signed-in routes (agent connections and pools, organization writes,
   `/auth/refresh`, gateway-key management, the playground) are keyed by user.
 - `/gateway/*` is keyed by gateway key. Failed key attempts are also counted per
@@ -196,8 +195,8 @@ to an organization. Gateway keys are personal: `gateway_keys.organization_id`
 exists and the gateway honours it, but no endpoint sets it.
 
 Gateway keys are shown once and stored only as hashes. A key can route through
-every connected account the user owns and every pool where their join request
-is accepted. Candidate pools are filtered strictly by the requested provider;
+every connected account the user owns and every pool whose
+invitation they accepted. Candidate pools are filtered strictly by the requested provider;
 an unusable credential advances to the next candidate. An upstream `429`
 persists a 30-minute cooldown. An upstream `401` (and a Grok `403`) first
 refreshes the credential, or picks up the token another request already
@@ -221,7 +220,7 @@ with bounded exponential backoff, so every account gets a turn; partial streams
 are never combined with a retry. The first real request after a rate-limit
 timer is an atomic half-open probe.
 
-An owner can force-refresh the provider credential from pool management or from
+An owner can force-refresh the provider credential from the account card or from
 a linked organization agent; a rejected or missing refresh token starts official
 authorization again on the same pool record. The API also refreshes every
 connected OAuth credential 30 minutes after its previous refresh, from a stored
