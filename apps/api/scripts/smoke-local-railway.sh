@@ -150,17 +150,21 @@ same_provider_connection_count=$(psql "$task_db_url" -v ON_ERROR_STOP=1 -Atq -c 
 [[ "$same_provider_connection_count" == "2" ]]
 echo "multiple connections: one Hub user owns two connected Grok account pools"
 
-public_pools_status=$(curl -sS -o "$task_tmp/public-pools.json" -w '%{http_code}' \
+guest_pools_status=$(curl -sS -o /dev/null -w '%{http_code}' \
   http://127.0.0.1:8080/agent-pools)
-[[ "$public_pools_status" == "200" ]]
-[[ "$(jq -r --arg id "$task_connection_id" '.[] | select(.id == $id) | .requests | length' "$task_tmp/public-pools.json")" == "0" ]]
-echo "public pools: connected database account visible; private requests omitted"
+[[ "$guest_pools_status" == "401" ]]
+echo "guest pools: 401 without a session"
 
 requester_register_status=$(curl -sS -c "$task_tmp/requester-cookies.txt" \
   -o "$task_tmp/requester-register.json" -w '%{http_code}' -H 'content-type: application/json' \
   --data "{\"username\":\"${task_requester_username}\",\"password\":\"${task_password}\",\"recovery_email\":null}" \
   http://127.0.0.1:8080/auth/register)
 [[ "$requester_register_status" == "201" ]]
+
+outsider_pools_status=$(curl -sS -b "$task_tmp/requester-cookies.txt" -o "$task_tmp/outsider-pools.json" \
+  -w '%{http_code}' http://127.0.0.1:8080/agent-pools)
+[[ "$outsider_pools_status" == "200" && "$(jq -r 'length' "$task_tmp/outsider-pools.json")" == "0" ]]
+echo "outsider pools: accounts of other users are not listed"
 
 invited_register_status=$(curl -sS -c "$task_tmp/invited-cookies.txt" \
   -o "$task_tmp/invited-register.json" -w '%{http_code}' -H 'content-type: application/json' \
@@ -174,6 +178,19 @@ invite_status=$(curl -sS -b "$task_tmp/cookies.txt" -o "$task_tmp/invite.json" \
   "http://127.0.0.1:8080/agent-pools/${task_connection_id}/members")
 [[ "$invite_status" == "201" ]]
 [[ "$(jq -r '.username' "$task_tmp/invite.json")" == "$task_invited_username" ]]
+
+# Accepts the only invitation of the user whose cookies are in $1.
+accept_invitation() {
+  local invitation_id
+  invitation_id=$(curl -sS -b "$1" http://127.0.0.1:8080/agent-pool-invitations | jq -er 'if length == 1 then .[0].id else empty end')
+  [[ "$(curl -sS -b "$1" -o /dev/null -w '%{http_code}' -X POST \
+    "http://127.0.0.1:8080/agent-pool-invitations/${invitation_id}/accept")" == "204" ]]
+}
+
+early_key_status=$(curl -sS -b "$task_tmp/invited-cookies.txt" -o /dev/null \
+  -w '%{http_code}' -X POST http://127.0.0.1:8080/gateway-keys)
+[[ "$early_key_status" == "404" ]]
+accept_invitation "$task_tmp/invited-cookies.txt"
 invited_key_status=$(curl -sS -b "$task_tmp/invited-cookies.txt" -o "$task_tmp/invited-key.json" \
   -w '%{http_code}' -X POST http://127.0.0.1:8080/gateway-keys)
 [[ "$invited_key_status" == "201" ]]
@@ -189,57 +206,34 @@ kicked_models_status=$(curl -sS -o "$task_tmp/kicked-models.json" -w '%{http_cod
   -H "authorization: Bearer ${task_invited_gateway_key}" \
   http://127.0.0.1:8080/gateway/grok/v1/models)
 [[ "$kicked_models_status" == "403" ]]
-echo "owner membership: direct invite grants gateway access; kick removes it immediately"
+echo "owner membership: an accepted invite grants gateway access, a pending one does not; kick removes it immediately"
 
-request_status=$(curl -sS -b "$task_tmp/requester-cookies.txt" -o "$task_tmp/request.json" \
-  -w '%{http_code}' -H 'content-type: application/json' \
-  --data '{"telegram":"@integration_requester","reason":"Integration test request for the shared provider account."}' \
-  "http://127.0.0.1:8080/agent-pools/${task_connection_id}/requests")
-[[ "$request_status" == "201" ]]
-[[ "$(jq -r '.status' "$task_tmp/request.json")" == "pending" ]]
-task_request_id=$(jq -r '.id' "$task_tmp/request.json")
-[[ "$task_request_id" != "null" && -n "$task_request_id" ]]
-echo "join request: 201 persisted as pending"
+invite_requester() {
+  curl -sS -b "$task_tmp/cookies.txt" -o /dev/null -w '%{http_code}' \
+    -H 'content-type: application/json' --data "{\"username\":\"${task_requester_username}\"}" \
+    "http://127.0.0.1:8080/agent-pools/$1/members"
+}
+[[ "$(invite_requester "$task_connection_id")" == "201" ]]
 
 owner_pools_status=$(curl -sS -b "$task_tmp/cookies.txt" -o "$task_tmp/owner-pools.json" \
   -w '%{http_code}' http://127.0.0.1:8080/agent-pools)
 [[ "$owner_pools_status" == "200" ]]
-[[ "$(jq -r --arg id "$task_request_id" '.[] | .requests[] | select(.id == $id) | .telegram' "$task_tmp/owner-pools.json")" == "@integration_requester" ]]
-echo "owner pool view: pending reason and Telegram visible"
+jq -e --arg id "$task_connection_id" --arg username "$task_requester_username" \
+  '.[] | select(.id == $id) | any(.invitees[]; .username == $username)' \
+  "$task_tmp/owner-pools.json" >/dev/null
+echo "owner pool view: unanswered invitation visible"
 
-decision_status=$(curl -sS -b "$task_tmp/cookies.txt" -o "$task_tmp/decision.json" \
-  -w '%{http_code}' -H 'content-type: application/json' --data '{"status":"accepted"}' \
-  "http://127.0.0.1:8080/agent-pool-requests/${task_request_id}/decision")
-if [[ "$decision_status" != "200" ]]; then
-  echo "first owner decision failed: HTTP ${decision_status} $(jq -c '{code, message}' "$task_tmp/decision.json")"
-fi
-[[ "$decision_status" == "200" ]]
-jq -e '.status == "accepted"' "$task_tmp/decision.json" >/dev/null
-
+accept_invitation "$task_tmp/requester-cookies.txt"
 requester_pools_status=$(curl -sS -b "$task_tmp/requester-cookies.txt" -o "$task_tmp/requester-pools.json" \
   -w '%{http_code}' http://127.0.0.1:8080/agent-pools)
 [[ "$requester_pools_status" == "200" ]]
 jq -e --arg id "$task_connection_id" --arg username "$task_requester_username" \
   '.[] | select(.id == $id) | any(.members[]; .username == $username)' \
   "$task_tmp/requester-pools.json" >/dev/null
-jq -e --arg pool_id "$task_connection_id" --arg request_id "$task_request_id" \
-  '.[] | select(.id == $pool_id) | any(.requests[]; .id == $request_id and .status == "accepted")' \
-  "$task_tmp/requester-pools.json" >/dev/null
-echo "owner decision: accepted request persisted and member returned to requester"
+echo "invitation: accepted member returned to requester"
 
-request_two_status=$(curl -sS -b "$task_tmp/requester-cookies.txt" -o "$task_tmp/request-two.json" \
-  -w '%{http_code}' -H 'content-type: application/json' \
-  --data '{"telegram":"@integration_requester","reason":"Integration test request for a second shared provider account."}' \
-  "http://127.0.0.1:8080/agent-pools/${task_connection_id_two}/requests")
-[[ "$request_two_status" == "201" ]]
-task_request_two_id=$(jq -r '.id' "$task_tmp/request-two.json")
-decision_two_status=$(curl -sS -b "$task_tmp/cookies.txt" -o "$task_tmp/decision-two.json" \
-  -w '%{http_code}' -H 'content-type: application/json' --data '{"status":"accepted"}' \
-  "http://127.0.0.1:8080/agent-pool-requests/${task_request_two_id}/decision")
-if [[ "$decision_two_status" != "200" ]]; then
-  echo "second owner decision failed: HTTP ${decision_two_status} $(jq -c '{code, message}' "$task_tmp/decision-two.json")"
-fi
-[[ "$decision_two_status" == "200" ]]
+[[ "$(invite_requester "$task_connection_id_two")" == "201" ]]
+accept_invitation "$task_tmp/requester-cookies.txt"
 same_provider_membership_count=$(psql "$task_db_url" -v ON_ERROR_STOP=1 -Atq -c \
   "SELECT COUNT(*) FROM agent_pool_join_requests AS requests JOIN agent_connections AS connections ON connections.id = requests.connection_id WHERE requests.requester_user_id = (SELECT id FROM users WHERE username = '${task_requester_username}') AND requests.status = 'accepted' AND connections.provider = 'grok'")
 [[ "$same_provider_membership_count" == "2" ]]

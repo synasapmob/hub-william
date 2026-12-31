@@ -400,15 +400,46 @@
         }
       }
     },
-    "/agent-pool-requests/{request_id}/decision": {
-      "post": {
+    "/agent-pool-invitations": {
+      "get": {
         "tags": ["agent pools"],
-        "operationId": "decide_request",
+        "operationId": "list_pool_invitations",
+        "responses": {
+          "200": {
+            "description": "Viewer's unanswered account pool invitations",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AgentPoolInvitation"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Login required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/agent-pool-invitations/{invitation_id}": {
+      "delete": {
+        "tags": ["agent pools"],
+        "operationId": "decline_pool_invitation",
         "parameters": [
           {
-            "name": "request_id",
+            "name": "invitation_id",
             "in": "path",
-            "description": "Join request identifier",
+            "description": "Invitation identifier",
             "required": true,
             "schema": {
               "type": "string",
@@ -416,29 +447,45 @@
             }
           }
         ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DecideAgentPoolJoinRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
-          "200": {
-            "description": "Join request decided",
+          "204": {
+            "description": "Invitation declined"
+          },
+          "404": {
+            "description": "Invitation not found",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AgentPoolJoinRequest"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/agent-pool-invitations/{invitation_id}/accept": {
+      "post": {
+        "tags": ["agent pools"],
+        "operationId": "accept_pool_invitation",
+        "parameters": [
+          {
+            "name": "invitation_id",
+            "in": "path",
+            "description": "Invitation identifier",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Invitation accepted; the viewer is a member"
           },
-          "403": {
-            "description": "Pool ownership required",
+          "404": {
+            "description": "Invitation not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -456,7 +503,7 @@
         "operationId": "list",
         "responses": {
           "200": {
-            "description": "Connected account pools",
+            "description": "Connected account pools the user owns or belongs to, the one they interacted with last first",
             "content": {
               "application/json": {
                 "schema": {
@@ -464,6 +511,16 @@
                   "items": {
                     "$ref": "#/components/schemas/AgentPool"
                   }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Login required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -499,11 +556,11 @@
         },
         "responses": {
           "201": {
-            "description": "Member invited",
+            "description": "User invited; they join once they accept",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AgentPoolPerson"
+                  "$ref": "#/components/schemas/AgentPoolInvitee"
                 }
               }
             }
@@ -558,7 +615,7 @@
         ],
         "responses": {
           "204": {
-            "description": "Member removed"
+            "description": "Member removed or invitation canceled"
           },
           "403": {
             "description": "Pool ownership required",
@@ -572,66 +629,6 @@
           },
           "404": {
             "description": "Membership not found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/agent-pools/{connection_id}/requests": {
-      "post": {
-        "tags": ["agent pools"],
-        "operationId": "create_request",
-        "parameters": [
-          {
-            "name": "connection_id",
-            "in": "path",
-            "description": "Connected account identifier",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateAgentPoolJoinRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "description": "Join request created",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AgentPoolJoinRequest"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Login required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Request rejected",
             "content": {
               "application/json": {
                 "schema": {
@@ -4863,10 +4860,10 @@
           "capacity",
           "created_at",
           "id",
+          "invitees",
           "members",
           "owner",
           "plan",
-          "requests",
           "usage"
         ],
         "properties": {
@@ -4891,6 +4888,13 @@
             "type": "string",
             "format": "uuid"
           },
+          "invitees": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentPoolInvitee"
+            },
+            "description": "Users who have not answered their invitation yet. Only the owner sees them."
+          },
           "members": {
             "type": "array",
             "items": {
@@ -4902,12 +4906,6 @@
           },
           "plan": {
             "type": "string"
-          },
-          "requests": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AgentPoolJoinRequest"
-            }
           },
           "usage": {
             "type": "array",
@@ -4938,32 +4936,38 @@
         "type": "string",
         "enum": ["active", "rate_limited", "half_open", "reauth_required"]
       },
-      "AgentPoolJoinRequest": {
+      "AgentPoolInvitation": {
         "type": "object",
-        "required": [
-          "avatar_label",
-          "id",
-          "reason",
-          "status",
-          "telegram",
-          "username"
-        ],
+        "description": "An invitation as the invited user sees it. It names the provider and the owner\nonly: the account itself stays hidden until they accept.",
+        "required": ["agent", "id", "invited_at", "owner_username"],
         "properties": {
-          "avatar_label": {
+          "agent": {
             "type": "string"
           },
           "id": {
             "type": "string",
             "format": "uuid"
           },
-          "reason": {
+          "invited_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "owner_username": {
+            "type": "string"
+          }
+        }
+      },
+      "AgentPoolInvitee": {
+        "type": "object",
+        "description": "A user the owner invited who has not answered yet.",
+        "required": ["avatar_label", "invited_at", "username"],
+        "properties": {
+          "avatar_label": {
             "type": "string"
           },
-          "status": {
-            "$ref": "#/components/schemas/AgentPoolRequestStatus"
-          },
-          "telegram": {
-            "type": "string"
+          "invited_at": {
+            "type": "string",
+            "format": "date-time"
           },
           "username": {
             "type": "string"
@@ -4998,10 +5002,6 @@
             "type": "string"
           }
         }
-      },
-      "AgentPoolRequestStatus": {
-        "type": "string",
-        "enum": ["pending", "accepted", "rejected"]
       },
       "AgentPoolShareEvidence": {
         "type": "object",
@@ -5232,18 +5232,6 @@
         "required": ["api_key"],
         "properties": {
           "api_key": {
-            "type": "string"
-          }
-        }
-      },
-      "CreateAgentPoolJoinRequest": {
-        "type": "object",
-        "required": ["reason", "telegram"],
-        "properties": {
-          "reason": {
-            "type": "string"
-          },
-          "telegram": {
             "type": "string"
           }
         }
@@ -5618,15 +5606,6 @@
           },
           "user": {
             "$ref": "#/components/schemas/DashboardAccount"
-          }
-        }
-      },
-      "DecideAgentPoolJoinRequest": {
-        "type": "object",
-        "required": ["status"],
-        "properties": {
-          "status": {
-            "$ref": "#/components/schemas/AgentPoolRequestStatus"
           }
         }
       },
@@ -7480,7 +7459,7 @@
     },
     {
       "name": "agent pools",
-      "description": "Public connected account pools and authenticated membership requests"
+      "description": "Connected account pools of their owners and members, and invitations to them"
     },
     {
       "name": "organizations",
