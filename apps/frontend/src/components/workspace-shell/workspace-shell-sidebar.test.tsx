@@ -35,9 +35,15 @@ describe("Navigation sections", () => {
 
     const workspace = screen.getByRole("navigation", { name: "Workspace" });
     const thirdParty = screen.getByRole("navigation", { name: "Third-party" });
-    for (const name of ["Home", "Agents", "Playground"]) {
+    for (const name of ["Agents", "Playground"]) {
       expect(within(workspace).getByRole("link", { name })).toBeVisible();
     }
+    // The logo is the way home, so the section does not repeat it.
+    expect(within(workspace).queryByRole("link", { name: "Home" })).toBeNull();
+    expect(screen.getByRole("link", { name: /Hub-William/ })).toHaveAttribute(
+      "href",
+      "/",
+    );
     for (const [name, href] of [
       ["Extensions", "/extensions"],
       ["Tools", "/tools"],
