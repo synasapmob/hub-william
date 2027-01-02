@@ -2,7 +2,6 @@ import type { ComponentType } from "react";
 import {
   Bot,
   FlaskConical,
-  House,
   LayoutDashboard,
   Puzzle,
   Sparkles,
@@ -20,18 +19,14 @@ export interface NavigationItem {
  * The workspace's sections, in one place.
  *
  * The desktop sidebar and the mobile navigation drawer list the same sections,
- * so both consume this list to keep every page reachable on either layout.
+ * so both consume this list to keep every page reachable on either layout. Home
+ * is not listed: the logo on each layout links to it.
  *
  * It is a module of its own rather than an export from the sidebar because
  * `react/only-export-components` is right about the cost: a component file that
  * also exports a value loses fast refresh for everything in it.
  */
 export const workspaceNavigationItems: NavigationItem[] = [
-  {
-    href: "/",
-    icon: House,
-    label: "Home",
-  },
   {
     href: "/agents",
     icon: Bot,
